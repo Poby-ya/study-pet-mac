@@ -205,6 +205,13 @@ enum SelfTest {
         settings.contentView?.layoutSubtreeIfNeeded()
         save(capture(settings.contentView!), out, "settings.png")
         settings.close()
+        // The install guide's pictures: the invite and join windows as a friend first sees them.
+        let (invite, _) = AppController.askAlert("친구에게 받은 초대 코드를 붙여 넣어 주세요.", title: "초대 코드 넣기", value: "")
+        invite.layout()
+        save(capture(invite.window.contentView!), out, "guide-invite.png")
+        let (join, _) = AppController.joinAlert(["공부왕", "홍길동", "포비"])
+        join.layout()
+        save(capture(join.window.contentView!), out, "guide-join.png")
         for count in [0, 1, 8] {
             let page = Planner(ranking: (0..<count).map { _ in Records.Rank(subject: "아주 긴 한글 과목 이름", month: 1234, total: 12345) }, anchor: NSRect(x: 0, y: 0, width: 10, height: 10))
             save(capture(page.contentView!), out, "planner-\(count).png")

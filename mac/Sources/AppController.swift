@@ -668,27 +668,7 @@ final class AppController: NSObject, NSMenuDelegate {
     private func askJoinForm() -> (nickname: String, realName: String, referrer: String)? {
         var values = [nickname, "", ""]
         while true {
-            let alert = NSAlert()
-            alert.messageText = "방에 들어가기"
-            alert.informativeText = "방장이 확인하고 승인하면 들어갈 수 있어요.\n이름은 방장만 보고, 승인·거절이 정해지면 지워져요."
-            alert.addButton(withTitle: "요청 보내기")
-            alert.addButton(withTitle: "취소")
-            let labels = ["닉네임", "이름", "추천인"]
-            let stack = NSStackView()
-            stack.orientation = .vertical
-            stack.alignment = .leading
-            let fields = labels.indices.map { i -> NSTextField in
-                let field = NSTextField(string: values[i])
-                field.placeholderString = labels[i]
-                field.widthAnchor.constraint(equalToConstant: 260).isActive = true
-                let row = NSStackView(views: [NSTextField(labelWithString: labels[i]), field])
-                row.views[0].widthAnchor.constraint(equalToConstant: 50).isActive = true
-                stack.addArrangedSubview(row)
-                return field
-            }
-            stack.frame = NSRect(x: 0, y: 0, width: 320, height: 90)
-            alert.accessoryView = stack
-            alert.window.initialFirstResponder = fields[0]
+            let (alert, fields) = Self.joinAlert(values)
             NSApp.activate(ignoringOtherApps: true)
             if alert.runModal() != .alertFirstButtonReturn { return nil }
             values = [Room.cleanName(fields[0].stringValue), Room.cleanName(fields[1].stringValue, max: Room.maxRealNameLength),
@@ -696,6 +676,32 @@ final class AppController: NSObject, NSMenuDelegate {
             if !values.contains(where: \.isEmpty) { return (values[0], values[1], values[2]) }
             self.alert("닉네임, 이름, 추천인을 모두 적어 주세요.")
         }
+    }
+
+    /// The join form's window; the self-test draws it for the install guide too.
+    static func joinAlert(_ values: [String]) -> (NSAlert, [NSTextField]) {
+        let alert = NSAlert()
+        alert.messageText = "방에 들어가기"
+        alert.informativeText = "방장이 확인하고 승인하면 들어갈 수 있어요.\n이름은 방장만 보고, 승인·거절이 정해지면 지워져요."
+        alert.addButton(withTitle: "요청 보내기")
+        alert.addButton(withTitle: "취소")
+        let labels = ["닉네임", "이름", "추천인"]
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        let fields = labels.indices.map { i -> NSTextField in
+            let field = NSTextField(string: values[i])
+            field.placeholderString = labels[i]
+            field.widthAnchor.constraint(equalToConstant: 260).isActive = true
+            let row = NSStackView(views: [NSTextField(labelWithString: labels[i]), field])
+            row.views[0].widthAnchor.constraint(equalToConstant: 50).isActive = true
+            stack.addArrangedSubview(row)
+            return field
+        }
+        stack.frame = NSRect(x: 0, y: 0, width: 320, height: 90)
+        alert.accessoryView = stack
+        alert.window.initialFirstResponder = fields[0]
+        return (alert, fields)
     }
 
     /// While waiting to be let in: has the owner decided yet?
@@ -1429,6 +1435,13 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// A one-line question; "" when cancelled.
     private func ask(_ prompt: String, title: String, value: String) -> String {
+        let (alert, field) = Self.askAlert(prompt, title: title, value: value)
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+
+    /// A one-line question's window; the self-test draws the invite one for the install guide.
+    static func askAlert(_ prompt: String, title: String, value: String) -> (NSAlert, NSTextField) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = prompt
@@ -1438,8 +1451,7 @@ final class AppController: NSObject, NSMenuDelegate {
         field.stringValue = value
         alert.accessoryView = field
         alert.window.initialFirstResponder = field
-        NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        return (alert, field)
     }
 }
 
