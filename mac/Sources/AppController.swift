@@ -629,8 +629,10 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// Asking to join: nickname, real name and referrer go to the owner, who decides.
     @objc private func joinRoom() {
-        let code = ask("친구에게 받은 초대 코드를 붙여 넣어 주세요.", title: "초대 코드 넣기", value: "")
+        var code = ask("친구에게 받은 초대 코드를 붙여 넣어 주세요.", title: "초대 코드 넣기", value: "").trimmingCharacters(in: .whitespacesAndNewlines)
         if code.isEmpty { return }
+        // The install guide gives just the room's name, a room on our own server: a long link wrapped in a PDF pasted short (2026-11-29).
+        if Invite.isRoomId(code), let ours = try? DeviceLinkWindow.defaultInvite() { code = ours.withRoom(code).code }
         guard let invite = Invite.parse(code) else {
             alert("초대 코드가 올바르지 않아요. 받은 코드를 앞뒤 빠짐없이 그대로 붙여 넣었는지 확인해 주세요.")
             return
@@ -1098,14 +1100,14 @@ final class AppController: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         func group(_ title: String, _ items: [NSMenuItem]) { let sub = NSMenu(); items.forEach(sub.addItem); let g = NSMenuItem(title: title, action: nil, keyEquivalent: ""); g.submenu = sub; menu.addItem(g) }
         group("꾸미기", [item("캐릭터 꾸미기…", #selector(switchLook)), item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop)),
-                        item(nickname.isEmpty ? "닉네임 정하기…" : "닉네임: \(nickname) (바꾸기…)", #selector(askNickname)), item("칠판 D-day…", #selector(askDday)), item("크기 조정…", #selector(showSizes))])
+                        item(nickname.isEmpty ? "닉네임 정하기…" : "닉네임: \(nickname) (바꾸기…)", #selector(askNickname)), item("칠판 D-day…", #selector(askDday))])
         var view: [NSMenuItem] = []
         if !pet.minimized { let minimize = item("최소화 (공부 상태 유지)", #selector(toggleMinimized)); minimize.isEnabled = pet.isVisible; view.append(minimize) }
         let focusItem = item("집중 모드", #selector(toggleFocus)); focusItem.state = pet.focus ? .on : .off
         group("보기", view + [focusItem, item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground))])
         let countItem = item("노트북을 덮어도 계속 측정", #selector(toggleCountWhileClosed)); countItem.state = countWhileClosed ? .on : .off
         let login = item("로그인할 때 자동 실행", #selector(toggleLogin)); login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        group("설정", [countItem, login, item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
+        group("설정", [countItem, login, item("크기 조정…", #selector(showSizes)), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
         // A new version is announced at the top level, never inside 설정.
         if updater.available { menu.addItem(item("새 버전 설치하기", #selector(showSettings))) }
         menu.addItem(item("사용 설명서", #selector(showHelp)))

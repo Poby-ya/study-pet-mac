@@ -80,8 +80,13 @@ final class PeekWindow: NSPanel {
         if !isVisible { start = Date(); t = 0 }
         if t >= Self.duration { dismiss(); return }
         let size = Self.measure(text)
-        let area = (pet?.screen ?? NSScreen.main)?.visibleFrame ?? .zero // clear of the Dock, wherever it is
-        setFrame(NSRect(x: (area.midX - size.width / 2).rounded(), y: area.minY, width: size.width, height: size.height), display: false)
+        let screen = pet?.screen ?? NSScreen.main
+        let area = screen?.visibleFrame ?? .zero // clear of the Dock, wherever it is
+        // The same share of every screen as on Windows: drawn at `scale`, shown as on a 1080-point-high screen (2026-11-29).
+        let zoom = (screen?.frame.height ?? 1080) / 1080
+        let shown = NSSize(width: (size.width * zoom).rounded(.up), height: (size.height * zoom).rounded(.up))
+        setFrame(NSRect(x: (area.midX - shown.width / 2).rounded(), y: area.minY, width: shown.width, height: shown.height), display: false)
+        contentView?.bounds = NSRect(origin: .zero, size: size)
         contentView?.needsDisplay = true
         if !isVisible { orderFrontRegardless() }
         schedule(t < 5.8 || t > Self.duration - 0.8 ? 0.05 : 0.2) // holding still before ducking

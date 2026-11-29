@@ -147,7 +147,7 @@ final class PetWindow: NSPanel {
     private var returnName = ""
     private var returnSide = 0
     static let displaySizes = Array(stride(from: 50, through: 150, by: 5))
-    private(set) var sizePercent = PetWindow.displaySizes.contains(Int(Settings.get("petSize")) ?? 75) ? (Int(Settings.get("petSize")) ?? 75) : 75
+    private(set) var sizePercent = PetWindow.displaySizes.contains(Int(Settings.get("petSize")) ?? 100) ? (Int(Settings.get("petSize")) ?? 100) : 100
     private var dragFrom: NSPoint?
     private var dragOrigin = NSPoint.zero
     private var dragged = false
@@ -261,7 +261,9 @@ final class PetWindow: NSPanel {
     private func fitDesks() {
         hasLeft = seatmate() != nil; hasRight = rightSeatmate() != nil
         let area = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: .zero, size: petSize)
-        let factor = min(CGFloat(sizePercent) / 100, min(area.width / canvasSize.width, area.height / canvasSize.height))
+        // The same share of every screen as on Windows: 3.5 points an art pixel at 100% on a 1080-point-high screen (2026-11-29).
+        let share = 3.5 / scale * ((screen ?? NSScreen.main)?.frame.height ?? 1080) / 1080
+        let factor = min(CGFloat(sizePercent) / 100 * share, min(area.width / canvasSize.width, area.height / canvasSize.height))
         let size = NSSize(width: canvasSize.width * factor, height: canvasSize.height * factor)
         if frame.size == size && contentView?.bounds.size == canvasSize { return }
         let old = frame
