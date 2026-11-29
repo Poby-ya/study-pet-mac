@@ -56,8 +56,10 @@ jobs:
           (Get-Process StudyPet | Where-Object Path -eq $exe).Id
           if (-not (Get-Process StudyPet | Where-Object Path -eq $exe)) { throw "not running" }
           $shell = New-Object -ComObject WScript.Shell
-          $links = Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Filter *.lnk | Where-Object { $shell.CreateShortcut($_.FullName).TargetPath -eq $exe }
-          if (-not $links) { throw "no Start menu shortcut" }
+          # WScript.Shell reads paths through the ANSI code page too, so read each shortcut from an ASCII-named copy.
+          $links = Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Filter *.lnk | Where-Object { Copy-Item -LiteralPath $_.FullName "$env:TEMP\check.lnk" -Force; $shell.CreateShortcut("$env:TEMP\check.lnk").TargetPath -eq $exe }
+          if (@($links).Count -ne 1) { throw "no single Start menu shortcut" }
+          if ([string][int[]][char[]]$links[0].BaseName -ne '44277 48512 32 52828 44396') { throw "the shortcut is not named 'gongbu chingu' in Korean" } # code points, to keep this file ASCII
           for ($i = 0; $i -lt 20 -and (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).StudyPet -ne "`"$exe`" --login"; $i++) { Start-Sleep -Milliseconds 500 }
           if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).StudyPet -ne "`"$exe`" --login") { throw "auto-launch not on" }
           Get-Content "$env:APPDATA\StudyPet\settings.txt"
