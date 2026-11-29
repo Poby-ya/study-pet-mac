@@ -1,5 +1,5 @@
-# Runs the friends' one-line install against the public release on a clean macOS runner:
-# first install, then the same line again while the app runs (an update).
+# Runs the friends' one-line install against the public release on clean macOS and Windows
+# runners: first install, then the same line again while the app runs (an update).
 # Started by hand: gh workflow run install-test.yml -R Poby-ya/study-pet-mac
 name: Install test
 on: workflow_dispatch
@@ -34,3 +34,62 @@ jobs:
           pkill -TERM -f "$HOME/Applications/StudyPet.app/Contents/MacOS/StudyPet"
           for _ in {1..40}; do pgrep -f "$HOME/Applications/StudyPet.app/Contents/MacOS/StudyPet" >/dev/null || break; sleep 0.2; done
           if pgrep -f "$HOME/Applications/StudyPet.app/Contents/MacOS/StudyPet"; then echo "still running"; exit 1; fi
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: powershell # Windows PowerShell 5.1, what friends have
+    env:
+      GH_TOKEN: ${{ github.token }} # the checks' own API calls; the installer goes unauthenticated like a friend's
+    steps:
+      - name: First install (the line friends paste)
+        run: irm https://poby-study-room.web.app/install-windows.ps1 | iex
+      - name: Installed, unmarked, running, on the Start menu, auto-launch on
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:LOCALAPPDATA\StudyPet\app\StudyPet.exe"
+          $latest = gh api repos/Poby-ya/study-pet-releases/releases/latest | ConvertFrom-Json
+          $digest = ($latest.assets | Where-Object name -eq 'StudyPet.exe').digest
+          if ('sha256:' + (Get-FileHash $exe).Hash.ToLower() -ne $digest) { throw "not the latest exe" }
+          if (Get-Item $exe -Stream Zone.Identifier -ErrorAction SilentlyContinue) { throw "marked as downloaded from the internet" }
+          (Get-Process StudyPet | Where-Object Path -eq $exe).Id
+          if (-not (Get-Process StudyPet | Where-Object Path -eq $exe)) { throw "not running" }
+          $shell = New-Object -ComObject WScript.Shell
+          $links = Get-ChildItem ([Environment]::GetFolderPath('Programs')) -Filter *.lnk | Where-Object { $shell.CreateShortcut($_.FullName).TargetPath -eq $exe }
+          if (-not $links) { throw "no Start menu shortcut" }
+          for ($i = 0; $i -lt 20 -and (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run -ErrorAction SilentlyContinue).StudyPet -ne "`"$exe`" --login"; $i++) { Start-Sleep -Milliseconds 500 }
+          if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).StudyPet -ne "`"$exe`" --login") { throw "auto-launch not on" }
+          Get-Content "$env:APPDATA\StudyPet\settings.txt"
+      - name: The same line again on the latest version leaves the running app alone
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $before = @(Get-Process StudyPet).Id
+          irm https://poby-study-room.web.app/install-windows.ps1 | iex
+          Start-Sleep 2
+          $after = @(Get-Process StudyPet).Id
+          "before=$before after=$after"
+          if ($after.Count -ne 1 -or $after[0] -ne $before[0]) { throw "the running app was restarted or doubled" }
+      - name: Update an older version while it runs, auto-launch pointing at a browser copy
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = "$env:LOCALAPPDATA\StudyPet\app\StudyPet.exe"
+          Start-Process $exe -ArgumentList '--request-exit' -Wait
+          for ($i = 0; $i -lt 40 -and (Get-Process StudyPet -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }
+          if (Get-Process StudyPet -ErrorAction SilentlyContinue) { throw "did not exit on request" }
+          $previous = (gh api repos/Poby-ya/study-pet-releases/releases | ConvertFrom-Json)[1].tag_name
+          Invoke-WebRequest "https://github.com/Poby-ya/study-pet-releases/releases/download/$previous/StudyPet.exe" -OutFile $exe -UseBasicParsing
+          Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run StudyPet "`"$env:USERPROFILE\Downloads\StudyPet.exe`" --login"
+          Start-Process $exe
+          Start-Sleep 5
+          $before = @(Get-Process StudyPet).Id
+          "running $previous as $before"
+          irm https://poby-study-room.web.app/install-windows.ps1 | iex
+          Start-Sleep 2
+          $after = @(Get-Process StudyPet | Where-Object Path -eq $exe).Id
+          "after=$after version=$((Get-Item $exe).VersionInfo.FileVersion)"
+          if ($after.Count -ne 1 -or $after[0] -eq $before[0]) { throw "not restarted on the new version" }
+          $digest = ((gh api repos/Poby-ya/study-pet-releases/releases/latest | ConvertFrom-Json).assets | Where-Object name -eq 'StudyPet.exe').digest
+          if ('sha256:' + (Get-FileHash $exe).Hash.ToLower() -ne $digest) { throw "not updated to the latest exe" }
+          if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).StudyPet -ne "`"$exe`" --login") { throw "auto-launch still points at the browser copy" }
+          if (Test-Path "$exe.next.exe") { throw "download left behind" }
