@@ -310,7 +310,8 @@ final class AppController: NSObject, NSMenuDelegate {
         let available = !quitting && !sleepingSystem && !sleepingScreen && !sessionLocked && !inactiveSession &&
             (Self.viewingInput.contains { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < 300 } || displayIsHeldAwake(now))
         if viewingRoom === room && viewing == available && (!available || now.timeIntervalSince(viewingSent) < 120) { return }
-        let device = auth?.uid ?? localId
+        // Auth saves the device UID, independently of the linked account that appears in the room.
+        let device = auth == nil ? localId : Settings.get("uid")
         guard !device.isEmpty else { return }
         room.setViewing(device, available)
         viewingRoom = room; viewing = available; viewingSent = now
