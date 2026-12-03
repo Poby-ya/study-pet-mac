@@ -13,6 +13,7 @@ struct Member {
     var style = ""     // Look.code; empty from versions before random looks
     var minutes = 0
     var updated: Int64 = 0 // server clock, ms
+    var viewingAt: Int64 = 0
     var drink: Sprites.Drink = .none // from desks/{uid}; none from older versions or rules
     var laptop = false
     var waiting = "" // a poke left for them and not yet picked up (their app is off)
@@ -317,6 +318,10 @@ final class Room: @unchecked Sendable {
     }
 
 
+    func setViewing(_ device: String, _ viewing: Bool) {
+        write(viewing ? "PUT" : "DELETE", "\(roomPath)/viewing/\(me)/\(device)/desktop", viewing ? Self.serverTime : nil, quiet: true)
+    }
+
     func poke(_ to: String, _ poke: [String: Any]) { write("PUT", "\(roomPath)/pokes/\(to)", poke) }
     /// A note in its own entry, so notes left while the friend's app is off all wait for them.
     func leaveNote(_ to: String, _ note: [String: Any]) { write("PUT", "\(roomPath)/notes/\(to)/\(Room.randomId(20))", note) }
@@ -549,12 +554,14 @@ final class Room: @unchecked Sendable {
         let desks = tree["desks"] as? [String: Any] ?? [:]
         let pokes = tree["pokes"] as? [String: Any] ?? [:]
         let notes = tree["notes"] as? [String: Any] ?? [:]
+        let viewing = tree["viewing"] as? [String: [String: [String: NSNumber]]] ?? [:]
         var result = all.compactMap { (id, value) -> Member? in
             guard let m = value as? [String: Any] else { return nil }
             let desk = Int(num(desks, id))
             let ok = desk >= 0 && desk < 100
             return Member(id: id, name: str(m, "name"), subject: str(m, "subject"), state: str(m, "state"), girl: str(m, "look") == "girl",
                           customization:customizations[id],extra: wardrobe[id] ?? "", version: versions[id] ?? "", style: str(m, "style"), minutes: Int(num(m, "minutes")), updated: num(m, "updated"),
+                          viewingAt: viewing[id]?.values.flatMap { $0.values.map(\.int64Value) }.max() ?? 0,
                           drink: ok ? Sprites.Drink(rawValue: desk % 10) ?? .none : .none, laptop: ok && desk / 10 == 1,
                           // A waiting note first: it's what the desk shows (a post-it).
                           waiting: ((notes[id] as? [String: Any])?.values.compactMap { $0 as? [String: Any] }.first ?? pokes[id] as? [String: Any]).map { str($0, "message") } ?? "")
@@ -619,10 +626,9 @@ final class Room: @unchecked Sendable {
 
     static func isHere(_ m: Member, _ latest: Int64) -> Bool { (m.state == "studying" || m.state == "paused") && latest - m.updated <= staleMs }
 
-    /// Not studying, but the app is on: from v0.7.8 it says so every five minutes (a minute's tick late at most),
-    /// so a call reaches them now. Before that only device-linked apps kept it up. Windows: OnStandby.
-    static let standbyMs: Int64 = 7 * 60_000
-    static func onStandby(_ m: Member, latest: Int64) -> Bool { m.state == "off" && m.updated > 0 && latest - m.updated <= standbyMs }
+    /// Off the timer, with a fresh signal from a visible and recently used screen.
+    static let standbyMs: Int64 = 3 * 60_000
+    static func onStandby(_ m: Member, now: Int64) -> Bool { m.state == "off" && m.viewingAt > 0 && now - m.viewingAt <= standbyMs }
     /// Starts a chalkboard line for a friend on standby; the board draws it as a green dot.
     static let standbyMark = "● "
 
@@ -637,12 +643,15 @@ final class Room: @unchecked Sendable {
             return a.name < b.name
         }
         let studying = here.map { m -> String in
-            if m.state == "paused" { return "\(m.name) · 쉬는 중" }
+            if m.state == "paused" { return "\(m.name) · 쉬는 중" + (m.minutes > 0 ? " \(Records.duration(Double(m.minutes)))" : "") }
             let what = m.subject.isEmpty ? "" : m.subject + " "
             return m.minutes < 1 ? "\(m.name) · \(what)방금 시작" : "\(m.name) · \(what)\(Records.duration(Double(m.minutes)))"
         }
         let hereIds = Set(here.map(\.id))
-        let away = members.filter { !hereIds.contains($0.id) && $0.updated > 0 }.sorted { $0.updated > $1.updated }.map { (onStandby($0, latest: newest) ? standbyMark : "") + "\($0.name) · \(awayText($0, now: clock))" }
+        let away = members.filter { !hereIds.contains($0.id) && $0.updated > 0 }.sorted {
+            let a = onStandby($0, now: clock), b = onStandby($1, now: clock)
+            return a == b ? $0.updated > $1.updated : a
+        }.map { (onStandby($0, now: clock) ? standbyMark : "") + "\($0.name) · \(awayText($0, now: clock))" }
         let lines = Array((studying + away).prefix(2 * boardLines))
         return ("공부 중 \(here.filter { $0.state == "studying" }.count) / 쉬는 중 \(here.filter { $0.state == "paused" }.count) / 노는 중 \(members.count - here.count)", lines)
     }

@@ -2,6 +2,40 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
 const { ref, get, set, update, serverTimestamp } = require('firebase/database');
+
+test('viewing signals belong to the signed-in room member and are independent across devices', async () => {
+  const room = 'viewingtest000000001';
+  const env = await initializeTestEnvironment({ projectId:'demo-study-pet', database:{
+    rules:require('node:fs').readFileSync(require('node:path').join(__dirname,'../firebase-rules.json'),'utf8'),
+  }});
+  try {
+    await env.withSecurityRulesDisabled(async context => {
+      await update(ref(context.database()),{
+        ['rooms/'+room+'/approved/pc']:true,
+        ['rooms/'+room+'/approved/friend']:true,
+        'deviceAccounts/phone':{account:'pc'},
+      });
+    });
+    const pc = env.authenticatedContext('pc').database(), phone = env.authenticatedContext('phone').database();
+    const friend = env.authenticatedContext('friend').database(), outsider = env.authenticatedContext('outsider').database();
+    const path = 'rooms/'+room+'/viewing/pc/';
+    const pcSignal = path+'pc/desktop', phoneSignal = path+'phone/'+'a'.repeat(32);
+    await assertSucceeds(set(ref(pc,pcSignal),serverTimestamp()));
+    await assertSucceeds(set(ref(phone,phoneSignal),serverTimestamp()));
+    await assertFails(set(ref(pc,pcSignal),1));
+    await assertFails(set(ref(pc,path+'pc/invalid'),serverTimestamp()));
+    await assertFails(set(ref(friend,pcSignal),serverTimestamp()));
+    await assertFails(set(ref(phone,pcSignal),null));
+    await assertFails(set(ref(outsider,'rooms/'+room+'/viewing/outsider/outsider/desktop'),serverTimestamp()));
+    await assertFails(get(ref(outsider,pcSignal)));
+    await assertSucceeds(set(ref(phone,phoneSignal),null));
+    assert.equal((await assertSucceeds(get(ref(friend,pcSignal)))).exists(),true);
+    assert.equal((await assertSucceeds(get(ref(friend,phoneSignal)))).exists(),false);
+    await env.withSecurityRulesDisabled(context => set(ref(context.database(),'rooms/'+room+'/approved/pc'),null));
+    await assertFails(set(ref(pc,pcSignal),serverTimestamp()));
+    await assertSucceeds(set(ref(pc,pcSignal),null));
+  } finally { await env.cleanup(); }
+});
 const fs = require('node:fs');
 
 test('multi-room access, shared presence, private approvals and owner boundaries', async () => {
@@ -148,11 +182,35 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(set(ref(host, `rooms/${first}/entry`), foreign));
     await assertSucceeds(set(ref(host, `rooms/${first}/entry`), second));
     await assertSucceeds(set(ref(host, `rooms/${first}/name`), '이름 바꾼 첫 방'));
-    await assertSucceeds(update(ref(host), { [`rooms/${second}/approved/guest`]: null, [`rooms/${second}/names/guest`]: null,
-      [`rooms/${second}/members/guest`]: null, [`access/guest/${second}`]: null }));
+    const seatPath = 'seats/guest';
+    await assertFails(get(ref(other, seatPath)));
+    await assertFails(get(ref(host, 'seats/other')));
+    await assertFails(get(ref(host, 'seats')));
+    const removalOf = room => ({ [`rooms/${room}/approved/guest`]: null, [`rooms/${room}/names/guest`]: null,
+      [`rooms/${room}/members/guest`]: null, [`access/guest/${room}`]: null });
+    const removeFromRoom = async (room, keep) => {
+      const seat = (await assertSucceeds(get(ref(host, seatPath)))).val();
+      const removal = removalOf(room);
+      if (seat === room) removal[seatPath] = keep;
+      await assertSucceeds(update(ref(host), removal));
+    };
+    await removeFromRoom(second, first);
     await assertFails(get(ref(guest, `rooms/${second}`)));
     await assertFails(set(ref(guest, `rooms/${second}/members/guest`), status));
     await assertSucceeds(get(ref(guest, `rooms/${first}`)));
+    assert.equal((await get(ref(guest, seatPath))).val(), first);
+    assert.deepEqual((await get(ref(guest, 'access/guest'))).val(), { [first]: true });
+
+    await assertSucceeds(update(ref(host), grant));
+    await assertSucceeds(set(ref(guest, `rooms/${second}/members/guest`), status));
+    await removeFromRoom(first, second);
+    await assertFails(get(ref(guest, `rooms/${first}`)));
+    // A removal prepared before the seat moved must not leave it pointing at a revoked room.
+    await assertFails(update(ref(host), removalOf(second)));
+    assert.equal((await get(ref(host, `rooms/${first}/members/guest`))).exists(), false);
+    assert.equal((await get(ref(guest, `rooms/${second}/members/guest/minutes`))).val(), 3);
+    assert.equal((await get(ref(guest, seatPath))).val(), second);
+    assert.deepEqual((await get(ref(guest, 'access/guest'))).val(), { [second]: true });
     await assertFails(set(ref(outsider, `requests/${first}/guest`), { name: '사칭' }));
   } finally { await env.cleanup(); }
 });

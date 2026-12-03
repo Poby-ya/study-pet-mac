@@ -789,12 +789,16 @@ enum SelfTest {
         }
         var members = [m("me", "나", "studying", 0), m("a", "민지", "studying", 30_000, 32, "수학"), m("b", "준혁", "paused", 60_000, 65),
                        m("c", "서연", "off", 0), m("d", "하늘", "studying", Room.staleMs + 1)]
-        members.append(m("h", "도윤", "off", Room.standbyMs + 60_000))
+        members.append(m("h", "도윤", "off", 480_000))
+        members[3].viewingAt = now
+        members[5].viewingAt = now - Room.standbyMs - 1
         var board = Room.board(members, now: now)
-        check(board.title == "공부 중 2 / 쉬는 중 1 / 노는 중 3" && board.lines == ["민지 · 수학 32분", "나 · 방금 시작", "준혁 · 쉬는 중", Room.standbyMark + "서연 · 1분째 노는 중", "하늘 · 3분째 노는 중", "도윤 · 8분째 노는 중"],
-              "board: study, rest and absent people keep individual rows, a dot for those whose app is on: \(board.lines)")
-        check(Room.onStandby(members[3], latest: now) && !Room.onStandby(members[5], latest: now) && !Room.onStandby(members[4], latest: now) && !Room.onStandby(members[1], latest: now),
-              "standby: off with a sign of life in the last seven minutes; a stale study or an old sign isn't")
+        check(board.title == "공부 중 2 / 쉬는 중 1 / 노는 중 3" && board.lines == ["민지 · 수학 32분", "나 · 방금 시작", "준혁 · 쉬는 중 1시간 5분", Room.standbyMark + "서연 · 1분째 노는 중", "하늘 · 3분째 노는 중", "도윤 · 8분째 노는 중"],
+              "board: study, rest and absent people keep individual rows, a dot for those using a screen: \(board.lines)")
+        check(Room.onStandby(members[3], now: now) && !Room.onStandby(members[5], now: now) && !Room.onStandby(members[4], now: now) && !Room.onStandby(members[1], now: now),
+              "standby: only a fresh screen signal on an off member")
+        check(!Room.board([members[3]], now: now + Room.standbyMs + 1).lines.contains { $0.hasPrefix(Room.standbyMark) },
+              "standby: expires on the wall clock even if the room goes silent")
         members.removeLast()
         members += [m("e", "가람", "studying", 0), m("f", "다온", "studying", 0, 0, "국어")]
         board = Room.board(members, now: now)

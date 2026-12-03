@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// The record book, in the planner's colours, like StatsWindow.cs: a chalkboard with today, this week,
 /// this month and the streak; then time per subject, the last 30 days, the last 12 months, and the
@@ -75,7 +76,12 @@ final class StatsWindow: NSWindow {
             let d = calendar.date(byAdding: .day, value: i - 29, to: today)!
             return (calendar.component(.day, from: d) == 1 ? label(d, "M/d") : "\(calendar.component(.day, from: d))", Records.minutes(daily, from: d, to: calendar.date(byAdding: .day, value: 1, to: d)!), d == today)
         }
-        tabs.addTabViewItem(page("일별 (30일)", BarChart(points: days, daily: true)))
+        let tips = days.enumerated().map { i, point -> String in
+            let day = calendar.date(byAdding: .day, value: i-29, to: today)!
+            let subjects = (daily[day] ?? [:]).sorted { $0.value > $1.value }.map { "\($0.key) · \(Records.duration($0.value))" }
+            return (["\(label(day,"M/d")) · 총 \(Records.duration(point.1))"] + subjects).joined(separator:"\n")
+        }
+        tabs.addTabViewItem(page("일별 (30일)", BarChart(points: days, daily: true, tips: tips)))
         let months = (0..<12).map { i -> (String, Double, Bool) in
             let m = calendar.date(byAdding: .month, value: i - 11, to: month)!
             return (calendar.component(.month, from: m) == 1 ? label(m, "yy.M") : "\(calendar.component(.month, from: m))월", Records.minutes(daily, from: m, to: calendar.date(byAdding: .month, value: 1, to: m)!), m == month)
@@ -118,11 +124,31 @@ final class StatsWindow: NSWindow {
             let remove = RowButton(title: "지우기", target: self, action: #selector(remove(_:))); remove.segment = s
             remove.frame = NSRect(x: 638, y: y + 2, width: 70, height: 24); list.addSubview(remove)
         }
-        let scroll = NSScrollView(frame: NSRect(x: 8, y: 44, width: 724, height: 350))
+        let export = NSButton(title:"CSV 내보내기…",target:self,action:#selector(exportCsv))
+        export.frame = NSRect(x:8,y:41,width:118,height:28); view.addSubview(export)
+        let folder = NSButton(title:"폴더 열기",target:self,action:#selector(openRecordsFolder))
+        folder.frame = NSRect(x:131,y:41,width:92,height:28); view.addSubview(folder)
+        let scroll = NSScrollView(frame: NSRect(x: 8, y: 75, width: 724, height: 319))
         scroll.documentView = list; scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         scroll.autoresizingMask = [.width, .height]
         view.addSubview(scroll)
         return view
+    }
+
+    @objc private func exportCsv() {
+        let save = NSSavePanel()
+        save.allowedContentTypes = [.commaSeparatedText]
+        save.nameFieldStringValue = "study-pet-sessions.csv"
+        guard save.runModal() == .OK, let url = save.url else { return }
+        do { try Records.exportCsv(closed(),to:url) }
+        catch { NSAlert(error:error).runModal() }
+    }
+
+    @objc private func openRecordsFolder() {
+        do {
+            try FileManager.default.createDirectory(at:Records.folder,withIntermediateDirectories:true)
+            NSWorkspace.shared.open(Records.folder)
+        } catch { NSAlert(error:error).runModal() }
     }
 
     @objc private func shorten(_ sender: RowButton) {
@@ -278,16 +304,29 @@ private final class Donut: NSView {
 private final class BarChart: NSView {
     private let points: [(String, Double, Bool)] // label, minutes, now
     private let daily: Bool
+    private let tips: [String]
 
-    init(points: [(String, Double, Bool)], daily: Bool) {
+    init(points: [(String, Double, Bool)], daily: Bool, tips: [String] = []) {
         self.points = points
         self.daily = daily
+        self.tips = tips
         super.init(frame: NSRect(x: 0, y: 0, width: 740, height: 400))
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override var isFlipped: Bool { true }
+
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateTips() }
+    override func setFrameSize(_ newSize: NSSize) { super.setFrameSize(newSize); updateTips() }
+    private func updateTips() {
+        removeAllToolTips()
+        guard !tips.isEmpty, bounds.width > 96, bounds.height > 70 else { return }
+        let slot = (bounds.width-96) / CGFloat(tips.count)
+        for (i,tip) in tips.enumerated() {
+            addToolTip(NSRect(x:76+CGFloat(i)*slot,y:34,width:slot,height:bounds.height-48),owner:tip as NSString,userData:nil)
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         StatsWindow.card.setFill()

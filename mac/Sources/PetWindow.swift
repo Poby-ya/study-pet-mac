@@ -121,6 +121,7 @@ final class PetWindow: NSPanel {
     private var celebratedAt = [-100.0, -100.0]
     private var worried = [false, false]
     private var visitorHit = NSRect.zero, newsHit = NSRect.zero, noteHit = NSRect.zero, bellHit = NSRect.zero, replyHit = NSRect.zero, nextHit = NSRect.zero
+    private var closeNoteHit = NSRect.zero, hoveredNoteButton = NSRect.zero
     /// 답장하기 on an open note: who it's from. The note comes down.
     var noteReplyClicked: (String) -> Void = { _ in }
     /// 다음 쪽지 on an open note that has a later one after it in the inbox.
@@ -197,6 +198,7 @@ final class PetWindow: NSPanel {
     var awayClicked: () -> Void = {}
     var petClicked: () -> Void = {}
     var boardClicked: () -> Void = {}
+    var canSwitchRoom: () -> Bool = { false }
     /// The visiting friend or their bubble was clicked; the news bubble over my desk.
     var visitorClicked: () -> Void = {}
     var newsClicked: () -> Void = {}
@@ -943,16 +945,21 @@ final class PetWindow: NSPanel {
         let back = NSBezierPath(); back.move(to: NSPoint(x: w, y: h - fold)); back.line(to: NSPoint(x: w - fold, y: h)); back.line(to: NSPoint(x: w - fold, y: h - fold)); back.close()
         Sprites.color(0xE9D05C).setFill(); back.fill()
         let y = strip + 6
-        drawLine("To. " + n.to, font: small, color: ink, in: NSRect(x: pad, y: y, width: w - 2 * pad, height: line), align: .left)
+        let closeNote = NSRect(x: w - pad - 23, y: y, width: 23, height: line)
+        drawLine("To. " + n.to, font: small, color: ink, in: NSRect(x: pad, y: y, width: closeNote.minX - pad, height: line), align: .left)
         text.draw(in: NSRect(x: pad, y: y + line, width: wrap, height: body + 1), withAttributes: attributes)
         drawLine("From. " + n.from, font: small, color: ink, in: NSRect(x: pad, y: y + line + body, width: w - pad - fold, height: line), align: .right)
         let reply = NSRect(x: pad, y: y + line + body + line + 6, width: button.width, height: button.height)
         let nextWidth = ceil(textWidth("다음 쪽지", small)) + 12
         let next = n.more ? NSRect(x: w - fold - nextWidth, y: reply.minY, width: nextWidth, height: button.height) : .zero // right edge with From's
-        for (rect, label) in [(reply, "답장하기"), (next, "다음 쪽지")] where !rect.isEmpty {
-            Sprites.color(0xFFFDF4).setFill(); NSBezierPath(rect: rect).fill()
-            ink.setStroke(); let edge = NSBezierPath(rect: rect); edge.lineWidth = 1.5; edge.stroke()
-            drawLine(label, font: small, color: ink, in: NSRect(x: rect.minX, y: rect.minY + 2, width: rect.width, height: line), align: .center)
+        for (rect, label, previousHit) in [(reply, "답장하기", replyHit), (next, "다음 쪽지", nextHit), (closeNote, "✕", closeNoteHit)] where !rect.isEmpty {
+            if !previousHit.isEmpty && previousHit == hoveredNoteButton {
+                NSColor.white.setFill(); rect.fill()
+            } else if label != "✕" {
+                Sprites.color(0xFFFDF4).setFill(); rect.fill()
+            }
+            if label != "✕" { ink.setStroke(); let edge = NSBezierPath(rect: rect); edge.lineWidth = 1.5; edge.stroke() }
+            drawLine(label, font: small, color: ink, in: rect, align: .center)
         }
         NSGraphicsContext.restoreGraphicsState()
         // The buttons in view coordinates: the same turn as the paper, then their bounding boxes.
@@ -961,6 +968,7 @@ final class PetWindow: NSPanel {
             let corners = [NSPoint(x: r.minX, y: r.minY), NSPoint(x: r.maxX, y: r.minY), NSPoint(x: r.maxX, y: r.maxY), NSPoint(x: r.minX, y: r.maxY)].map { turn.transform($0) }
             return NSRect(x: corners.map(\.x).min()!, y: corners.map(\.y).min()!, width: corners.map(\.x).max()! - corners.map(\.x).min()!, height: corners.map(\.y).max()! - corners.map(\.y).min()!)
         }
+        closeNoteHit = hit(closeNote)
         return (box, hit(reply), hit(next))
     }
 
@@ -1080,13 +1088,16 @@ final class PetWindow: NSPanel {
         let faint = PetWindow.chalk.withAlphaComponent(150.0 / 255)
         let textX = slate.minX + 10
         let textW = slate.width - 20
+        let corner = Self.boardCorner(clock(), boardDday)
+        let cornerFont = NSFont.boldSystemFont(ofSize: 11 * boardFactor)
+        let cornerW = min(textW * 0.4, corner.map { textWidth($0, cornerFont) }.max() ?? 0)
         for (n, header) in titleLines.enumerated() {
             drawLine(header, font: .boldSystemFont(ofSize: (n == 0 && titleLines.count > 1 ? 19 : 14) * boardFactor), color: n == 0 ? PetWindow.chalk : faint,
-                     in: NSRect(x: textX, y: slate.minY + 6 + CGFloat(n) * boardLine, width: textW, height: boardLine), align: .center)
+                     in: NSRect(x: textX, y: slate.minY + 6 + CGFloat(n) * boardLine, width: n == 0 ? textW - cornerW - 6 : textW, height: boardLine), align: .center)
         }
         // The corner: today's date, and under it the D-day kept on this device. Clicks still switch rooms.
-        for (n, text) in Self.boardCorner(clock(), boardDday).enumerated() {
-            drawLine(text, font: .boldSystemFont(ofSize: 11 * boardFactor), color: n == 0 ? faint : Sprites.color(0xF7D774), in: NSRect(x: slate.minX, y: slate.minY + 4 + CGFloat(n) * 14 * boardFactor, width: slate.width - 8, height: 14 * boardFactor), align: .right)
+        for (n, text) in corner.enumerated() {
+            drawLine(text, font: cornerFont, color: n == 0 ? faint : Sprites.color(0xF7D774), in: NSRect(x: textX + textW - cornerW, y: slate.minY + 4 + CGFloat(n) * boardLine / 2, width: cornerW, height: boardLine / 2), align: .right)
         }
         // Each column left-aligned and centred as a block, so lines of any length start together; a friend
         // whose app is on gets a green dot in front (user, 2026-11-20). Windows: DrawClassroom.
@@ -1106,7 +1117,9 @@ final class PetWindow: NSPanel {
                     PetWindow.standbyGreen.setFill()
                     NSBezierPath(ovalIn: NSRect(x: left + (gutter - d) / 2, y: row.midY - d / 2, width: d, height: d)).fill()
                 }
-                drawLine(bare(lines[i]), font: font, color: PetWindow.chalk, in: row, align: .left)
+                let text = bare(lines[i])
+                let color = text.hasSuffix("째 노는 중") ? PetWindow.chalk.withAlphaComponent(0.73) : text.contains(" · 쉬는 중") ? Sprites.color(0xF8E1AE) : PetWindow.chalk
+                drawLine(text, font: font, color: color, in: row, align: .left)
             }
         }
     }
@@ -1185,7 +1198,7 @@ final class PetWindow: NSPanel {
             remember("position", "\(Int(frame.origin.x)),\(Int(frame.origin.y))")
             return
         }
-        if noteHit.contains(p) {
+        if note != nil && [noteHit, closeNoteHit, replyHit, nextHit].contains(where: { $0.contains(p) }) {
             let replyTo = replyHit.contains(p) ? note?.from : nil
             let next = nextHit.contains(p) && note?.more == true
             note = nil
@@ -1198,7 +1211,7 @@ final class PetWindow: NSPanel {
         if bellHit.contains(p) { noteBellClicked(); return }
         if visitTick >= 0 && visitorHit.contains(p) { visitorClicked(); return }
         if newsHit.contains(p) { newsClicked(); return }
-        if hitBoard(p) { boardClicked(); return }
+        if canSwitchRoom() && hitBoard(p) { boardClicked(); return }
         if p.y >= floorY - 8 {
             let side = seatUnder(p)
             if side < 0 { seatmateClicked(); return }
@@ -1207,6 +1220,17 @@ final class PetWindow: NSPanel {
         }
         // A shooting star gets a wish instead of the next season.
         if windowGlass.contains(p) { if skyNow(clock()).kind == 5 { showFeedback("별똥별에 소원 빌었다 ✨\n" + Self.wishes[Int(clock().timeIntervalSince1970 / 3600) % Self.wishes.count]) } else { nextSeason() } }
+    }
+
+    fileprivate func hover(at p: NSPoint?) {
+        let button = note == nil ? NSRect.zero : [closeNoteHit, replyHit, nextHit].first { rect in p.map { rect.contains($0) } ?? false } ?? .zero
+        if button != hoveredNoteButton { hoveredNoteButton = button; redraw() }
+        let clickable = p.map { point in
+            (note != nil && noteHit.contains(point)) || bellHit.contains(point) || windowGlass.contains(point)
+            || newsHit.contains(point) || (canSwitchRoom() && hitBoard(point)) || seatUnder(point) != 0
+            || (point.y >= floorY - 8 && hitSeat(point, x: myX, actor: look, pose: myPose, drink: drink, laptop: laptop))
+        } ?? false
+        if clickable { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
     }
 
     /// Which seatmate's desk is at p: -1 left, 1 right, 0 neither.
@@ -1272,6 +1296,7 @@ final class PetWindow: NSPanel {
 /// The pet window's only view: transparent, with the top-left as origin like the Windows app.
 private final class Canvas: NSView {
     weak var owner: PetWindow?
+    private var tracking: NSTrackingArea?
 
     init(owner: PetWindow) {
         self.owner = owner
@@ -1284,6 +1309,18 @@ private final class Canvas: NSView {
 
     // The pet never takes focus, so the first click has to count.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited], owner: self, userInfo: nil)
+        addTrackingArea(area)
+        tracking = area
+        window?.acceptsMouseMovedEvents = true
+    }
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseMoved(with event: NSEvent) { owner?.hover(at: convert(event.locationInWindow, from: nil)) }
+    override func mouseExited(with event: NSEvent) { owner?.hover(at: nil) }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.clear.set()

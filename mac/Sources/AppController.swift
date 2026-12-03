@@ -3,6 +3,7 @@ import Network
 import Darwin
 import Carbon.HIToolbox
 import ServiceManagement
+import IOKit.pwr_mgt
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: AppController?
@@ -166,12 +167,13 @@ final class AppController: NSObject, NSMenuDelegate {
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
         pet.contextMenu = menu
-        startHeartbeat() // off too: publish's five-minutely sign of life tells friends the app is on (Room.onStandby)
+        startHeartbeat()
         pet.bubbleText = { [unowned self] in self.bubble() }
         pet.seatmate = { [unowned self] in self.seatView("seatmate") }
         pet.rightSeatmate = { [unowned self] in self.seatView("seatmateRight") }
         pet.myName = { Settings.get("name") }
         pet.boardClicked = { [unowned self] in self.safely("방 선택") { try self.room?.next();self.profileDirty=self.deviceSync != nil;self.profileEdit += 1;self.syncNow() } }
+        pet.canSwitchRoom = { [unowned self] in (self.room?.choices.count ?? 0) > 1 }
         pet.newsText = { [unowned self] in Date() < self.newsUntil ? self.news : "" }
         pet.laptop = Settings.get("laptop") == "1"
         pet.focus = Settings.get("focusMode") == "1"
@@ -179,7 +181,8 @@ final class AppController: NSObject, NSMenuDelegate {
             if Settings.get("background") == "hidden" { return nil }
             if let room = self.room {
                 let board = Room.board(room.boardMembers)
-                return (room.name.isEmpty ? board.title : "\(room.name)\n\(board.title)", board.lines)
+                let name = room.boardName
+                return (name.isEmpty ? board.title : "\(name)\n\(board.title)", board.lines)
             }
             return (Settings.get("pending") == "1" ? "방장의 승인을 기다리는 중이에요" : "친구를 초대하면 여기에 적혀요", [])
         }
@@ -220,6 +223,7 @@ final class AppController: NSObject, NSMenuDelegate {
         safely("지난 기록 복구") { try Records.recoverOpen() }
         restoreUpdateState()
         connect()
+        startViewingMonitor()
         updater.found = { [weak self] in self?.showUpdateNotice($0) }
         updater.availabilityChanged = { [weak self] available in
             self?.pet.setUpdateAvailable(available)
@@ -246,11 +250,71 @@ final class AppController: NSObject, NSMenuDelegate {
     private var online = true // the first update is the path at launch, when the streams are just starting
     /// Back online (Wi-Fi rejoined): reconnect the room streams now, not when the dead ones time out.
     private func networkChanged(_ up: Bool) {
-        if up { updater.check(); if !online { Room.reconnectStreams() } }
+        if up { updater.check(); if !online { viewingRoom = nil; updateViewing(); Room.reconnectStreams() } }
         online = up
     }
 
     private var nickname: String { Settings.get("name") }
+
+    private var viewingTimer: Timer?
+    private var viewingObservers: [(NotificationCenter, NSObjectProtocol)] = []
+    private var sessionLocked = false, inactiveSession = false, sleepingScreen = false, sleepingSystem = false
+    private weak var viewingRoom: StudyRooms?
+    private var viewing = false
+    private var viewingSent = Date.distantPast
+    private var heldDisplay = false, displayCheckedAt = Date.distantPast
+    private static let viewingInput: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+        .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .keyDown, .flagsChanged, .scrollWheel]
+
+    private func startViewingMonitor() {
+        let workspace = NSWorkspace.shared.notificationCenter
+        let distributed = DistributedNotificationCenter.default()
+        func watch(_ center: NotificationCenter, _ name: Notification.Name, _ change: @escaping (AppController) -> Void) {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                change(self)
+                self.updateViewing()
+            }
+            viewingObservers.append((center, token))
+        }
+        watch(workspace, NSWorkspace.screensDidSleepNotification) { $0.sleepingScreen = true }
+        watch(workspace, NSWorkspace.screensDidWakeNotification) { $0.sleepingScreen = false }
+        watch(workspace, NSWorkspace.willSleepNotification) { $0.sleepingSystem = true }
+        watch(workspace, NSWorkspace.didWakeNotification) { $0.sleepingSystem = false }
+        watch(workspace, NSWorkspace.sessionDidResignActiveNotification) { $0.inactiveSession = true }
+        watch(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.inactiveSession = false }
+        watch(distributed, Notification.Name("com.apple.screenIsLocked")) { $0.sessionLocked = true }
+        watch(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.sessionLocked = false }
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.updateViewing() }
+        RunLoop.main.add(timer, forMode: .common)
+        viewingTimer = timer
+        updateViewing()
+    }
+
+    private func displayIsHeldAwake(_ now: Date) -> Bool {
+        if now.timeIntervalSince(displayCheckedAt) >= 5 {
+            displayCheckedAt = now
+            var assertions: Unmanaged<CFDictionary>?
+            heldDisplay = false
+            if IOPMCopyAssertionsStatus(&assertions) == kIOReturnSuccess,
+               let values = assertions?.takeRetainedValue() as? [String: NSNumber] {
+                heldDisplay = (values["PreventUserIdleDisplaySleep"]?.intValue ?? 0) > 0
+            }
+        }
+        return heldDisplay
+    }
+
+    private func updateViewing() {
+        guard let room else { return }
+        let now = Date()
+        let available = !quitting && !sleepingSystem && !sleepingScreen && !sessionLocked && !inactiveSession &&
+            (Self.viewingInput.contains { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < 300 } || displayIsHeldAwake(now))
+        if viewingRoom === room && viewing == available && (!available || now.timeIntervalSince(viewingSent) < 120) { return }
+        let device = auth?.uid ?? localId
+        guard !device.isEmpty else { return }
+        room.setViewing(device, available)
+        viewingRoom = room; viewing = available; viewingSent = now
+    }
 
     @objc private func toggle() {
         if quitting { return }
@@ -577,7 +641,7 @@ final class AppController: NSObject, NSMenuDelegate {
         // write is passed on to everyone in the room, so the rest would be traffic for nothing.
         let key = (try? JSONSerialization.data(withJSONObject: status, options: .sortedKeys)) ?? Data()
         let now = ProcessInfo.processInfo.systemUptime
-        if key == publishedKey && room === publishedRoom && now - publishedAt < (state == .off ? 300 : 55) { return }
+        if key == publishedKey && room === publishedRoom && (state == .off && !viewing || now - publishedAt < (state == .off ? 300 : 55)) { return }
         publishedKey = key; publishedRoom = room; publishedAt = now
         if state == .off { status["minutes"] = awayMinutes }
         status["updated"] = Room.serverTime
@@ -763,7 +827,8 @@ final class AppController: NSObject, NSMenuDelegate {
         guard room != nil, let mate = findSeatmate(key) else { return nil }
         let latest = Room.latest(members)
         let here = Room.isHere(mate, latest)
-        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: max(Int64(Date().timeIntervalSince1970 * 1000), latest)), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, latest: latest))
+        let now = max(Int64(Date().timeIntervalSince1970 * 1000), latest)
+        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now))
     }
 
     @objc private func pinSeatmate(_ sender: NSMenuItem) {
@@ -808,15 +873,23 @@ final class AppController: NSObject, NSMenuDelegate {
     /// Everyone in the room for one seat beside me, and emptying it: the friend menu's 옆자리 변경 and the menu's 양옆 자리 고정.
     private func seatChoices(_ key: String) -> NSMenu {
         let seats = NSMenu()
-        let newest = Room.latest(members)
         for m in members.filter({ $0.id != myId }).sorted(by: { $0.name < $1.name }) {
-            let place = !Room.isHere(m, newest) ? "자리 비움" : m.state == "paused" ? "쉬는 중" : "공부 중"
-            let seat = item("\(m.name) (\(place))", #selector(pinSeatmate(_:)))
+            let seat = item("\(m.name) (\(friendStatus(m)))", #selector(pinSeatmate(_:)))
             seat.representedObject = ["id": m.id, "key": key]; seat.state = m.id == Settings.get(key) ? .on : .off
             seats.addItem(seat)
         }
         let clear = item("자리 비우기", #selector(pinSeatmate(_:))); clear.representedObject = ["id": "", "key": key]; seats.addItem(clear)
         return seats
+    }
+
+    private func friendStatus(_ member: Member) -> String {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if Room.isHere(member, now) { return member.state == "paused" ? "쉬는 중" : "공부 중" }
+        return Room.onStandby(member, now: now) ? "● 화면 보는 중" : "자리 비움"
+    }
+
+    @objc private func toggleQuiet() {
+        quietUntil = Date() < quietUntil ? .distantPast : Date().addingTimeInterval(3600)
     }
 
     private var inbox: [FriendInteractions.Received] { FriendInteractions.inbox(Settings.get("notes")) }
@@ -1001,6 +1074,8 @@ final class AppController: NSObject, NSMenuDelegate {
             let alert = NSAlert()
             alert.messageText = "\(poke.name) : \(poke.message)" + (poke.missed ? "\n" + Room.missedNote(poke.at, now: Date()) : "")
             for title in ["답장하기", "공부 시작", FriendInteractions.playMore] { alert.addButton(withTitle: title) }
+            alert.buttons[0].keyEquivalent = ""
+            alert.buttons[1].keyEquivalent = "\r"
             // The bell on the right: an hour's quiet, after a yes.
             let corner = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 28))
             let bell = NSButton(title: "🔕", target: self, action: #selector(self.confirmQuiet(_:)))
@@ -1073,7 +1148,7 @@ final class AppController: NSObject, NSMenuDelegate {
             let calls = NSMenu()
             for friend in members.filter({ $0.id != myId }).sorted(by: { $0.name < $1.name }) {
                 let actions = NSMenu(); for action in friendActions(friend) { actions.addItem(action) }
-                let call = NSMenuItem(title: friend.name, action: nil, keyEquivalent: ""); call.submenu = actions; calls.addItem(call)
+                let call = NSMenuItem(title: "\(friend.name) (\(friendStatus(friend)))", action: nil, keyEquivalent: ""); call.submenu = actions; calls.addItem(call)
             }
             let callItem = NSMenuItem(title: "친구 부르기", action: nil, keyEquivalent: ""); callItem.submenu = calls; share.addItem(callItem)
             let received = inbox
@@ -1110,7 +1185,10 @@ final class AppController: NSObject, NSMenuDelegate {
         var view: [NSMenuItem] = []
         if !pet.minimized { let minimize = item("최소화 (공부 상태 유지)", #selector(toggleMinimized)); minimize.isEnabled = pet.isVisible; view.append(minimize) }
         let focusItem = item("집중 모드", #selector(toggleFocus)); focusItem.state = pet.focus ? .on : .off
-        group("보기", view + [focusItem, item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground))])
+        let remaining = Int(ceil(quietUntil.timeIntervalSinceNow / 60))
+        let quietItem = item(remaining > 0 ? "알림 끄는 중 · \(remaining)분 남음 (해제)" : "1시간 동안 알림 끄기", #selector(toggleQuiet))
+        quietItem.state = remaining > 0 ? .on : .off
+        group("보기", view + [focusItem, item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)), quietItem])
         let countItem = item("노트북을 덮어도 계속 측정", #selector(toggleCountWhileClosed)); countItem.state = countWhileClosed ? .on : .off
         let login = item("로그인할 때 자동 실행", #selector(toggleLogin)); login.state = SMAppService.mainApp.status == .enabled ? .on : .off
         group("설정", [countItem, login, item("크기 조정…", #selector(showSizes)), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
@@ -1288,6 +1366,15 @@ final class AppController: NSObject, NSMenuDelegate {
         if settingsWindow == nil {
             settingsWindow = SettingsWindow(updater: updater, apply: { [weak self] in self?.installUpdate() }, login: { [weak self] in self?.toggleLogin() }, resize: { [weak self] in self?.pet.setDisplaySize($0) })
         }
+        if pet.isVisible { settingsWindow?.showPreview(nil) }
+        else {
+            let sample = PetWindow()
+            sample.board = pet.board
+            sample.roomDday = pet.roomDday
+            sample.myName = pet.myName
+            sample.newsText = { "말풍선 미리보기" }
+            settingsWindow?.showPreview(sample)
+        }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
@@ -1398,6 +1485,7 @@ final class AppController: NSObject, NSMenuDelegate {
         endingSession = !carryOver && state != .off && deviceSync?.mine == true
         if endingSession, let sync = deviceSync { let cut = sleepCut("stop"); Task { @MainActor in try? await sync.change("stop", fields: cut) } }
         quitting = true
+        updateViewing()
         pet.setUpdateAvailable(false)
         guard state != .off, pet.isVisible || endingSession else { return false }
         state = .off
@@ -1409,6 +1497,10 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     func shutDown() {
+        quitting = true
+        updateViewing()
+        viewingTimer?.invalidate()
+        for (center, observer) in viewingObservers { center.removeObserver(observer) }
         syncCheck?.invalidate()
         releaseChannel.stop(); networkMonitor.cancel(); updateCheck?.invalidate()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }

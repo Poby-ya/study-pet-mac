@@ -29,6 +29,7 @@ final class Planner: NSPanel {
     var removed: ((String, Bool) -> Void)?
 
     private let input = NSTextField()
+    private var subjectCards: [PaperButton] = []
     private var asking = false
     private var closing = false
 
@@ -60,6 +61,14 @@ final class Planner: NSPanel {
         start.setAccessibilityLabel("시작")
         start.onClick = { [weak self] in self?.pick(self?.input.stringValue ?? "") }
         page.addSubview(start)
+        let dismiss = PaperButton(frame: NSRect(x: width - 46,y: 8,width: 30,height: 30))
+        dismiss.setAccessibilityLabel("공부 플래너 닫기")
+        dismiss.paint = { button in
+            if button.hover { Sprites.color(0x417062).setFill(); button.bounds.fill() }
+            drawLine("✕",font:.systemFont(ofSize:15),color:StatsWindow.chalk,in:button.bounds)
+        }
+        dismiss.onClick = { [weak self] in self?.close() }
+        page.addSubview(dismiss)
 
         page.inputBox = NSRect(x: pad, y: boxTop, width: start.frame.minX - 8 - pad, height: boxHeight)
         input.isBordered = false
@@ -147,6 +156,7 @@ final class Planner: NSPanel {
             }
             card.toolTip = "\(item.subject) · 이번 달 \(Records.duration(item.month)) · 전체 \(Records.duration(item.total))"
             rows.addSubview(card)
+            subjectCards.append(card)
             rows.addSubview(remove)
         }
 
@@ -199,6 +209,29 @@ final class Planner: NSPanel {
     }
 
     override func cancelOperation(_ sender: Any?) { close() }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, input.stringValue.isEmpty,
+           event.modifierFlags.intersection([.command,.control,.option]).isEmpty {
+            if event.keyCode == 125 || event.keyCode == 126 {
+                let choices = subjectCards.filter(\.isEnabled)
+                if !choices.isEmpty {
+                    let forward = event.keyCode == 125
+                    let selected = choices.firstIndex { $0 === firstResponder }
+                    let next = selected.map { ($0 + (forward ? 1 : choices.count-1)) % choices.count } ?? (forward ? 0 : choices.count-1)
+                    makeFirstResponder(choices[next]); choices[next].scrollToVisible(choices[next].bounds)
+                    return
+                }
+            }
+            if let card = firstResponder as? PaperButton, subjectCards.contains(where: { $0 === card }),
+               let key = event.characters, let rank = Int(key), (1...8).contains(rank),
+               subjectCards.indices.contains(rank-1), subjectCards[rank-1].isEnabled {
+                subjectCards[rank-1].onClick()
+                return
+            }
+        }
+        super.sendEvent(event)
+    }
 
     override func resignKey() {
         super.resignKey()

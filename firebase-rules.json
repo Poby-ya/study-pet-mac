@@ -13,7 +13,7 @@
         "approved": {
           "$uid": {
             ".read": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid",
-            ".write": "auth != null && newData.parent().parent().child('owner').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && (!root.child('seats').child($uid).exists() || root.child('rooms').child(root.child('seats').child($uid).val()).child('owner').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || $uid == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) && ($uid != (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || newData.val() == true)",
+            ".write": "auth != null && newData.parent().parent().child('owner').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && (!root.child('seats').child($uid).exists() || root.child('rooms').child(root.child('seats').child($uid).val()).child('owner').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || $uid == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) && ($uid != (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || newData.val() == true) && (newData.exists() || root.child('seats').child($uid).val() != $room || newData.parent().parent().parent().parent().child('seats').child($uid).val() != $room)",
             ".validate": "newData.val() == true"
           }
         },
@@ -44,6 +44,16 @@
             },
             "$other": {
               ".validate": false
+            }
+          }
+        },
+        "viewing": {
+          "$uid": {
+            "$device": {
+              "$session": {
+                ".write": "auth != null && auth.uid == $device && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid && (root.child('rooms').child($room).child('approved').child($uid).val() == true || !newData.exists())",
+                ".validate": "$session.matches(/^(desktop|[a-f0-9]{32})$/) && newData.isNumber() && newData.val() == now"
+              }
             }
           }
         },
@@ -318,7 +328,7 @@
     },
     "seats": {
       "$uid": {
-        ".read": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid",
+        ".read": "auth != null && ((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid || (data.isString() && root.child('rooms').child(data.val()).child('owner').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && root.child('rooms').child(data.val()).child('approved').child($uid).val() == true))",
         ".write": "auth != null && ((!newData.exists() && root.child('rooms').child(data.val()).child('owner').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) || (newData.exists() && newData.parent().parent().child('rooms').child(newData.val()).child('owner').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && (!data.exists() || root.child('rooms').child(data.val()).child('owner').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid))))",
         ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{16,40}$/) && newData.parent().parent().child('rooms').child(newData.val()).child('approved').child($uid).val() == true"
       }

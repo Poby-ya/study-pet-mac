@@ -9,6 +9,7 @@ final class StudyRooms {
     private var snapshots: [String: [Member]] = [:]
     private var monitor: Room?
     private var status: [String: Any]?
+    private var viewingDevice = ""
     private var setupError = ""
     private var disposed = false
     private(set) var selected: String
@@ -18,6 +19,11 @@ final class StudyRooms {
         channels.map { (id: $0.key, name: $0.value.name.isEmpty ? "방 · " + String($0.key.suffix(4)) : $0.value.name) }.sorted { $0.name == $1.name ? $0.id < $1.id : $0.name < $1.name }
     }
     var name: String { channels[selected]?.name ?? "" }
+    var boardName: String {
+        let list = choices
+        guard list.count > 1, let index = list.firstIndex(where: { $0.id == selected }) else { return name }
+        return "\(index + 1)/\(list.count) ↻  \(list[index].name)"
+    }
     /// The D-day the owner set for the board on show, or "".
     var dday: String { channels[selected]?.dday ?? "" }
     var error: String { setupError.isEmpty ? channels.values.first(where: { !$0.error.isEmpty })?.error ?? "" : setupError }
@@ -58,7 +64,13 @@ final class StudyRooms {
 
     private func sync(_ ids: [String]) {
         guard !disposed else { return }
-        for id in Array(channels.keys) where !ids.contains(id) { channels.removeValue(forKey: id)?.dispose(); snapshots.removeValue(forKey: id) }
+        for id in Array(channels.keys) where !ids.contains(id) {
+            if let channel = channels.removeValue(forKey: id) {
+                if !viewingDevice.isEmpty { channel.setViewing(viewingDevice, false) }
+                channel.dispose()
+            }
+            snapshots.removeValue(forKey: id)
+        }
         for id in ids where channels[id] == nil {
             let channel = Room(invite: invite.withRoom(id), me: me, token: token, followSeat: false)
             channels[id] = channel
@@ -69,6 +81,7 @@ final class StudyRooms {
             }
             channel.poked = { [weak self] poke in if let self, !self.disposed, self.channels[id] != nil { self.poked?(poke) } }
             if let status { channel.publish(status) }
+            if !viewingDevice.isEmpty { channel.setViewing(viewingDevice, true) }
         }
         if channels[selected] == nil {
             selected = ids.contains(invite.roomId) ? invite.roomId : ids.sorted().first ?? ""
@@ -95,6 +108,11 @@ final class StudyRooms {
         if list.count > 1 { try select(list[((list.firstIndex { $0.id == selected } ?? -1) + 1) % list.count].id) }
     }
     func publish(_ value: [String: Any]) { status = value; channels.values.forEach { $0.publish(value) } }
+    func setViewing(_ device: String, _ viewing: Bool) {
+        guard !device.isEmpty, viewing || !viewingDevice.isEmpty else { return }
+        viewingDevice = viewing ? device : ""
+        channels.values.forEach { $0.setViewing(device, viewing) }
+    }
     func poke(_ to: String, _ value: [String: Any]) { channel(of: to)?.poke(to, value) }
     func leaveNote(_ to: String, _ value: [String: Any]) { channel(of: to)?.leaveNote(to, value) }
     /// Into the record of the room the friend I sent to sits in.
@@ -102,12 +120,12 @@ final class StudyRooms {
     private func channel(of to: String) -> Room? {
         snapshots.first(where: { $0.value.contains(where: { $0.id == to }) }).flatMap { channels[$0.key] }
     }
-    func leave() { channels.values.forEach { $0.leave() } }
+    func leave() { setViewing(viewingDevice, false); channels.values.forEach { $0.leave() } }
     func flush() {
         let pending = channels.values.compactMap { $0.pendingWrites() }
         let done = DispatchSemaphore(value: 0)
         Task.detached { for task in pending { await task.value }; done.signal() }
         _ = done.wait(timeout: .now() + 2)
     }
-    func dispose() { disposed = true; monitor?.dispose(); channels.values.forEach { $0.dispose() } }
+    func dispose() { setViewing(viewingDevice, false); disposed = true; monitor?.dispose(); channels.values.forEach { $0.dispose() } }
 }

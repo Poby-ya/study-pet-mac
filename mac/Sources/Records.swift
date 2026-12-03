@@ -224,6 +224,15 @@ enum Records {
 
     private static func lines(_ text: String) -> [String] { text.split(whereSeparator: \.isNewline).map(String.init) }
 
+    static func exportCsv(_ segments: [Segment], to url: URL) throws {
+        let rows = segments.sorted { $0.start < $1.start }.map { segment in
+            let subject = segment.subject.replacingOccurrences(of:"\"",with:"\"\"")
+            return stamp.string(from:segment.start) + "," + stamp.string(from:segment.end) + ",\"" + subject + "\""
+        }
+        let csv = (["\u{feff}start,end,subject"] + rows).joined(separator:"\r\n") + "\r\n"
+        try csv.write(to:url,atomically:true,encoding:.utf8)
+    }
+
     private static func format(_ s: Segment) -> String { stamp.string(from: s.start) + "," + stamp.string(from: s.end) + "," + s.subject }
 
     private static func parse(_ line: String) -> Segment? {
