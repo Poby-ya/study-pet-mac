@@ -719,7 +719,7 @@ final class AppController: NSObject, NSMenuDelegate {
             "state": state == .studying ? "studying" : state == .paused ? "paused" : "off",
             "subject": state == .off ? "" : subject,
             "minutes": state == .off ? 0 : min(10080, Int(elapsed / 60)), // the room's rules cap it at a week
-            "pet": pet.myAnimal?.data() ?? "", // "" takes it off the room
+            "pet": pet.myAnimal.map { $0.data() as Any } ?? "", // "" takes it off the room
         ]
         if let sync = deviceSync { status["syncRevision"] = DeviceSync.num(sync.data,"revision") }
         // Linked devices sync every ten seconds and each sync ends here. The same status goes out

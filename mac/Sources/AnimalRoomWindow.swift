@@ -1,7 +1,5 @@
 import AppKit
 
-private final class FlippedView: NSView { override var isFlipped: Bool { true } }
-
 /// A button or checkbox that runs a closure: the pet room builds its rows anew on every change.
 final class ClosureButton: NSButton {
     private var run: () -> Void = {}
@@ -145,7 +143,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
     private let status = NSTextField(labelWithString: "")
     private let buy = NSButton(title: "", target: nil, action: nil)
     private let minutes: () -> Int
-    private var tab: String
+    private var page: String
     private var pickKind = -1 // 돌보기: whose designs are shown
     /// The shop's try-on: not bought, not saved.
     var trying: (slot: String, id: Int)? { didSet { rebuild() } }
@@ -160,7 +158,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
 
     init(minutes: @escaping () -> Int, start: String = "wardrobe") {
         self.minutes = minutes
-        tab = Self.current == nil ? "care" : start
+        page = Self.current == nil ? "care" : start
         let height = min(680, (NSScreen.main?.visibleFrame.height ?? 760) - 40)
         super.init(contentRect: NSRect(x: 0, y: 0, width: 640, height: height), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         title = "펫 방"; isReleasedWhenClosed = false; delegate = self; backgroundColor = Planner.paper
@@ -193,7 +191,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
         queued = true
         DispatchQueue.main.async { [weak self] in guard let self else { return }; self.queued = false; self.build() }
     }
-    @objc private func tabChanged(_ sender: NSSegmentedControl) { tab = ["wardrobe", "shop", "care"][sender.selectedSegment]; trying = nil; rebuild() }
+    @objc private func tabChanged(_ sender: NSSegmentedControl) { page = ["wardrobe", "shop", "care"][sender.selectedSegment]; trying = nil; rebuild() }
     @objc private func outfitChanged(_ sender: NSSegmentedControl) { deskOutfit = sender.selectedSegment == 1 }
 
     // A flowing layout: cells and buttons left to right, wrapping at the width.
@@ -212,20 +210,20 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
 
     /// The tab as things are now (the self-test calls it to draw a tab at once).
     func build() {
-        tabs.selectedSegment = ["wardrobe", "shop", "care"].firstIndex(of: tab) ?? 0
+        tabs.selectedSegment = ["wardrobe", "shop", "care"].firstIndex(of: page) ?? 0
         let a = Self.current
         var shown = a ?? Animal(kind: max(0, pickKind), fedAt: Self.now)
         if let t = trying, t.slot != "treat" { shown = shown.with(t.slot, t.id) }
         stage.animal = shown
-        stage.mini = tab == "wardrobe" && deskOutfit && a != nil
+        stage.mini = page == "wardrobe" && deskOutfit && a != nil
         stage.caption = a.map { ($0.name.isEmpty ? "" : $0.name + " · ") + "\($0.title) \($0.art.title)" } ?? "어떤 친구를 데려올까요?"
         stage.corner = "\(AnimalShop.star) \(PetText.grouped(balance))"
         stage.needsDisplay = true
         body.subviews.forEach { $0.removeFromSuperview() }
         cursor = NSPoint(x: 16, y: 10); rowHeight = 0
-        if a == nil && tab != "care" { tab = "care"; tabs.selectedSegment = 2 }
+        if a == nil && page != "care" { page = "care"; tabs.selectedSegment = 2 }
         buy.isHidden = true; status.stringValue = ""
-        if let a, tab == "wardrobe" { wardrobe(a) } else if let a, tab == "shop" { shop(a) } else { care(a) }
+        if let a, page == "wardrobe" { wardrobe(a) } else if let a, page == "shop" { shop(a) } else { care(a) }
         newRow()
         body.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(cursor.y + 16, scroll.contentSize.height))
     }
