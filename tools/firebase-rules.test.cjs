@@ -114,6 +114,9 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(set(ref(guest, petPath), { ...pet, name: '아주아주긴이름이에요' }));
     await assertFails(set(ref(guest, petPath), { ...pet, fedAt: nowSec + 3600 }));
     await assertFails(set(ref(guest, petPath), { ...pet, wear: { ...pet.wear, cape: 1 } }));
+    await assertSucceeds(set(ref(guest, petPath), { ...pet, wear: { ...pet.wear, house: 3 } })); // v0.10: a house, up close only
+    await assertFails(set(ref(guest, petPath), { ...pet, desk: { ...pet.desk, house: 3 } }));
+    await assertFails(set(ref(guest, petPath), { ...pet, wear: { ...pet.wear, house: 100 } }));
     await assertFails(set(ref(guest, petPath), { ...pet, v: 2 }));
     await assertFails(set(ref(guest, petPath), { ...pet, kind: 1.5 }));
     await assertSucceeds(set(ref(guest, petPath), { v: 1, kind: 0, design: 0, name: '', fedAt: nowSec, wear: { hat: 0, neck: 0, bed: 0, bowl: 0 } })); // the desk outfit is optional

@@ -9,17 +9,20 @@ struct Animal {
     var fedAt: Int64 = 0 // Unix seconds; hunger and the meal everyone sees come from it
     var hat = 0, neck = 0, bed = 0, bowl = 0 // 0: none. What it wears up close (the pet room, a friend's 펫 크게 보기)
     var desk = [0, 0, 0, 0] // and at the desk, slot by slot (user, 2026-12-05: some like the mini bare, or dressed differently)
+    var house = 0           // up close only, behind it (user, 2026-12-06): the desk keeps its cushion
 
     static let slots = ["hat", "neck", "bed", "bowl"]
+    /// What the pet room dresses up close: the desk's slots and the house.
+    static let roomSlots = ["hat", "neck", "bed", "bowl", "house"]
     static let nameLength = 8
     func wear(_ slot: String, desk forDesk: Bool = false) -> Int {
         if forDesk { return Self.slots.firstIndex(of: slot).map { desk[$0] } ?? 0 }
-        switch slot { case "hat": return hat; case "neck": return neck; case "bed": return bed; case "bowl": return bowl; default: return 0 }
+        switch slot { case "hat": return hat; case "neck": return neck; case "bed": return bed; case "bowl": return bowl; case "house": return house; default: return 0 }
     }
     func with(_ slot: String, _ id: Int, desk forDesk: Bool = false) -> Animal {
         var copy = self
         if forDesk { if let i = Self.slots.firstIndex(of: slot) { copy.desk[i] = id }; return copy }
-        switch slot { case "hat": copy.hat = id; case "neck": copy.neck = id; case "bed": copy.bed = id; case "bowl": copy.bowl = id; default: break }
+        switch slot { case "hat": copy.hat = id; case "neck": copy.neck = id; case "bed": copy.bed = id; case "bowl": copy.bowl = id; case "house": copy.house = id; default: break }
         return copy
     }
     /// As the desk draws it: in its desk outfit.
@@ -34,25 +37,27 @@ struct Animal {
     /// How full, 1 just fed to 0 a day later, for the pet room's bar.
     func fullness(_ now: Int64) -> Double { max(0, min(1, 1 - Double(now - fedAt) / (24 * 3600))) }
 
-    // Settings: "kind|design|fedAt|hat,neck,bed,bowl/the same at the desk|name" (the name last: it may hold anything but a line break).
+    // Settings: "kind|design|fedAt|hat,neck,bed,bowl[,house]/the same at the desk|name" (the name last: it may hold anything but a line break).
+    // The house is a fifth value only when there is one; versions before it read the first four.
     var code: String {
-        [String(kind), String(design), String(fedAt), [hat, neck, bed, bowl].map(String.init).joined(separator: ",") + "/" + desk.map(String.init).joined(separator: ","), name].joined(separator: "|")
+        [String(kind), String(design), String(fedAt), ([hat, neck, bed, bowl] + (house != 0 ? [house] : [])).map(String.init).joined(separator: ",") + "/" + desk.map(String.init).joined(separator: ","), name].joined(separator: "|")
     }
     static func parse(_ code: String) -> Animal? {
         let parts = code.split(separator: "|", maxSplits: 4, omittingEmptySubsequences: false).map(String.init)
         guard parts.count == 5, let kind = Int(parts[0]), let design = Int(parts[1]), let fed = Int64(parts[2]) else { return nil }
-        func outfit(_ text: String) -> [Int] { Array((text.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) ?? 0 } + [0, 0, 0, 0]).prefix(4)) }
+        func outfit(_ text: String, _ n: Int) -> [Int] { Array((text.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) ?? 0 } + Array(repeating: 0, count: n)).prefix(n)) }
         let outfits = parts[3].split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        let wear = outfit(outfits[0])
+        let wear = outfit(outfits[0], 5)
         return valid(Animal(kind: kind, design: design, name: parts[4], fedAt: fed, hat: wear[0], neck: wear[1], bed: wear[2], bowl: wear[3],
-                            desk: outfits.count > 1 ? outfit(outfits[1]) : wear))
+                            desk: outfits.count > 1 ? outfit(outfits[1], 4) : Array(wear.prefix(4)), house: wear[4]))
     }
 
-    /// rooms/<room>/pets/<uid>, what friends draw.
+    /// rooms/<room>/pets/<uid>, what friends draw. `house` only when there is one (rooms whose rules predate it refuse it).
     func data() -> [String: Any] {
-        ["v": 1, "kind": kind, "design": design, "name": name, "fedAt": fedAt,
-         "wear": ["hat": hat, "neck": neck, "bed": bed, "bowl": bowl],
-         "desk": Dictionary(uniqueKeysWithValues: zip(Self.slots, desk))]
+        var wear: [String: Any] = ["hat": hat, "neck": neck, "bed": bed, "bowl": bowl]
+        if house != 0 { wear["house"] = house }
+        return ["v": 1, "kind": kind, "design": design, "name": name, "fedAt": fedAt, "wear": wear,
+                "desk": Dictionary(uniqueKeysWithValues: zip(Self.slots, desk))]
     }
     static func fromData(_ data: Any?) -> Animal? {
         guard let d = data as? [String: Any] else { return nil }
@@ -61,13 +66,14 @@ struct Animal {
         let desk = d["desk"] as? [String: Any] ?? wear
         return valid(Animal(kind: Int(num(d, "kind")), design: Int(num(d, "design")), name: d["name"] as? String ?? "", fedAt: num(d, "fedAt"),
                             hat: Int(num(wear, "hat")), neck: Int(num(wear, "neck")), bed: Int(num(wear, "bed")), bowl: Int(num(wear, "bowl")),
-                            desk: slots.map { Int(num(desk, $0)) }))
+                            desk: slots.map { Int(num(desk, $0)) }, house: Int(num(wear, "house"))))
     }
     /// A pet from someone else (a newer version, a hand-edited file) that this version can't draw is dropped, or the unknown piece is.
     private static func valid(_ given: Animal) -> Animal? {
         guard given.kind >= 0, given.kind < AnimalArt.kinds.count, given.design >= 0, given.design < AnimalArt.kinds[given.kind].designs.count else { return nil }
         var a = given
         for slot in slots { for forDesk in [false, true] where a.wear(slot, desk: forDesk) != 0 && AnimalArt.item(slot, a.wear(slot, desk: forDesk)) == nil { a = a.with(slot, 0, desk: forDesk) } }
+        if a.house != 0 && AnimalArt.item("house", a.house) == nil { a.house = 0 }
         a.name = a.name.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: "")
         if a.name.utf16.count > nameLength { a.name = String(decoding: Array(a.name.utf16.prefix(nameLength)), as: UTF16.self) } // as Windows counts
         return a
@@ -259,8 +265,22 @@ enum AnimalShop {
             + treats.reduce(0) { sum, t in sum + t.value.bought * (AnimalArt.treats.first { $0.id == t.key }?.price ?? 0) }
     }
     /// Shortened records can leave less than was spent: it shows as 0, and nothing bought is taken back.
-    static func balance(_ minutes: Int, _ owned: [String], _ treats: [Int: (bought: Int, eaten: Int)]) -> Int { max(0, minutes - spent(owned, treats)) }
-    static func balance(_ minutes: Int) -> Int { balance(minutes, Array(owned()), treats()) }
+    static func balance(_ minutes: Int, _ owned: [String], _ treats: [Int: (bought: Int, eaten: Int)], spentBefore: Int = 0) -> Int {
+        max(0, minutes - max(0, spent(owned, treats) - spentBefore))
+    }
+    static func balance(_ minutes: Int) -> Int { balance(minutes, Array(owned()), treats(), spentBefore: start().spentBefore) }
+
+    /// The stars count from the first run of v0.10 (user, 2026-12-06: "포인트는 이제부터 시작"), not from every
+    /// record: "unix seconds:stars spent by then" (what was bought before keeps, and costs nothing now). Linked
+    /// devices share it with the profile. Empty until startNow; until then everything counts, as before.
+    static func start() -> (since: Int64, spentBefore: Int) {
+        let p = Settings.get("animalSince").split(separator: ":", omittingEmptySubsequences: false)
+        guard p.count == 2, let since = Int64(p[0]), let spent = Int(p[1]) else { return (0, 0) }
+        return (since, spent)
+    }
+    static func startNow(_ now: Int64) throws {
+        if Settings.get("animalSince").isEmpty { try Settings.set("animalSince", "\(now):\(spent(Array(owned()), treats()))") }
+    }
 
     static func buy(_ slot: String, _ id: Int) throws {
         var list = Settings.get("animalOwn").split(separator: ",").map(String.init)
@@ -456,11 +476,12 @@ enum AnimalPortrait {
             c.translateBy(x: x, y: y); c.scaleBy(x: scale, y: scale)
             drawShapes(c, shapes, nil)
             if twinkle && AnimalArt.item(slot, id)?.sparkle == true {
-                let corner = slot == "hat" ? CGPoint(x: 28, y: -34) : slot == "neck" ? CGPoint(x: 30, y: 4) : slot == "bed" ? CGPoint(x: 70, y: -24) : CGPoint(x: 24, y: -20)
+                let corner = slot == "hat" ? CGPoint(x: 28, y: -34) : slot == "neck" ? CGPoint(x: 30, y: 4) : slot == "bed" ? CGPoint(x: 70, y: -24) : slot == "house" ? CGPoint(x: 62, y: -128) : CGPoint(x: 24, y: -20)
                 glints.append(corner.applying(c.ctm).applying(base.inverted())) // in the box's 200 x 200
             }
             c.restoreGState()
         }
+        item("house", a.house, 100, floor, 1, false) // behind everything, the cushion in front of its door
         item("bed", a.bed, 100, floor, 1, false)
         for part in order {
             c.saveGState()

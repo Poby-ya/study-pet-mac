@@ -31,6 +31,11 @@ final class AnimalStage: NSView {
     var caption = "", corner = ""
     var fullness = true, bowlOut = true
     var mini = false // the desk's pixel pet, in its desk outfit, instead of the picture up close
+    /// The pet's name on a little plate beside it (user, 2026-12-06: the name by the pet, not in the tab below);
+    /// clicking it renames when nameClicked is set.
+    var nameTag = false
+    var nameClicked: (() -> Void)?
+    private(set) var nameRect = NSRect.zero
     private var timer: Timer?
     private let started = Date()
     private var happyAt = -99.0
@@ -44,7 +49,9 @@ final class AnimalStage: NSView {
         RunLoop.main.add(t, forMode: .common); timer = t
     }
     func happy() { happyAt = clock + 1.5; needsDisplay = true }
-    override func mouseDown(with event: NSEvent) { happy() }
+    override func mouseDown(with event: NSEvent) {
+        if let rename = nameClicked, nameTag, nameRect.contains(convert(event.locationInWindow, from: nil)) { rename() } else { happy() }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         let w = bounds.width, h = bounds.height, floorY = h * 0.74
@@ -83,11 +90,28 @@ final class AnimalStage: NSView {
                 ink.setStroke(); NSBezierPath(rect: bar).stroke()
             }
         }
+        if nameTag, let named = animal { drawNameTag(named.name, box: box) }
         let title = NSFont.boldSystemFont(ofSize: 15)
         (caption as NSString).draw(at: NSPoint(x: 12, y: 10), withAttributes: [.font: title, .foregroundColor: ink])
         let right = PetText.starred(corner, font: title, color: ink)
         right.draw(at: NSPoint(x: w - right.size().width - 12, y: 10))
         if mini { ("책상 위 모습" as NSString).draw(at: NSPoint(x: 12, y: h - 22), withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: ink]) }
+    }
+
+    /// A wooden plate on the floor left of the pet, like the desk's name plate; "이름 짓기" before it has one.
+    private func drawNameTag(_ name: String, box: NSRect) {
+        let text = (name.isEmpty ? "이름 짓기" : name) + (nameClicked != nil ? "  ✎" : "")
+        let words = NSAttributedString(string: text, attributes: [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: name.isEmpty ? Sprites.color(0x9A7050) : PetWindow.ink])
+        let size = words.size()
+        var tag = NSRect(x: box.minX + box.width * 0.2 - size.width - 18, y: box.minY + box.height * 0.62, width: size.width + 16, height: size.height + 8)
+        if tag.minX < 8 { tag.origin.x = 8 }
+        nameRect = tag
+        let stand = NSBezierPath(); stand.lineWidth = 3; Sprites.color(0xA86E42).setStroke()
+        stand.move(to: NSPoint(x: tag.midX, y: tag.maxY)); stand.line(to: NSPoint(x: tag.midX, y: tag.maxY + 10)); stand.stroke()
+        let plate = NSBezierPath(roundedRect: tag, xRadius: 6, yRadius: 6)
+        Sprites.color(0xF4D6A4).setFill(); plate.fill()
+        plate.lineWidth = 2; Sprites.color(0x7A4E36).setStroke(); plate.stroke()
+        words.draw(at: NSPoint(x: tag.minX + 8, y: tag.minY + 4))
     }
 
     /// As at the desk, sitting where it is (no strolls), whole pixels: its bowl out if it has one of its own.
@@ -133,9 +157,17 @@ final class AnimalCell: NSView {
     }
 }
 
+/// 돌보기's ② box: the chosen kind's coats, tinted and framed so they read as belonging to it.
+final class TrayView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        Sprites.color(0xFFF4D6).setFill(); bounds.fill()
+        let edge = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1)); edge.lineWidth = 2; PetText.board.setStroke(); edge.stroke()
+    }
+}
+
 /// The pet room (2026-12-05, like an old avatar room): my pet big, with 옷장 (wear what I own), 상점
 /// (try on, buy with study points) and 돌보기 (feed, treats, name, choose a pet). Changes apply at once (Windows: AnimalRoomWindow).
-final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
+final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private let stage = AnimalStage()
     private let tabs = NSSegmentedControl(labels: ["옷장", "상점", "돌보기"], trackingMode: .selectOne, target: nil, action: nil)
     private let body = FlippedView()
@@ -145,6 +177,10 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
     private let minutes: () -> Int
     private var page: String
     private var pickKind = -1 // 돌보기: whose designs are shown
+    private var nameField: NSTextField? // renaming on the plate
+    private var scrollTarget: NSRect?   // a kind just picked: its coats, to bring into view
+    /// 돌보기 showing a kind's coats (the self-test's picture of the picker).
+    func pick(_ kind: Int) { pickKind = kind; build() }
     /// The shop's try-on: not bought, not saved.
     var trying: (slot: String, id: Int)? { didSet { rebuild() } }
     /// 옷장: dressing it for the desk (the pixel mini) rather than up close.
@@ -154,7 +190,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
 
     private static var current: Animal? { Animal.parse(Settings.get("animal")) }
     private static var now: Int64 { Int64(Date().timeIntervalSince1970) }
-    private static let slotTitles = ["hat": "모자", "neck": "목", "bed": "방석", "bowl": "밥그릇"]
+    private static let slotTitles = ["hat": "모자", "neck": "목", "bed": "방석", "bowl": "밥그릇", "house": "집 (크게 볼 때만)"]
 
     init(minutes: @escaping () -> Int, start: String = "wardrobe") {
         self.minutes = minutes
@@ -165,6 +201,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
         level = .floating // beside the desk, which floats
         let root = FlippedView(frame: NSRect(x: 0, y: 0, width: 640, height: height)); contentView = root
         stage.frame = NSRect(x: 0, y: 0, width: 640, height: 250); root.addSubview(stage)
+        stage.nameClicked = { [weak self] in self?.editName() }
         tabs.target = self; tabs.action = #selector(tabChanged(_:)); tabs.frame = NSRect(x: 16, y: 260, width: 300, height: 28); root.addSubview(tabs)
         scroll.frame = NSRect(x: 0, y: 296, width: 640, height: height - 296 - 52); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         scroll.documentView = body; root.addSubview(scroll)
@@ -195,14 +232,15 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
     @objc private func outfitChanged(_ sender: NSSegmentedControl) { deskOutfit = sender.selectedSegment == 1 }
 
     // A flowing layout: cells and buttons left to right, wrapping at the width.
-    private var cursor = NSPoint(x: 16, y: 10), rowHeight: CGFloat = 0
-    private var limit: CGFloat { scroll.contentSize.width - 16 }
+    private var cursor = NSPoint(x: 16, y: 10), rowHeight: CGFloat = 0, margin: CGFloat = 16, rightmost: CGFloat = 0
+    private var limit: CGFloat { scroll.contentSize.width - margin }
     private func place(_ v: NSView) {
-        if cursor.x > 16 && cursor.x + v.frame.width > limit { newRow() }
+        if cursor.x > margin && cursor.x + v.frame.width > limit { newRow() }
         v.setFrameOrigin(cursor); body.addSubview(v)
+        rightmost = max(rightmost, cursor.x + v.frame.width)
         cursor.x += v.frame.width + 8; rowHeight = max(rowHeight, v.frame.height)
     }
-    private func newRow(_ gap: CGFloat = 8) { if rowHeight > 0 { cursor.y += rowHeight + gap }; cursor.x = 16; rowHeight = 0 }
+    private func newRow(_ gap: CGFloat = 8) { if rowHeight > 0 { cursor.y += rowHeight + gap }; cursor.x = margin; rowHeight = 0 }
     private func label(_ text: String, bold: Bool = false) -> NSTextField {
         let l = NSTextField(labelWithString: text); l.font = bold ? .boldSystemFont(ofSize: 13) : .systemFont(ofSize: 13); l.textColor = PetWindow.ink; l.sizeToFit(); return l
     }
@@ -216,16 +254,44 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
         if let t = trying, t.slot != "treat" { shown = shown.with(t.slot, t.id) }
         stage.animal = shown
         stage.mini = page == "wardrobe" && deskOutfit && a != nil
-        stage.caption = a.map { ($0.name.isEmpty ? "" : $0.name + " · ") + "\($0.title) \($0.art.title)" } ?? "어떤 친구를 데려올까요?"
+        stage.nameTag = a != nil
+        stage.caption = a.map { "\($0.title) \($0.art.title)" } ?? "어떤 친구를 데려올까요?"
         stage.corner = "\(AnimalShop.star) \(PetText.grouped(balance))"
         stage.needsDisplay = true
         body.subviews.forEach { $0.removeFromSuperview() }
-        cursor = NSPoint(x: 16, y: 10); rowHeight = 0
+        cursor = NSPoint(x: 16, y: 10); rowHeight = 0; margin = 16; scrollTarget = nil
         if a == nil && page != "care" { page = "care"; tabs.selectedSegment = 2 }
         buy.isHidden = true; status.stringValue = ""
         if let a, page == "wardrobe" { wardrobe(a) } else if let a, page == "shop" { shop(a) } else { care(a) }
         newRow()
         body.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(cursor.y + 16, scroll.contentSize.height))
+        if let target = scrollTarget { body.scrollToVisible(target) }
+    }
+
+    /// Renaming on the plate itself: a box over it, Return or leaving it keeps the name, Esc doesn't.
+    private func editName() {
+        guard let a = Self.current, nameField == nil else { return }
+        let r = stage.nameRect
+        let field = NSTextField(string: a.name)
+        field.font = .boldSystemFont(ofSize: 13); field.frame = NSRect(x: r.minX, y: r.minY, width: max(r.width, 130), height: r.height)
+        field.delegate = self; field.target = self; field.action = #selector(nameEntered(_:))
+        stage.addSubview(field); nameField = field
+        makeFirstResponder(field); field.selectText(nil)
+    }
+    @objc private func nameEntered(_ sender: NSTextField) { finishName(keep: true) }
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard control === nameField, selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        finishName(keep: false); return true
+    }
+    func controlTextDidEndEditing(_ note: Notification) { if (note.object as? NSTextField) === nameField { finishName(keep: true) } }
+    private func finishName(keep: Bool) {
+        guard let field = nameField else { return }
+        nameField = nil
+        if keep, var now = Self.current {
+            let name = Room.cleanName(field.stringValue, max: Animal.nameLength)
+            if name != now.name { now.name = name; save(now) }
+        }
+        DispatchQueue.main.async { [weak self] in field.removeFromSuperview(); self?.stage.needsDisplay = true; self?.rebuild() }
     }
 
     /// Two outfits (user, 2026-12-05: some like the mini bare): up close, and at the desk. Random and the locks
@@ -245,14 +311,14 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
         newRow()
         place(ClosureButton("🎲 랜덤 (가진 것 중에서)") { [unowned self] in
             guard var next = Self.current else { return }
-            for slot in Animal.slots where !locks.contains(prefix + slot) {
+            for slot in (self.deskOutfit ? Animal.slots : Animal.roomSlots) where !locks.contains(prefix + slot) {
                 let choices = AnimalArt.items.filter { $0.slot == slot && owned.contains(slot + String($0.id)) }.map(\.id) + [0]
                 next = next.with(slot, choices.randomElement() ?? 0, desk: self.deskOutfit)
             }
             self.save(next); self.rebuild()
         })
         if owned.isEmpty { newRow(); place(label("아직 가진 것이 없어요. 상점에서 공부한 만큼 모은 별로 사 보세요.")) }
-        for slot in Animal.slots {
+        for slot in deskOutfit ? Animal.slots : Animal.roomSlots { // the desk has no house
             let mine = AnimalArt.items.filter { $0.slot == slot && owned.contains(slot + String($0.id)) }
             if mine.isEmpty { continue }
             newRow(14)
@@ -266,7 +332,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
             newRow(4)
             for id in [0] + mine.map(\.id) {
                 let cell = AnimalCell(); cell.slot = slot; cell.id = id
-                cell.caption = id == 0 ? (slot == "bowl" ? "기본 그릇" : "벗기") : AnimalArt.item(slot, id)?.title ?? ""
+                cell.caption = id == 0 ? (slot == "bowl" ? "기본 그릇" : slot == "house" ? "집 없음" : "벗기") : AnimalArt.item(slot, id)?.title ?? ""
                 cell.selected = a.wear(slot, desk: deskOutfit) == id
                 cell.clicked = { [unowned self] in if let current = Self.current { self.save(current.with(slot, id, desk: self.deskOutfit)); self.rebuild() } }
                 place(cell)
@@ -282,7 +348,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
     private func shop(_ a: Animal) {
         let owned = AnimalShop.owned(), balance = self.balance
         place(label("공부 1분에 별 1개. 눌러서 입어 보고, 마음에 들면 사세요."))
-        for slot in Animal.slots {
+        for slot in Animal.roomSlots {
             heading(Self.slotTitles[slot] ?? slot)
             for item in AnimalArt.items where item.slot == slot {
                 let have = owned.contains(slot + String(item.id))
@@ -341,25 +407,26 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
                     self.rebuild()
                 })
             }
-            heading("이름")
-            let field = NSTextField(string: a.name); field.frame = NSRect(x: 0, y: 0, width: 150, height: 24); place(field)
-            place(ClosureButton("바꾸기") { [unowned self] in
-                guard var named = Self.current else { return }
-                named.name = Room.cleanName(field.stringValue, max: Animal.nameLength); self.save(named); self.rebuild()
-            })
             newRow(10)
             place(ClosureButton("책상에 펫 두기", checkbox: true, on: Settings.get("animalOff") != "1") { [unowned self] in
                 self.store { try Settings.set("animalOff", Settings.get("animalOff") == "1" ? "" : "1") }
             })
         }
+        // Two steps, one inside the other (user, 2026-12-06: the coats didn't read as belonging to a kind):
+        // ① the kinds, ② the chosen kind's coats in a tinted box that hangs from it.
         heading(a == nil ? "데려올 친구를 골라요 (나중에 언제든 바꿀 수 있어요)" : "펫 바꾸기 (무료, 산 것은 그대로)")
+        place(label("① 종류")); newRow(4)
         let kind = pickKind >= 0 ? pickKind : a?.kind ?? 0
         for k in 0..<AnimalArt.kinds.count {
             let cell = AnimalCell(); cell.pet = Animal(kind: k, fedAt: Self.now); cell.caption = AnimalArt.kinds[k].title; cell.selected = k == kind
             cell.clicked = { [unowned self] in self.pickKind = k; self.rebuild() }
             place(cell)
         }
-        newRow()
+        newRow(6)
+        let tray = TrayView(); body.addSubview(tray)
+        let top = cursor.y
+        margin = 28; cursor = NSPoint(x: margin, y: top + 8); rightmost = 0
+        place(label("② \(AnimalArt.kinds[kind].title) 모습 고르기", bold: true)); newRow(4)
         for d in 0..<AnimalArt.kinds[kind].designs.count {
             let cell = AnimalCell(); cell.pet = Animal(kind: kind, design: d, fedAt: Self.now); cell.caption = AnimalArt.kinds[kind].designs[d].title
             cell.note = a == nil ? "데려오기" : ""; cell.selected = a?.kind == kind && a?.design == d
@@ -370,6 +437,10 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate {
             }
             place(cell)
         }
+        newRow()
+        tray.frame = NSRect(x: 16, y: top, width: rightmost + 12 - 16, height: cursor.y - top + 4)
+        margin = 16; cursor = NSPoint(x: margin, y: tray.frame.maxY + 8)
+        if pickKind >= 0 { scrollTarget = tray.frame }
     }
 }
 
@@ -383,7 +454,7 @@ final class AnimalViewWindow: NSWindow {
         let stage = AnimalStage(); stage.frame = NSRect(x: 0, y: 0, width: 420, height: 366)
         stage.animal = a; stage.caption = "\(owner)네 \(name)"; stage.corner = a.name.isEmpty ? "" : a.title + " " + a.art.title; stage.bowlOut = a.bowl != 0
         root.addSubview(stage)
-        let worn = Animal.slots.filter { a.wear($0) != 0 }.compactMap { AnimalArt.item($0, a.wear($0))?.title }
+        let worn = Animal.roomSlots.filter { a.wear($0) != 0 }.compactMap { AnimalArt.item($0, a.wear($0))?.title }
         let line = NSTextField(labelWithString: worn.isEmpty ? "아무것도 입지 않았어요" : worn.joined(separator: " · "))
         line.alignment = .center; line.textColor = PetWindow.ink; line.frame = NSRect(x: 0, y: 372, width: 420, height: 20); root.addSubview(line)
         center()

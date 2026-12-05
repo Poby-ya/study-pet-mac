@@ -433,7 +433,16 @@ final class AppController: NSObject, NSMenuDelegate {
         var running = segmentStart.map { segmentEnd($0).timeIntervalSince($0) } ?? 0
         if let sync = deviceSync, DeviceSync.str(sync.active, "state") == "studying" { running += Double(DeviceSync.now - DeviceSync.num(sync.active, "start")) / 1000 }
         let hours = (all.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) } + max(0, running)) / 3600
-        studiedMinutes = Int(hours * 60)
+        // The stars count only what was studied since they began (AnimalShop.start), the running stretch included.
+        let from = AnimalShop.start().since
+        let since = from > 0 ? Date(timeIntervalSince1970: TimeInterval(from)) : Date.distantPast
+        func counted(_ start: Date, _ end: Date) -> TimeInterval { max(0, end.timeIntervalSince(max(start, since))) }
+        var stars = all.reduce(0) { $0 + counted($1.start, $1.end) }
+        if let s = segmentStart { stars += counted(s, segmentEnd(s)) }
+        if let sync = deviceSync, DeviceSync.str(sync.active, "state") == "studying" {
+            stars += counted(Date(timeIntervalSince1970: Double(DeviceSync.num(sync.active, "start")) / 1000), Date(timeIntervalSince1970: Double(DeviceSync.now) / 1000))
+        }
+        studiedMinutes = Int(stars / 60)
         pet.propGrowth = hours < 10 ? 0 : hours < 50 ? 1 : 2
         let today = Calendar.current.startOfDay(for: Date())
         let subjects = Set(all.filter { $0.end > today }.map(\.subject) + (state == .off ? [] : [subject])).filter { !$0.isEmpty }
@@ -442,12 +451,13 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     // ---- My desk pet (2026-12-05) -----------------------------------------------------------------
-    private var studiedMinutes = 0 // every minute in the records: the stars come from it (updateProps)
+    private var studiedMinutes = 0 // every minute in the records since the stars began (AnimalShop.start): the stars come from it (updateProps)
     private var animalRoom: AnimalRoomWindow?
     private var animalViews: [AnimalViewWindow] = [] // friends' pets up close, kept while open
 
     /// Settings → the desk: my pet, or the egg before I've chosen one; nothing with the pet put away.
     private func loadAnimal() {
+        safely("펫 저장") { try AnimalShop.startNow(Int64(Date().timeIntervalSince1970)) } // a linked device's start, if it has one, replaces it with the profile
         let off = Settings.get("animalOff") == "1"
         let mine = Animal.parse(Settings.get("animal"))
         pet.myAnimal = off ? nil : mine

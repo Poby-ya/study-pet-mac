@@ -1075,7 +1075,8 @@ enum SelfTest {
         check(patted.frame == "happy" && patted.dx == -6 && !patted.left, "pet: a pat stops it where it is")
         let names = ["sit", "blink", "actA", "actB", "happy", "lie", "sleepA", "sleepB", "walkA", "walkB", "eatA", "eatB"]
         check(AnimalArt.kinds.allSatisfy { k in names.allSatisfy { k.frames[$0] != nil && k.head[$0] != nil && k.neck[$0] != nil } }, "pet: every kind has every frame and its anchors")
-        check(AnimalArt.kinds.count == 5 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalPortrait.kinds.count == 5, "pet: five kinds, three or more coats each, all drawn up close")
+        check(AnimalArt.kinds.count == 9 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalPortrait.kinds.count == 9, "pet: nine kinds, three or more coats each, all drawn up close")
+        check(AnimalArt.items.filter { $0.slot == "house" }.allSatisfy { $0.grid.isEmpty } && AnimalArt.items.contains { $0.slot == "house" }, "pet: houses, up close only")
 
         // Hunger: full under 8 hours, fine to a day, hungry after.
         let fed = Animal()
@@ -1091,6 +1092,11 @@ enum SelfTest {
         check(back?.atDesk.hat == 0 && back?.atDesk.neck == 2 && back?.hat == 3 && room?.desk == a.desk, "pet: the desk outfit is its own")
         check(Animal.parse("1|1|0|3,1,2,3|x")?.desk == [3, 1, 2, 3] && Animal.fromData(parsed(#"{"v":1,"kind":0,"design":0,"wear":{"hat":2}}"#))?.desk[0] == 2,
               "pet: with no desk outfit it wears the same at the desk")
+        // The house (v0.10): a fifth value up close only, left out of the code and the room while there is none.
+        let housed = a.with("house", 3)
+        check(Animal.parse(housed.code)?.house == 3 && Animal.fromData(json(housed.data()))?.house == 3 && housed.atDesk.desk == a.desk, "pet: a house round trip, not at the desk")
+        check(a.code.split(separator: "|")[3].split(separator: "/")[0].split(separator: ",").count == 4 && (a.data()["wear"] as? [String: Any])?["house"] == nil, "pet: no house, the code and room data as v0.9 wrote them")
+        check(Animal.parse("1|1|0|3,1,2,3,99/0,0,0,0|x")?.house == 0 && Animal.parse("1|1|0|3,1,2,3,1/0,0,0,0|x")?.bowl == 3, "pet: an unknown house is left out; v0.9 reads the first four")
         check(Animal.fromData(parsed(#"{"v":1,"kind":99,"design":0}"#)) == nil, "pet: an unknown kind isn't drawn")
         let odd = Animal.fromData(parsed(#"{"v":1,"kind":0,"design":0,"name":"아주아주긴이름입니다","wear":{"hat":999,"neck":2}}"#))
         check(odd?.hat == 0 && odd?.neck == 2 && odd?.name.utf16.count == Animal.nameLength, "pet: an unknown hat comes off, a long name is cut")
@@ -1101,9 +1107,17 @@ enum SelfTest {
         let treats: [Int: (bought: Int, eaten: Int)] = [1: (2, 1)]
         check(AnimalShop.balance(2000, ["hat3", "neck1"], treats) == 2000 - 1200 - 300 - 60, "pet: stars are minutes less purchases")
         check(AnimalShop.balance(100, ["hat3"], treats) == 0, "pet: shortened records show 0 stars, not less")
+        check(AnimalShop.balance(500, ["hat3", "neck1"], treats, spentBefore: 1560) == 500 && AnimalShop.balance(1000, ["hat3", "neck1", "hat5"], treats, spentBefore: 1560) == 1000 - 600,
+              "pet: stars from their start: what was bought before costs nothing now")
         try? Settings.set("animalOwn", ""); try? Settings.set("animalTreats", "")
         try? AnimalShop.buy("hat", 3); try? AnimalShop.buy("hat", 3); try? AnimalShop.buyTreat(1); try? AnimalShop.buyTreat(1); try? AnimalShop.eatTreat(1)
         check(Settings.get("animalOwn") == "hat3" && AnimalShop.treatsLeft(1) == 1 && AnimalShop.treatsLeft(2) == 0, "pet: buying twice keeps one; treats bought less eaten")
+        let savedSince = Settings.get("animalSince")
+        try? Settings.set("animalSince", ""); try? Settings.set("animalOwn", "hat3"); try? Settings.set("animalTreats", "")
+        try? AnimalShop.startNow(1_765_000_000); try? AnimalShop.startNow(1_766_000_000)
+        let begun = AnimalShop.start()
+        check(begun.since == 1_765_000_000 && begun.spentBefore == 1200 && AnimalShop.balance(30) == 30, "pet: the stars start once, counting what was already bought as spent")
+        try? Settings.set("animalSince", savedSince)
 
         // Pictures: the desk with pets dressed up, hungry, the egg, away; the pet room's tabs; a friend's pet.
         let unix: Int64 = 1_796_446_802 // 2026-12-05 14:00:02 in Seoul, as the Windows pictures: the same strolls
@@ -1150,7 +1164,7 @@ enum SelfTest {
             save(capture(window.contentView!, background: window.backgroundColor), out, name)
             window.orderOut(nil)
         }
-        try? Settings.set("animal", mine.code); try? Settings.set("animalOwn", "hat1,hat3,neck2,neck4,bed3,bowl3"); try? Settings.set("animalTreats", "1:3:1")
+        try? Settings.set("animal", mine.code); try? Settings.set("animalOwn", "hat1,hat3,hat10,hat11,neck2,neck4,neck8,bed3,bed6,bowl3,house3,house5"); try? Settings.set("animalTreats", "1:3:1")
         for tab in ["wardrobe", "shop", "care"] {
             let window = AnimalRoomWindow(minutes: { 5000 }, start: tab)
             if tab == "shop" { window.trying = ("hat", 5); window.build() }
@@ -1159,7 +1173,13 @@ enum SelfTest {
         let desk = AnimalRoomWindow(minutes: { 5000 })
         desk.deskOutfit = true; desk.build()
         shoot(desk, "pet-room-wardrobe-desk.png")
-        shoot(AnimalViewWindow(owner: "민지", left.with("bed", 1).with("bowl", 2)), "pet-friend.png")
+        try? Settings.set("animal", mine.with("house", 3).code)
+        shoot(AnimalRoomWindow(minutes: { 5000 }, start: "wardrobe"), "pet-room-house.png")
+        let picker = AnimalRoomWindow(minutes: { 5000 }, start: "care")
+        picker.pick(5)
+        shoot(picker, "pet-room-care-bear.png")
+        try? Settings.set("animal", mine.code)
+        shoot(AnimalViewWindow(owner: "민지", left.with("bed", 1).with("bowl", 2).with("house", 5)), "pet-friend.png")
         try? Settings.set("animal", "")
         shoot(AnimalRoomWindow(minutes: { 0 }), "pet-room-adopt.png")
         try? Settings.set("animalOwn", ""); try? Settings.set("animalTreats", "")
