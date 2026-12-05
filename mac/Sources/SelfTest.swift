@@ -1121,6 +1121,21 @@ enum SelfTest {
         hungry.fedAt = unix - 1
         pet.myAnimal = hungry; shot(.studying, "pets-eating.png")
         pet.myAnimal = mine; shot(.away, "pets-away.png")
+        // Out with me and back in with me: on the floor left of its spot, where nothing is without it.
+        func walks(_ mood: PetWindow.Mood, _ frame: Int, arrival: Double = -1) -> Bool {
+            pet.preview(mood, frame: frame, arrivalTick: arrival); let with = render(pet.canvasSize) { pet.paint() }
+            pet.myAnimal = nil; pet.preview(mood, frame: frame, arrivalTick: arrival); let without = render(pet.canvasSize) { pet.paint() }; pet.myAnimal = mine
+            let top = Int(pet.floorY) + AnimalArt.deskY * 4, right = Int(pet.myX) + AnimalArt.deskX * 4 // the scene's 4 points a pixel
+            for y in top..<min(top + 48, with.pixelsHigh) {
+                for x in 0..<right where (0..<4).contains(where: { with.bitmapData![y * with.bytesPerRow + x * 4 + $0] != without.bitmapData![y * without.bytesPerRow + x * 4 + $0] }) { return true }
+            }
+            return false
+        }
+        pet.preview(.leaving, frame: 22); save(render(pet.canvasSize) { pet.paint() }, out, "pets-leaving.png")
+        pet.preview(.studying, frame: 0, arrivalTick: 4); save(render(pet.canvasSize) { pet.paint() }, out, "pets-arriving.png")
+        check(walks(.leaving, 22), "pet: it walks out with me")
+        check(walks(.studying, 0, arrival: 4), "pet: it walks back in with me")
+        check(!walks(.leaving, 10), "pet: it waits at its spot while I pack")
         pet.myAnimal = nil; pet.eggShown = true; shot(.studying, "pets-egg.png")
         func spot(_ dy: Int) -> NSPoint { NSPoint(x: pet.myX + CGFloat(AnimalArt.deskX + 8) * 4, y: pet.floorY + CGFloat(AnimalArt.deskY + dy) * 4) } // the scene's 4 points a pixel
         check(pet.animalUnder(spot(7)) == 3, "pet: the egg can be clicked")

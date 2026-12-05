@@ -659,7 +659,6 @@ final class PetWindow: NSPanel {
         let seatOut = outgoingSide != 0 && seats[outgoingSide < 0 ? 0 : 1]?.here == true
         let throwingOut = outgoing && outgoingThrown && mood == .studying // away from the desk, my pet walks it over
         let passingOut = throwingOut || outgoing && outgoingSide != 0 && mood == .studying && FriendInteractions.passesNote(outgoingText) && seatOut
-        outOnVisit = outgoing && !passingOut
         let outX = passingOut ? myX : myX + (destination - myX) * CGFloat(Travel.progress(outgoingTick))
         // Wave with the far hand: the near one would be behind the friend I'm visiting.
         if outgoing && !passingOut { drawVisitor(look, pose: Travel.walking(outgoingTick) ? .walk : patting ? .reach : outgoingText.contains("일어나") || outgoingText.contains("같이 공부") || FriendInteractions.noFlames(outgoingText) ? .wave : .cheer, x: outX,
@@ -714,7 +713,7 @@ final class PetWindow: NSPanel {
             if !seat.here && !gone { drawDepartureProps(seat.look, laptop: seat.laptop, x: x, tick: leavingTicks[i] >= 0 ? leavingTicks[i] : 26, hung: seat.standby) }
             if !seat.here && !gone && seat.note && (leavingTicks[i] < 0 || leavingTicks[i] >= 18) { Sprites.drawArt("PostIt", left: x + 45 * scale, top: floorY + 23 * scale, scale: scale) }
             if let animal = seat.animal {
-                if seat.here && !gone && leavingTicks[i] < 0 && arriving < 0 { drawAnimal(animal, deskX: x, seed: seed, mode: seat.dozing ? 1 : 0, who: i) }
+                if seat.here && leavingTicks[i] < 0 && arriving < 0 { drawAnimal(animal, deskX: x, seed: seed, mode: seat.dozing ? 1 : 0, who: i) } // it waits while they visit me
                 else if !gone { drawAnimalSpot(animal, deskX: x) }
             }
             if lit { lamps.append(x) }
@@ -746,10 +745,17 @@ final class PetWindow: NSPanel {
         else if mood == .away { drawDepartureProps(look, laptop: laptop, x: myX, tick: 26, sign: !outgoing) } // my app is on: my bag stays on its hook
         if let mine = myAnimal {
             if myAnimalHere { drawAnimal(mine, deskX: myX, seed: Self.nameSeed(myName()), mode: mood == .dozing ? 1 : 0, who: 2) }
-            else if mood == .away { drawAnimalSpot(mine, deskX: myX) }
+            else if mood == .away || mood == .leaving || arrivalTick >= 0 { drawAnimalSpot(mine, deskX: myX) }
         } else if eggShown && myAnimalHere {
             Sprites.drawPlain(AnimalArt.eggLayers(unixNow), left: myX + CGFloat(AnimalArt.deskX) * scale, top: floorY + CGFloat(AnimalArt.deskY) * scale, scale: scale)
         }
+        // Pets go out with their owners and come back in with them, in front of every desk.
+        for i in 0..<seats.count {
+            if leavingTicks[i] >= 0, let going = departingSeats[i]?.animal { drawFollowingAnimal(going, deskX: i == 0 ? seatX : rightX, tick: leavingTicks[i], leaving: true) }
+            if let coming = seats[i], coming.here, let pet = coming.animal, arrivingTicks[i] >= 0 && !(visiting && visitSide == (i == 0 ? -1 : 1)) { drawFollowingAnimal(pet, deskX: i == 0 ? seatX : rightX, tick: Departure.arrival(arrivingTicks[i]), leaving: false) }
+        }
+        if let follower = myAnimal, mood == .leaving { drawFollowingAnimal(follower, deskX: myX, tick: moodSeconds * 4, leaving: true) }
+        else if let returner = myAnimal, arrivalTick >= 0 { drawFollowingAnimal(returner, deskX: myX, tick: Departure.arrival(arrivalTick), leaving: false) }
         if passingIn { drawPassedNote(visitorX, myX, visitTick, thrown: throwingIn) }
         if passingOut { drawPassedNote(myX, seatOut ? (outgoingSide < 0 ? seatX : rightX) : outgoingSide < 0 ? -deskWidth / 2 : canvasSize.width + deskWidth / 2, outgoingTick, thrown: throwingOut) }
         // The lamps' light over everything at their desks (but under the speech bubbles).
@@ -1259,9 +1265,8 @@ final class PetWindow: NSPanel {
     /// Someone patted a pet (left seat, right seat, mine), Unix seconds: it is happy for a moment, on this screen only.
     private var pattedAt = [-99.0, -99.0, -99.0]
     private var unixNow: Double { clock().timeIntervalSince1970 }
-    /// My pet is at the desk while I am: studying, resting, or standing up to tell me something.
-    private var myAnimalHere: Bool { (mood == .studying || mood == .dozing || mood == .notifying) && !outOnVisit && arrivalTick < 0 }
-    private var outOnVisit = false // I walked over to a friend's desk (set as each frame is drawn)
+    /// My pet is at the desk while I am: studying, resting, or standing up to tell me something. On a visit it waits there.
+    private var myAnimalHere: Bool { (mood == .studying || mood == .dozing || mood == .notifying) && arrivalTick < 0 }
 
     /// a in its desk outfit. Out on a stroll its cushion stays behind (and no longer lifts it).
     private func animalPose(_ a: Animal, seed: Int, mode: Int, who: Int) -> (pet: Animal, frame: String, dx: Int, left: Bool, bowl: Bool, food: Bool, twinkle: Int) {
@@ -1282,6 +1287,17 @@ final class PetWindow: NSPanel {
             if pose.left { head.x = AnimalArt.width - 1 - head.x }
             Sprites.drawHeart(left: x + CGFloat(pose.dx + head.x - 3) * scale, top: y + CGFloat(head.y - 9 - (pose.pet.bed != 0 ? 2 : 0)) * scale, scale: scale)
         }
+    }
+    /// Leaving (departure ticks 0 → 26) or coming in (26 → 0): it sits at its spot while its owner packs or unpacks,
+    /// and walks in step with them (ticks 18 → 26), off the screen's edge with them. Its cushion stays.
+    private func drawFollowingAnimal(_ a: Animal, deskX: CGFloat, tick: Double, leaving: Bool) {
+        guard tick < 26 else { return }
+        let walking = tick >= 18
+        let shift = (-(deskX + deskWidth) * CGFloat(Departure.walk(tick))).rounded() // as drawDepartureWalker
+        let pet = walking ? a.atDesk.with("bed", 0) : a.atDesk
+        AnimalArt.drawDesk(pet, walking ? Animal.frame(unixNow, seed: 0, mode: 2, sinceFed: 999, sincePat: 999, hungry: false, focus: false) : "sit",
+                           left: deskX + CGFloat(AnimalArt.deskX) * scale + shift, top: floorY + CGFloat(AnimalArt.deskY) * scale, scale: scale,
+                           bowl: !walking && pet.bowl > 0, facingLeft: walking && leaving)
     }
     /// Away, the pet has gone along; its cushion and bowl wait at the desk.
     private func drawAnimalSpot(_ a: Animal, deskX: CGFloat) {
