@@ -104,6 +104,21 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(set(ref(outsider, `rooms/${first}/versions/outsider`), '0.5.1'));
     await assertFails(set(ref(guest, `rooms/${first}/versions/guest`), 'https://example.com'));
     await assertFails(set(ref(guest, `rooms/${first}/versions/guest`), '1'.repeat(40) + '.0.0'));
+
+    // Desk pets (v0.9): mine only, what this version draws, never fed in the future; turning it off deletes it.
+    const petPath = `rooms/${first}/pets/guest`, nowSec = Math.floor(Date.now() / 1000);
+    const pet = { v: 1, kind: 1, design: 2, name: '뽀삐', fedAt: nowSec - 60, wear: { hat: 3, neck: 1, bed: 0, bowl: 2 }, desk: { hat: 0, neck: 1, bed: 0, bowl: 0 } };
+    await assertSucceeds(set(ref(guest, petPath), pet));
+    await assertFails(set(ref(host, petPath), pet));
+    await assertFails(set(ref(outsider, `rooms/${first}/pets/outsider`), pet));
+    await assertFails(set(ref(guest, petPath), { ...pet, name: '아주아주긴이름이에요' }));
+    await assertFails(set(ref(guest, petPath), { ...pet, fedAt: nowSec + 3600 }));
+    await assertFails(set(ref(guest, petPath), { ...pet, wear: { ...pet.wear, cape: 1 } }));
+    await assertFails(set(ref(guest, petPath), { ...pet, v: 2 }));
+    await assertFails(set(ref(guest, petPath), { ...pet, kind: 1.5 }));
+    await assertSucceeds(set(ref(guest, petPath), { v: 1, kind: 0, design: 0, name: '', fedAt: nowSec, wear: { hat: 0, neck: 0, bed: 0, bowl: 0 } })); // the desk outfit is optional
+    assert.equal((await get(ref(host, petPath + '/kind'))).val(), 0);
+    await assertSucceeds(set(ref(guest, petPath), null));
     await assertFails(set(ref(outsider, 'releaseChannel/stable'), 'v9.0.0'));
     await assertSucceeds(get(ref(env.unauthenticatedContext().database(), 'releaseChannel/stable')));
     const channelRule = JSON.parse(fs.readFileSync('../firebase-rules.json', 'utf8')).rules.releaseChannel.stable['.write'];

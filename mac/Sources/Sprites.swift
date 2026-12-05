@@ -529,6 +529,8 @@ enum Sprites {
     static func drawButterfly(left: CGFloat, top: CGFloat, scale: CGFloat, folded: Bool) {
         draw(layers: [Layer(art(folded ? "ButterflyShut" : "ButterflyOpen"), 0, 0)], plainLook, left: left, top: top, scale: scale)
     }
+    /// Art with no look of its own (the desk pets), its layers' top-left at left, top.
+    static func drawPlain(_ layers: [Layer], left: CGFloat, top: CGFloat, scale: CGFloat) { draw(layers: layers, plainLook, left: left, top: top, scale: scale) }
     static func drawHeart(left: CGFloat, top: CGFloat, scale: CGFloat) {
         draw(layers: [Layer(art("Heart"), 0, 0)], plainLook, left: left, top: top, scale: scale)
     }
@@ -801,18 +803,6 @@ enum Sprites {
             dot(x, y, "w"); dot(x + 1, y - 1, "Y"); dot(x + 2, y - 1, "Y"); dot(x + 3, y - 2, "p"); dot(x + 4, y - 2, "p")
         }
         return dots
-    }
-    /// When the cat's walk in the slot of seven minutes starts (Unix seconds).
-    static func catStart(_ slot: Int64) -> Int64 { slot * 420 + Int64(hash(slot + 31) % 380) }
-    /// The cat crossing the floor now: its frame ("" when it isn't there) and how far across, 0..1.
-    static func catAt(_ unixSeconds: Double) -> (frame: String, across: Double) {
-        let slot = Int64((unixSeconds / 420).rounded(.down)), s = unixSeconds - Double(catStart(slot))
-        if s < 0 || s >= 22 { return ("", 0) }
-        let spot = 0.3 + Double(hash(slot + 31) / 256 % 40) / 100 // where it sits
-        let walk = Int((s * 4).rounded(.down)) % 2 == 0 ? "CatWalkA" : "CatWalkB"
-        if s < 8 { return (walk, spot * s / 8) }
-        if s < 14 { return (Int((s * 2).rounded(.down)) % 2 == 0 ? "CatSitA" : "CatSitB", spot) }
-        return (walk, spot + (1 - spot) * (s - 14) / 8)
     }
     static func drawWeather(_ w: Int, _ h: Int, weather: Int, kind: Int, phase: Double, t: Double, left: CGFloat, top: CGFloat, scale: CGFloat, frame: Int = -1) {
         for p in weatherPixels(w, h, weather: weather, kind: kind, phase: phase, t: t, frame: frame) {

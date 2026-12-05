@@ -17,6 +17,8 @@ struct Member {
     var drink: Sprites.Drink = .none // from desks/{uid}; none from older versions or rules
     var laptop = false
     var waiting = "" // a poke left for them and not yet picked up (their app is off)
+    var animalData: Any? = nil // pets/{uid}: their desk pet; none from older versions or with it put away
+    var animal: Animal? { Animal.fromData(animalData) }
     var look: Look {let value=Look.parse(style,girl:girl).withExtras(extra);return customization == nil ? value : value.withCustomization(Customization.parse(customization,value))}
 }
 
@@ -309,10 +311,13 @@ final class Room: @unchecked Sendable {
         if let extra = member.removeValue(forKey: "extra") { write("PUT", "\(roomPath)/wardrobe/\(me)", extra, quiet: true) }
         let desk = member.removeValue(forKey: "desk") as? Int
         let revision = member.removeValue(forKey: "syncRevision")
+        // My desk pet, quietly like the wardrobe: a room without the rule for it just shows no pet. "" takes it away.
+        let animal = member.removeValue(forKey: "pet")
         var patch: [String:Any] = ["\(roomPath)/members/\(me)":member,"\(roomPath)/names/\(me)":member["name"] ?? ""]
         if let revision { patch["\(roomPath)/presenceRevisions/\(me)"] = revision }
         write("PATCH","",patch)
         write("PUT", "\(roomPath)/versions/\(me)", Updater.current, quiet: true)
+        if let animal { write(animal is String ? "DELETE" : "PUT", "\(roomPath)/pets/\(me)", animal is String ? nil : animal, quiet: true) }
         // Optional desk writes can fail independently. Retry with each heartbeat.
         if let desk { write("PUT", "\(roomPath)/desks/\(me)", desk, quiet: true) }
     }
@@ -554,6 +559,7 @@ final class Room: @unchecked Sendable {
         let desks = tree["desks"] as? [String: Any] ?? [:]
         let pokes = tree["pokes"] as? [String: Any] ?? [:]
         let notes = tree["notes"] as? [String: Any] ?? [:]
+        let pets = tree["pets"] as? [String: Any] ?? [:]
         let viewing = tree["viewing"] as? [String: [String: [String: NSNumber]]] ?? [:]
         var result = all.compactMap { (id, value) -> Member? in
             guard let m = value as? [String: Any] else { return nil }
@@ -564,7 +570,8 @@ final class Room: @unchecked Sendable {
                           viewingAt: viewing[id]?.values.flatMap { $0.values.map(\.int64Value) }.max() ?? 0,
                           drink: ok ? Sprites.Drink(rawValue: desk % 10) ?? .none : .none, laptop: ok && desk / 10 == 1,
                           // A waiting note first: it's what the desk shows (a post-it).
-                          waiting: ((notes[id] as? [String: Any])?.values.compactMap { $0 as? [String: Any] }.first ?? pokes[id] as? [String: Any]).map { str($0, "message") } ?? "")
+                          waiting: ((notes[id] as? [String: Any])?.values.compactMap { $0 as? [String: Any] }.first ?? pokes[id] as? [String: Any]).map { str($0, "message") } ?? "",
+                          animalData: pets[id])
         }
         for (id, value) in tree["names"] as? [String: Any] ?? [:] {
             if let name = value as? String, !result.contains(where: { $0.id == id }) { result.append(Member(id: id, name: name)) }

@@ -177,6 +177,7 @@ final class AppController: NSObject, NSMenuDelegate {
         pet.newsText = { [unowned self] in Date() < self.newsUntil ? self.news : "" }
         pet.laptop = Settings.get("laptop") == "1"
         pet.focus = Settings.get("focusMode") == "1"
+        loadAnimal()
         pet.board = { [unowned self] in
             if Settings.get("background") == "hidden" { return nil }
             if let room = self.room {
@@ -210,6 +211,8 @@ final class AppController: NSObject, NSMenuDelegate {
         pet.awayClicked = { [unowned self] in
             if self.state == .off { self.showPlanner() }
         }
+        pet.eggClicked = { [unowned self] in self.showAnimalRoom("care") }
+        pet.animalMenu = { [unowned self] in self.animalMenu() }
 
         Hotkeys.pressed = { [weak self] id in
             if id == 1 { self?.toggle() } else { self?.stop() }
@@ -415,6 +418,11 @@ final class AppController: NSObject, NSMenuDelegate {
         publish()
         remindCompany()
         updateProps()
+        // Once, the first time the egg is there to see: what it is.
+        if pet.eggShown && pet.isVisible && !pet.minimized && state == .studying && Settings.get("animalIntro") != "1" {
+            safely("펫 안내 저장") { try Settings.set("animalIntro", "1") }
+            pet.showFeedback("책상 앞에 알이 생겼어요 !\n눌러서 펫 데려오기")
+        }
     }
 
     /// My desk prop, kept on this device only: the timer's minutes, a plant that grows with all the hours
@@ -425,11 +433,86 @@ final class AppController: NSObject, NSMenuDelegate {
         var running = segmentStart.map { segmentEnd($0).timeIntervalSince($0) } ?? 0
         if let sync = deviceSync, DeviceSync.str(sync.active, "state") == "studying" { running += Double(DeviceSync.now - DeviceSync.num(sync.active, "start")) / 1000 }
         let hours = (all.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) } + max(0, running)) / 3600
+        studiedMinutes = Int(hours * 60)
         pet.propGrowth = hours < 10 ? 0 : hours < 50 ? 1 : 2
         let today = Calendar.current.startOfDay(for: Date())
         let subjects = Set(all.filter { $0.end > today }.map(\.subject) + (state == .off ? [] : [subject])).filter { !$0.isEmpty }
         pet.propBooks = max(1, min(5, subjects.count))
         pet.studyMinutes = state == .off ? -1 : Int(elapsed / 60)
+    }
+
+    // ---- My desk pet (2026-12-05) -----------------------------------------------------------------
+    private var studiedMinutes = 0 // every minute in the records: the stars come from it (updateProps)
+    private var animalRoom: AnimalRoomWindow?
+    private var animalViews: [AnimalViewWindow] = [] // friends' pets up close, kept while open
+
+    /// Settings → the desk: my pet, or the egg before I've chosen one; nothing with the pet put away.
+    private func loadAnimal() {
+        let off = Settings.get("animalOff") == "1"
+        let mine = Animal.parse(Settings.get("animal"))
+        pet.myAnimal = off ? nil : mine
+        pet.eggShown = !off && mine == nil
+        animalRoom?.reload()
+        pet.redraw()
+    }
+    /// After any change to the pet, what it wears or owns: the desk, my linked devices, the room.
+    private func animalChanged() {
+        loadAnimal()
+        profileDirty = deviceSync != nil; profileEdit += 1; syncNow()
+        publish()
+    }
+    private func showAnimalRoom(_ tab: String = "wardrobe") {
+        updateProps()
+        NSApp.activate(ignoringOtherApps: true)
+        if let open = animalRoom, open.isVisible || open.isMiniaturized { open.deminiaturize(nil); open.makeKeyAndOrderFront(nil); return }
+        let window = AnimalRoomWindow(minutes: { [unowned self] in self.studiedMinutes }, start: tab)
+        window.changed = { [unowned self] in self.animalChanged() }
+        animalRoom = window
+        window.makeKeyAndOrderFront(nil)
+    }
+    /// A meal (0) or a treat: the pet eats at the desk, and every friend sees it eat.
+    private func feed(_ treat: Int) {
+        guard var a = Animal.parse(Settings.get("animal")) else { return }
+        a.fedAt = Int64(Date().timeIntervalSince1970)
+        safely("펫 저장") { if treat > 0 { try AnimalShop.eatTreat(treat) }; try Settings.set("animal", a.code) }
+        animalChanged()
+    }
+    /// The right-click menu on my pet or its egg.
+    private func animalMenu() -> NSMenu? {
+        let menu = NSMenu()
+        guard let a = Animal.parse(Settings.get("animal")) else { menu.addItem(item("펫 데려오기…", #selector(openAnimalCare))); return menu }
+        menu.addItem(NSMenuItem(title: a.name.isEmpty ? a.title + " " + a.art.title : a.name, action: nil, keyEquivalent: ""))
+        menu.addItem(.separator())
+        menu.addItem(item("밥 주기", #selector(feedAnimal(_:)))) // tag 0: a meal
+        let treats = NSMenu()
+        for t in AnimalArt.treats where AnimalShop.treatsLeft(t.id) > 0 { let i = item("\(t.title) (\(AnimalShop.treatsLeft(t.id)))", #selector(feedAnimal(_:))); i.tag = t.id; treats.addItem(i) }
+        if treats.items.isEmpty { treats.addItem(item("간식이 없어요 · 상점에서 사기…", #selector(openAnimalShop))) }
+        let treatItem = NSMenuItem(title: "간식 주기", action: nil, keyEquivalent: ""); treatItem.submenu = treats; menu.addItem(treatItem)
+        menu.addItem(item("이름 짓기…", #selector(nameAnimal)))
+        menu.addItem(.separator())
+        menu.addItem(item("펫 방…", #selector(openAnimalRoom)))
+        return menu
+    }
+    @objc private func openAnimalRoom() { showAnimalRoom() }
+    @objc private func openAnimalCare() { showAnimalRoom("care") }
+    @objc private func openAnimalShop() { showAnimalRoom("shop") }
+    @objc private func feedAnimal(_ sender: NSMenuItem) { feed(sender.tag) }
+    @objc private func nameAnimal() {
+        guard let current = Animal.parse(Settings.get("animal")) else { return }
+        let (alert, field) = Self.askAlert("펫 이름을 적어 주세요. (\(Animal.nameLength)자까지)", title: "펫 이름", value: current.name)
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn, var named = Animal.parse(Settings.get("animal")) else { return } // cancel keeps the name
+        named.name = Room.cleanName(field.stringValue, max: Animal.nameLength)
+        safely("펫 저장") { try Settings.set("animal", named.code) }
+        animalChanged()
+    }
+    @objc private func viewFriendAnimal(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, let mate = members.first(where: { $0.id == id }), let a = mate.animal else { return }
+        animalViews.removeAll { !$0.isVisible }
+        let window = AnimalViewWindow(owner: mate.name, a)
+        animalViews.append(window)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
     /// Every 20 minutes of study, a reminder of who else is at their desk.
@@ -462,7 +545,8 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     @objc private func stop() {
-        if deviceSync != nil { syncChange("stop"); return }
+        let stars = state == .off || pet.myAnimal == nil ? "" : "\n\(AnimalShop.star) +\(Int(elapsed / 60))" // what this stretch earned the pet
+        if deviceSync != nil { if !stars.isEmpty { farewell = "수고했어요!" + stars }; syncChange("stop"); return }
         if quitting { return }
         guard state != .off else { return }
         guard closeSegment() else { state = .paused; pet.setMood(.dozing); publish(); return }
@@ -471,7 +555,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let midnight = Calendar.current.startOfDay(for: Date())
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: midnight)!
         safely("기록 읽기") { today = Records.minutes(Records.daily(try Records.load()), from: midnight, to: tomorrow) }
-        farewell = "수고했어요!\n오늘 \(Records.duration(today))"
+        farewell = "수고했어요!\n오늘 \(Records.duration(today))" + stars
         pet.standUpAndLeave()
         publish()
     }
@@ -635,6 +719,7 @@ final class AppController: NSObject, NSMenuDelegate {
             "state": state == .studying ? "studying" : state == .paused ? "paused" : "off",
             "subject": state == .off ? "" : subject,
             "minutes": state == .off ? 0 : min(10080, Int(elapsed / 60)), // the room's rules cap it at a week
+            "pet": pet.myAnimal?.data() ?? "", // "" takes it off the room
         ]
         if let sync = deviceSync { status["syncRevision"] = DeviceSync.num(sync.data,"revision") }
         // Linked devices sync every ten seconds and each sync ends here. The same status goes out
@@ -829,7 +914,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let latest = Room.latest(members)
         let here = Room.isHere(mate, latest)
         let now = max(Int64(Date().timeIntervalSince1970 * 1000), latest)
-        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now))
+        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now), animal: mate.animal)
     }
 
     @objc private func pinSeatmate(_ sender: NSMenuItem) {
@@ -865,6 +950,7 @@ final class AppController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: mate.name, action: nil, keyEquivalent: ""))
         menu.addItem(.separator())
         for action in friendActions(mate) { menu.addItem(action) }
+        if mate.animal != nil { let view = item("펫 크게 보기", #selector(viewFriendAnimal(_:))); view.representedObject = mate.id; menu.addItem(view) }
         menu.addItem(.separator())
         let change = NSMenuItem(title: "옆자리 변경", action: nil, keyEquivalent: ""); change.submenu = seatChoices(side < 0 ? "seatmate" : "seatmateRight")
         menu.addItem(change)
@@ -1181,7 +1267,7 @@ final class AppController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         func group(_ title: String, _ items: [NSMenuItem]) { let sub = NSMenu(); items.forEach(sub.addItem); let g = NSMenuItem(title: title, action: nil, keyEquivalent: ""); g.submenu = sub; menu.addItem(g) }
-        group("꾸미기", [item("캐릭터 꾸미기…", #selector(switchLook)), item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop)),
+        group("꾸미기", [item("캐릭터 꾸미기…", #selector(switchLook)), item("펫 방…", #selector(openAnimalRoom)), item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop)),
                         item(nickname.isEmpty ? "닉네임 정하기…" : "닉네임: \(nickname) (바꾸기…)", #selector(askNickname)), item("칠판 D-day…", #selector(askDday))])
         var view: [NSMenuItem] = []
         if !pet.minimized { let minimize = item("최소화 (공부 상태 유지)", #selector(toggleMinimized)); minimize.isEnabled = pet.isVisible; view.append(minimize) }
@@ -1354,7 +1440,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let active = sync.active, profile = DeviceSync.obj(sync.data,"profile")
         if !profileDirty && !DeviceSync.str(profile,"name").isEmpty { try Settings.set("name",DeviceSync.str(profile,"name")) }
         if !profileDirty && !DeviceSync.str(profile,"style").isEmpty { let next=Look.parse(DeviceSync.str(profile,"style"),girl:false).withExtras(DeviceSync.str(profile,"extra"));pet.look=next.withCustomization(Customization.parse(profile["customization"],next)) }
-        if !profileDirty {try SocialProfile.apply(profile);if let shared=Invite.parse(DeviceSync.str(profile,"invite")),shared.database == sync.database {try Settings.set("room",shared.code)};if let restored=Invite.parse(Settings.get("room")) ?? Invite.parse(sync.defaultRoomCode) {connectRoomView(restored)};if let id=profile["viewRoom"] as? String,let room,room.choices.contains(where:{$0.id == id}),room.selected != id {try room.select(id)}}
+        if !profileDirty {try SocialProfile.apply(profile);loadAnimal() /* the pet, what it owns and wears come with the profile */;if let shared=Invite.parse(DeviceSync.str(profile,"invite")),shared.database == sync.database {try Settings.set("room",shared.code)};if let restored=Invite.parse(Settings.get("room")) ?? Invite.parse(sync.defaultRoomCode) {connectRoomView(restored)};if let id=profile["viewRoom"] as? String,let room,room.choices.contains(where:{$0.id == id}),room.selected != id {try room.select(id)}}
         if !profileDirty { let desk = Int(DeviceSync.num(profile,"desk")); pet.laptop = desk >= 10; pet.drink = Sprites.Drink(rawValue:desk%10) ?? .none }
         let next: State = active.isEmpty ? .off : DeviceSync.str(active,"state") == "paused" ? .paused : .studying
         let changed = state != next; let started = changed && state == .off && syncReady; state = next; // not the first pull: already studying when the app opened subject = DeviceSync.str(active,"subject"); segmentStart = nil; banked = 0

@@ -170,6 +170,7 @@ enum SelfTest {
         checkPresentation(out)
         checkRoom()
         checkSprites()
+        checkAnimals(out)
         save(render(NSSize(width: 3 * Sprites.width * 4, height: Sprites.height * 4)) {
             for (i, pose) in [Sprites.Pose.writeA, .content, .found].enumerated() { Sprites.draw(pose, Look(girl: true, 1, 0, 2, 2, 0, 0), left: CGFloat(i * Sprites.width * 4), top: 0, scale: 4) }
         }, out, "expressions.png")
@@ -472,8 +473,6 @@ enum SelfTest {
         pet.preview(.away, frame: 0, visitTick: 10, friend: minji, friendText: FriendInteractions.noteArrived); save(render(pet.canvasSize) { pet.paint() }, out, "note-arrive.png")
         pet.preview(.away, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "note-bell.png")
         pet.unreadNotes = 0
-        pet.showNote(to: "지우", body: "다음 주 월요일 도서관에서 봐", from: "민지") // two lines, broken between words set close
-        pet.preview(.studying, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "note-card-rows.png")
         pet.showNote(to: "지우", body: "내일은 꼭 같이 공부하자 !", from: "민지")
         pet.preview(.studying, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "note-card.png")
         func noteHit(_ name: String) -> NSRect { Mirror(reflecting: pet).children.first { $0.label == name }?.value as? NSRect ?? .zero }
@@ -1026,7 +1025,7 @@ enum SelfTest {
         return NSBitmapImageRep(cgImage: cg.makeImage()!)
     }
 
-    private static func capture(_ view: NSView) -> NSBitmapImageRep {
+    private static func capture(_ view: NSView, background: NSColor = .windowBackgroundColor) -> NSBitmapImageRep {
         view.layoutSubtreeIfNeeded()
         let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: rep)
@@ -1034,7 +1033,7 @@ enum SelfTest {
         let cg = CGContext(data: nil, width: rep.pixelsWide, height: rep.pixelsHigh, bitsPerComponent: 8, bytesPerRow: 0,
                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         let rect = CGRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh)
-        cg.setFillColor(NSColor.windowBackgroundColor.usingColorSpace(.deviceRGB)!.cgColor)
+        cg.setFillColor(background.usingColorSpace(.deviceRGB)!.cgColor)
         cg.fill(rect)
         cg.draw(rep.cgImage!, in: rect)
         return NSBitmapImageRep(cgImage: cg.makeImage()!)
@@ -1042,6 +1041,108 @@ enum SelfTest {
 
     private static func save(_ rep: NSBitmapImageRep, _ out: URL, _ name: String) {
         try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name))
+    }
+
+    /// The desk pets (2026-12-05), as AnimalSelfTest.cs: the frame rules every platform shares, hunger, stars,
+    /// what the room carries, and pictures of the desk and the pet room to look at.
+    private static func checkAnimals(_ out: URL) {
+        func frame(_ t: Double, seed: Int = 0, mode: Int = 0, fed: Double = 999, pat: Double = 999, hungry: Bool = false, focus: Bool = false) -> String {
+            Animal.frame(t, seed: seed, mode: mode, sinceFed: fed, sincePat: pat, hungry: hungry, focus: focus)
+        }
+        func pose(_ t: Double, mode: Int = 0, fed: Double = 999, pat: Double = 999, hungry: Bool = false, focus: Bool = false) -> (frame: String, dx: Int, left: Bool) {
+            Animal.pose(t, seed: 0, mode: mode, sinceFed: fed, sincePat: pat, hungry: hungry, focus: focus)
+        }
+        check(["walkA", "walkB"].contains(frame(100, mode: 2)), "pet: walks along with me")
+        check(frame(100, fed: 1, hungry: true).hasPrefix("eat"), "pet: eats right after a meal, even if it was hungry")
+        check(frame(100, pat: 0.5) == "happy", "pet: a pat makes it happy")
+        check(frame(100, mode: 1, hungry: true).hasPrefix("sleep"), "pet: sleeps while I rest")
+        check(frame(100, hungry: true) == "lie", "pet: lies down when hungry")
+        let quarters = (0..<4 * 120).map { Double($0) / 4 }
+        check(quarters.allSatisfy { ["sit", "blink"].contains(frame($0, seed: 3, focus: true)) }, "pet: no tricks in focus mode")
+        check(quarters.contains { frame($0, seed: 3).hasPrefix("act") }, "pet: does its trick within two minutes")
+        // Strolls: out 4 s, a second there facing me, back 4 s, every 80 s; never asleep, hungry, eating or in focus mode.
+        func stroll(_ t: Double) -> [Int] { let s = Animal.stroll(t, seed: 0); return [s.dx, s.walking ? 1 : 0, s.left ? 1 : 0] }
+        check(stroll(0) == [0, 1, 1] && stroll(2) == [-6, 1, 1] && stroll(4.5) == [-12, 0, 0] && stroll(7) == [-6, 1, 0] && stroll(20) == [0, 0, 0] && stroll(-78) == [-6, 1, 1], "pet: strolls the same on every screen")
+        let day = (0..<4 * 80).map { Double($0) / 4 }
+        check(day.contains { pose($0).frame.hasPrefix("walk") && pose($0).left } && day.contains { pose($0).frame.hasPrefix("walk") && !pose($0).left }, "pet: walks off and back")
+        check(day.allSatisfy { pose($0, focus: true).dx == 0 && pose($0, hungry: true).dx == 0 && pose($0, mode: 1).dx == 0 && pose($0, fed: 1).dx == 0 }, "pet: no strolls in focus mode, hungry, asleep or eating")
+        let patted = pose(2, pat: 0.5)
+        check(patted.frame == "happy" && patted.dx == -6 && !patted.left, "pet: a pat stops it where it is")
+        let names = ["sit", "blink", "actA", "actB", "happy", "lie", "sleepA", "sleepB", "walkA", "walkB", "eatA", "eatB"]
+        check(AnimalArt.kinds.allSatisfy { k in names.allSatisfy { k.frames[$0] != nil && k.head[$0] != nil && k.neck[$0] != nil } }, "pet: every kind has every frame and its anchors")
+        check(AnimalArt.kinds.count == 5 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalPortrait.kinds.count == 5, "pet: five kinds, three or more coats each, all drawn up close")
+
+        // Hunger: full under 8 hours, fine to a day, hungry after.
+        let fed = Animal()
+        check(fed.hunger(7 * 3600) == 0 && fed.hunger(9 * 3600) == 1 && fed.hunger(25 * 3600) == 2 && fed.fullness(48 * 3600) == 0, "pet: hunger by hours since the last meal")
+
+        // Settings and the room carry the same pet; what this version can't draw is dropped.
+        let a = Animal(kind: 1, design: 1, name: "뽀|삐", fedAt: 1_765_000_000, hat: 3, neck: 1, bed: 2, bowl: 3, desk: [0, 2, 0, 1])
+        func parsed(_ text: String) -> Any? { try? JSONSerialization.jsonObject(with: Data(text.utf8)) }
+        func json(_ value: Any) -> Any? { (try? JSONSerialization.data(withJSONObject: value)).flatMap { try? JSONSerialization.jsonObject(with: $0) } }
+        let back = Animal.parse(a.code), room = Animal.fromData(json(a.data()))
+        check(back?.code == a.code, "pet: settings round trip (a | in the name too)")
+        check(room?.code == a.code, "pet: room data round trip")
+        check(back?.atDesk.hat == 0 && back?.atDesk.neck == 2 && back?.hat == 3 && room?.desk == a.desk, "pet: the desk outfit is its own")
+        check(Animal.parse("1|1|0|3,1,2,3|x")?.desk == [3, 1, 2, 3] && Animal.fromData(parsed(#"{"v":1,"kind":0,"design":0,"wear":{"hat":2}}"#))?.desk[0] == 2,
+              "pet: with no desk outfit it wears the same at the desk")
+        check(Animal.fromData(parsed(#"{"v":1,"kind":99,"design":0}"#)) == nil, "pet: an unknown kind isn't drawn")
+        let odd = Animal.fromData(parsed(#"{"v":1,"kind":0,"design":0,"name":"아주아주긴이름입니다","wear":{"hat":999,"neck":2}}"#))
+        check(odd?.hat == 0 && odd?.neck == 2 && odd?.name.utf16.count == Animal.nameLength, "pet: an unknown hat comes off, a long name is cut")
+        let members = Room.members(["members": ["a": ["name": "민지"], "b": ["name": "준혁"]], "pets": ["a": json(a.data()) as Any]])
+        check(members.first { $0.id == "a" }?.animal?.code == a.code && members.first { $0.id == "b" }?.animal == nil, "pet: a friend's pet from the room; an older friend has none")
+
+        // Stars: every minute studied, less what was bought; never below zero, nothing taken back.
+        let treats: [Int: (bought: Int, eaten: Int)] = [1: (2, 1)]
+        check(AnimalShop.balance(2000, ["hat3", "neck1"], treats) == 2000 - 1200 - 300 - 60, "pet: stars are minutes less purchases")
+        check(AnimalShop.balance(100, ["hat3"], treats) == 0, "pet: shortened records show 0 stars, not less")
+        try? Settings.set("animalOwn", ""); try? Settings.set("animalTreats", "")
+        try? AnimalShop.buy("hat", 3); try? AnimalShop.buy("hat", 3); try? AnimalShop.buyTreat(1); try? AnimalShop.buyTreat(1); try? AnimalShop.eatTreat(1)
+        check(Settings.get("animalOwn") == "hat3" && AnimalShop.treatsLeft(1) == 1 && AnimalShop.treatsLeft(2) == 0, "pet: buying twice keeps one; treats bought less eaten")
+
+        // Pictures: the desk with pets dressed up, hungry, the egg, away; the pet room's tabs; a friend's pet.
+        let unix: Int64 = 1_796_446_802 // 2026-12-05 14:00:02 in Seoul, as the Windows pictures: the same strolls
+        let mine = Animal(kind: 0, design: 0, name: "치즈", fedAt: unix - 3600, hat: 3, neck: 4, bed: 3, bowl: 3, desk: [3, 4, 3, 3])
+        let left = Animal(kind: 1, design: 1, fedAt: unix - 3600, hat: 5, neck: 2, desk: [0, 2, 1, 0]) // 민지's walks without its hat
+        let right = Animal(kind: 2, design: 0, fedAt: unix - 3600, hat: 4, neck: 3, bed: 2, desk: [4, 3, 2, 0])
+        let pet = PetWindow()
+        pet.clock = { Date(timeIntervalSince1970: TimeInterval(unix)) }
+        pet.myName = { "지우" }
+        pet.bubbleText = { "영어\n23분째 공부 중" }
+        pet.seatmate = { PetWindow.Seat(name: "민지", look: Look.parse("g213402", girl: true), here: true, dozing: false, text: "수학\n32분째 공부 중", animal: left) }
+        pet.rightSeatmate = { PetWindow.Seat(name: "준혁", look: Look.parse("b120310", girl: false), here: true, dozing: true, text: "국어 · 5분\n잠깐 쉬는 중", animal: right) }
+        func shot(_ mood: PetWindow.Mood, _ name: String) { pet.preview(mood, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, name) }
+        pet.myAnimal = mine; shot(.studying, "pets-desk.png")
+        var hungry = mine.with("hat", 0, desk: true); hungry.fedAt = unix - 2 * 86400
+        pet.myAnimal = hungry; shot(.studying, "pets-hungry.png")
+        hungry.fedAt = unix - 1
+        pet.myAnimal = hungry; shot(.studying, "pets-eating.png")
+        pet.myAnimal = mine; shot(.away, "pets-away.png")
+        pet.myAnimal = nil; pet.eggShown = true; shot(.studying, "pets-egg.png")
+        func spot(_ dy: Int) -> NSPoint { NSPoint(x: pet.myX + CGFloat(AnimalArt.deskX + 8) * 4, y: pet.floorY + CGFloat(AnimalArt.deskY + dy) * 4) } // the scene's 4 points a pixel
+        check(pet.animalUnder(spot(7)) == 3, "pet: the egg can be clicked")
+        pet.myAnimal = mine; pet.eggShown = false
+        check(pet.animalUnder(spot(8)) == 2, "pet: my pet can be patted")
+        pet.orderOut(nil)
+
+        func shoot(_ window: NSWindow, _ name: String) {
+            window.orderFront(nil)
+            save(capture(window.contentView!, background: window.backgroundColor), out, name)
+            window.orderOut(nil)
+        }
+        try? Settings.set("animal", mine.code); try? Settings.set("animalOwn", "hat1,hat3,neck2,neck4,bed3,bowl3"); try? Settings.set("animalTreats", "1:3:1")
+        for tab in ["wardrobe", "shop", "care"] {
+            let window = AnimalRoomWindow(minutes: { 5000 }, start: tab)
+            if tab == "shop" { window.trying = ("hat", 5); window.build() }
+            shoot(window, "pet-room-\(tab).png")
+        }
+        let desk = AnimalRoomWindow(minutes: { 5000 })
+        desk.deskOutfit = true; desk.build()
+        shoot(desk, "pet-room-wardrobe-desk.png")
+        shoot(AnimalViewWindow(owner: "민지", left.with("bed", 1).with("bowl", 2)), "pet-friend.png")
+        try? Settings.set("animal", "")
+        shoot(AnimalRoomWindow(minutes: { 0 }), "pet-room-adopt.png")
+        try? Settings.set("animalOwn", ""); try? Settings.set("animalTreats", "")
     }
 
     /// The pet window at a few moments, two to a row on a grey backdrop, like SelfTest.cs.
