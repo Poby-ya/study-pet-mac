@@ -105,6 +105,19 @@ struct Animal {
         let walking = walk.walking && shown != "happy"
         return (walking ? (q % 2 == 0 ? "walkA" : "walkB") : shown, walk.dx, walking && walk.left)
     }
+    /// A pat's hearts, `since` seconds after it (gone at 1.5 s), as centres in desk pixels from over its head: the big
+    /// one pops (small for a blink) and rises a pixel at a time, and a small one floats off each side. Windows matches.
+    static func patHearts(_ since: Double) -> [(x: Int, y: Int, big: Bool)] {
+        guard since >= 0 && since < 1.5 else { return [] }
+        var hearts = [(x: 0, y: -Int((since * 3).rounded(.down)), big: since >= 0.12)]
+        for (start, side) in [(0.2, -1), (0.45, 1)] {
+            let s = since - start
+            if s >= 0 && s < 0.9 { hearts.append((side * (5 + Int((s * 3).rounded(.down))), 2 - Int((s * 8).rounded(.down)), false)) }
+        }
+        return hearts
+    }
+    /// Pats in a row (each within 2 s of the last) that make it do its trick, for 2 s.
+    static let trickPats = 3
     /// 4 s out at 3 units a second, 1 s there, 4 s back. floor(x + 0.5), as Windows and the web round.
     static func stroll(_ t: Double, seed: Int) -> (dx: Int, walking: Bool, left: Bool) {
         let u = ((t + Double(seed) * 13.7).truncatingRemainder(dividingBy: 80) + 80).truncatingRemainder(dividingBy: 80)
@@ -128,6 +141,7 @@ enum AnimalArt {
         let key: String, title: String, sound: String
         let frames: [String: [String]]
         let head: [String: (x: Int, y: Int)], neck: [String: (x: Int, y: Int)]
+        let gait: [String: (x: Int, y: Int)] // a walking frame's [right, up]
         let designs: [Design]
     }
     struct Item { let slot: String, id: Int, title: String, price: Int, grid: [String], dx: Int, dy: Int, sparkle: Bool, front: Bool }
@@ -146,6 +160,7 @@ enum AnimalArt {
         Kind(key: k["key"] as! String, title: k["title"] as! String, sound: k["sound"] as! String,
              frames: k["frames"] as! [String: [String]],
              head: (k["head"] as! [String: Any]).mapValues(AnimalArt.pair), neck: (k["neck"] as! [String: Any]).mapValues(AnimalArt.pair),
+             gait: (k["gait"] as? [String: Any] ?? [:]).mapValues(AnimalArt.pair),
              designs: (k["designs"] as! [[String: Any]]).map(AnimalArt.designOf))
     }
     private static func itemOf(_ i: [String: Any]) -> Item {
@@ -193,12 +208,13 @@ enum AnimalArt {
         var layers: [Layer] = []
         var glints: [(x: Int, y: Int)] = [] // where each dear thing would twinkle, clear of the face: hat, collar, bowl, cushion
         let bed = item("bed", a.bed)
-        let lift = bed == nil ? 0 : 2
+        let step = art.gait[frame] ?? (x: 0, y: 0) // a walking frame's step (the rabbit's leap, a trot), with what it wears
+        let lift = (bed == nil ? 0 : 2) + step.y
         let bx = bed.map { (width - $0.grid[0].count) / 2 } ?? 0, by = bed.map { height - $0.grid.count } ?? 0
         if let bed, !bed.front { layers.append(Layer(bed.grid, bx, by)) }
-        if body { layers.append(Layer(coat(a.kind, a.design, frame), 0, -lift)) }
+        if body { layers.append(Layer(coat(a.kind, a.design, frame), step.x, -lift)) }
         let head = art.head[frame] ?? (x: 8, y: 0), neckAt = art.neck[frame] ?? (x: 8, y: 6)
-        let hx = head.x, hy = head.y - lift, nx = neckAt.x, ny = neckAt.y - lift
+        let hx = head.x + step.x, hy = head.y - lift, nx = neckAt.x + step.x, ny = neckAt.y - lift
         func addNeck(_ neck: Item) {
             let x = nx - neck.grid[0].count / 2 + neck.dx, y = ny + neck.dy
             layers.append(Layer(neck.grid, x, y))
@@ -381,10 +397,12 @@ enum AnimalPortrait {
         return path
     }
 
-    /// How the pet moves at time t (seconds), in a mood: idle, happy (for `since` seconds), sad, eat, sleep.
+    /// How the pet moves at time t (seconds), in a mood: idle, happy (for `since` seconds), sad, eat, sleep, or pat
+    /// (being stroked: eyes shut, leaning into the hand). `look` (-1..1 each way) is where the pointer is from its
+    /// head: it turns and glances that way (2026-12-06). Windows matches.
     /// Each part: a shift, a turn in degrees about its pivot, a stretch upward (breathing).
-    struct Move { var dy: CGFloat = 0, rot: CGFloat = 0, sy: CGFloat = 1 }
-    static func motion(_ mood: String, _ t: Double, _ since: Double) -> (moves: [String: Move], face: String, mouth: String) {
+    struct Move { var dx: CGFloat = 0, dy: CGFloat = 0, rot: CGFloat = 0, sy: CGFloat = 1 }
+    static func motion(_ mood: String, _ t: Double, _ since: Double, look: CGPoint = .zero) -> (moves: [String: Move], face: String, mouth: String) {
         let b = sin(t * 2.4)
         var m: [String: Move] = [
             "body": Move(sy: CGFloat(1 + 0.018 * b)),
@@ -397,7 +415,17 @@ enum AnimalPortrait {
         var face = t.truncatingRemainder(dividingBy: 3.9) < 0.13 ? "blink" : "open"
         var mouth = t.truncatingRemainder(dividingBy: 9) < 0.8 ? "open" : "idle"
         if (t + 1.3).truncatingRemainder(dividingBy: 5.3) < 0.2 { m["earR"]!.rot += 14 }
+        if mood != "eat" && mood != "sleep" {
+            m["head"]!.dx += look.x * 3; m["head"]!.dy += look.y * 2; m["head"]!.rot += look.x * 6
+            m["face"] = Move(dx: look.x * 3, dy: look.y * 2)
+        }
         switch mood {
+        case "pat":
+            face = "happy"; mouth = "idle"
+            m["head"]!.dy += 3; m["head"]!.rot += look.x * 6 + CGFloat(3 * sin(t * 3))
+            m["earL"]!.rot = -12; m["earR"]!.rot = 12
+            m["tail"]!.rot = CGFloat(20 * sin(t * 3))
+            m["body"]!.sy = CGFloat(1 + 0.03 * sin(t * 3))
         case "happy":
             face = "happy"; mouth = "open"
             m["head"]!.dy -= CGFloat(10 * abs(sin(since * 7)))
@@ -421,7 +449,7 @@ enum AnimalPortrait {
     }
 
     private static func apply(_ c: CGContext, _ pivot: CGPoint, _ move: Move) {
-        c.translateBy(x: 0, y: move.dy)
+        c.translateBy(x: move.dx, y: move.dy)
         c.translateBy(x: pivot.x, y: pivot.y)
         c.rotate(by: move.rot * .pi / 180) // y runs down here: positive turns clockwise, as on Windows
         c.scaleBy(x: 1, y: move.sy == 0 ? 1 : move.sy)
@@ -455,10 +483,10 @@ enum AnimalPortrait {
 
     /// The pet in a 200 x 200 box at `box` (scaled to fit), in a flipped context. `bowlOut` puts its bowl beside it;
     /// eating brings it in front, filled. The dearest things twinkle when `twinkle`.
-    static func draw(_ a: Animal, mood: String, t: Double, since: Double, box: CGRect, bowlOut: Bool = false, twinkle: Bool = true) {
+    static func draw(_ a: Animal, mood: String, t: Double, since: Double, box: CGRect, bowlOut: Bool = false, twinkle: Bool = true, look: CGPoint = .zero) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         let k = kinds[a.kind], d = k.designs[a.design]
-        let (moves, face, mouth) = motion(mood, t, since)
+        let (moves, face, mouth) = motion(mood, t, since, look: look)
         let variant = d.variant.isEmpty ? nil : k.variants[d.variant]
         let order = d.variant.isEmpty ? k.parts : k.orders[d.variant].map { list in list.compactMap { id in k.parts.first { $0.id == id } } } ?? k.parts
         guard let head = k.parts.first(where: { $0.id == "head" }) else { return }
@@ -488,6 +516,7 @@ enum AnimalPortrait {
             if part.id == "head" || part.follow == "head" { apply(c, headPivot, moves["head"]!) }
             else if part.follow == "body" { apply(c, CGPoint(x: 100, y: 186), moves["body"]!) }
             if part.id != "head", let pivot = part.pivot, let own = moves[part.id] { apply(c, pivot, own) }
+            else if part.id == "face", let glance = moves["face"] { c.translateBy(x: glance.dx, y: glance.dy) } // the eyes, a little further
             let shapes = part.id == "face" ? (k.faces[face] ?? []) : part.id == "mouth" ? (k.mouths[mouth] ?? []) : variant?[part.id] ?? part.shapes
             drawShapes(c, shapes, d.paint, d.marks[part.id])
             c.restoreGState()

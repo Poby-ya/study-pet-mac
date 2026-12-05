@@ -1270,6 +1270,9 @@ final class PetWindow: NSPanel {
     var eggShown = false
     /// Someone patted a pet (left seat, right seat, mine), Unix seconds: it is happy for a moment, on this screen only.
     private var pattedAt = [-99.0, -99.0, -99.0]
+    /// Pats in a row on each, and when the last run of them set off its trick.
+    private var patRun = [0, 0, 0]
+    private var trickAt = [-99.0, -99.0, -99.0]
     private var unixNow: Double { clock().timeIntervalSince1970 }
     /// My pet is at the desk while I am: studying, resting, or standing up to tell me something. On a visit it waits there.
     private var myAnimalHere: Bool { (mood == .studying || mood == .dozing || mood == .notifying) && arrivalTick < 0 }
@@ -1278,7 +1281,8 @@ final class PetWindow: NSPanel {
     private func animalPose(_ a: Animal, seed: Int, mode: Int, who: Int) -> (pet: Animal, frame: String, dx: Int, left: Bool, bowl: Bool, food: Bool, twinkle: Int) {
         let t = unixNow
         var pet = a.atDesk
-        let pose = Animal.pose(t, seed: seed, mode: mode, sinceFed: t - Double(pet.fedAt), sincePat: t - pattedAt[who], hungry: pet.hunger(Int64(t)) == 2, focus: focus)
+        var pose = Animal.pose(t, seed: seed, mode: mode, sinceFed: t - Double(pet.fedAt), sincePat: t - pattedAt[who], hungry: pet.hunger(Int64(t)) == 2, focus: focus)
+        if t - trickAt[who] >= 0 && t - trickAt[who] < 2 && !pose.frame.hasPrefix("eat") { pose.frame = Int64((t * 4).rounded(.down)) % 2 == 0 ? "actA" : "actB"; pose.left = false }
         let eating = pose.frame.hasPrefix("eat")
         if pose.dx != 0 || pose.frame.hasPrefix("walk") { pet = pet.with("bed", 0) }
         return (pet, pose.frame, pose.dx, pose.left, eating || pose.frame == "lie", eating, focus || !pet.sparkles ? 0 : Animal.twinkle(t, seed: seed))
@@ -1288,10 +1292,13 @@ final class PetWindow: NSPanel {
         let x = deskX + CGFloat(AnimalArt.deskX) * scale, y = floorY + CGFloat(AnimalArt.deskY) * scale
         if pose.pet.bed == 0 && a.atDesk.bed != 0 { Sprites.drawPlain(AnimalArt.layers(a.atDesk, "sit", body: false), left: x, top: y, scale: scale) }
         AnimalArt.drawDesk(pose.pet, pose.frame, left: x + CGFloat(pose.dx) * scale, top: y, scale: scale, bowl: pose.bowl, food: pose.food, twinkle: pose.twinkle, facingLeft: pose.left)
-        if unixNow - pattedAt[who] < 1.5 {
+        for heart in Animal.patHearts(unixNow - pattedAt[who]) {
             var head = pose.pet.art.head[pose.frame] ?? (x: 8, y: 0)
             if pose.left { head.x = AnimalArt.width - 1 - head.x }
-            Sprites.drawHeart(left: x + CGFloat(pose.dx + head.x - 3) * scale, top: y + CGFloat(head.y - 9 - (pose.pet.bed != 0 ? 2 : 0)) * scale, scale: scale)
+            // the heart's centre
+            let ox = x + CGFloat(pose.dx + head.x + heart.x) * scale, oy = y + CGFloat(head.y - 6 - (pose.pet.bed != 0 ? 2 : 0) + heart.y) * scale
+            if heart.big { Sprites.drawHeart(left: ox - 3 * scale, top: oy - 3 * scale, scale: scale) }
+            else { Sprites.drawArt("HeartSmall", left: ox - 2 * scale, top: oy - 2 * scale, scale: scale) }
         }
     }
     /// Leaving (departure ticks 0 → 26) or coming in (26 → 0): it sits at its spot while its owner packs or unpacks,
@@ -1327,7 +1334,11 @@ final class PetWindow: NSPanel {
     }
     /// A pat: a heart over it, here only. A friend's pet answers in its own voice over my desk.
     private func patAnimal(_ who: Int) {
-        pattedAt[who == 2 ? 2 : who < 0 ? 0 : 1] = unixNow
+        let i = who == 2 ? 2 : who < 0 ? 0 : 1
+        // Three pats close together and it shows off its trick (2026-12-06: more to do with a pet).
+        patRun[i] = unixNow - pattedAt[i] < 2 ? patRun[i] + 1 : 1
+        if patRun[i] >= Animal.trickPats { trickAt[i] = unixNow; patRun[i] = 0 }
+        pattedAt[i] = unixNow
         if who != 2, let seat = who < 0 ? seatmate() : rightSeatmate(), let a = seat.animal {
             showFeedback("\(seat.name)네 \(a.name.isEmpty ? a.art.title : a.name) : \(a.sound) !")
         }

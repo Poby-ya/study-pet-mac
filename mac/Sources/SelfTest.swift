@@ -1073,6 +1073,13 @@ enum SelfTest {
         check(day.allSatisfy { pose($0, focus: true).dx == 0 && pose($0, hungry: true).dx == 0 && pose($0, mode: 1).dx == 0 && pose($0, fed: 1).dx == 0 }, "pet: no strolls in focus mode, hungry, asleep or eating")
         let patted = pose(2, pat: 0.5)
         check(patted.frame == "happy" && patted.dx == -6 && !patted.left, "pet: a pat stops it where it is")
+        // A pat's hearts (Windows matches): the big one pops from small, two small ones float off its sides, all gone at 1.5 s.
+        func hearts(_ s: Double) -> [[Int]] { Animal.patHearts(s).map { [$0.x, $0.y, $0.big ? 1 : 0] } }
+        check(hearts(0) == [[0, 0, 0]] && hearts(0.6) == [[0, -1, 1], [-6, -1, 0], [5, 1, 0]] && hearts(1.5).isEmpty && hearts(-0.1).isEmpty, "pet: a pat sends up its hearts the same on every screen")
+        // Each kind walks its own way (2026-12-06): a rabbit leaps, a chick and a duck bob; a cat glides.
+        let rabbit = AnimalArt.kinds.firstIndex { $0.key == "rabbit" } ?? 0
+        check(AnimalArt.kinds[rabbit].gait["walkB"].map { [$0.x, $0.y] } == [1, 3] && AnimalArt.kinds.first { $0.key == "cat" }?.gait.isEmpty == true
+              && AnimalArt.layers(Animal(kind: rabbit), "walkB").first?.y == -3, "pet: a rabbit hops as it walks")
         let names = ["sit", "blink", "actA", "actB", "happy", "lie", "sleepA", "sleepB", "walkA", "walkB", "eatA", "eatB"]
         check(AnimalArt.kinds.allSatisfy { k in names.allSatisfy { k.frames[$0] != nil && k.head[$0] != nil && k.neck[$0] != nil } }, "pet: every kind has every frame and its anchors")
         check(AnimalArt.kinds.count == 9 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalPortrait.kinds.count == 9, "pet: nine kinds, three or more coats each, all drawn up close")
@@ -1165,21 +1172,34 @@ enum SelfTest {
             window.orderOut(nil)
         }
         try? Settings.set("animal", mine.code); try? Settings.set("animalOwn", "hat1,hat3,hat10,hat11,neck2,neck4,neck8,bed3,bed6,bowl3,house3,house5"); try? Settings.set("animalTreats", "1:3:1")
-        for tab in ["wardrobe", "shop", "care"] {
+        for tab in ["dress", "food", "pets"] {
             let window = AnimalRoomWindow(minutes: { 5000 }, start: tab)
-            if tab == "shop" { window.trying = ("hat", 5); window.build() }
+            if tab == "food" { window.trying = ("treat", 1); window.build() }
             shoot(window, "pet-room-\(tab).png")
         }
+        let trying = AnimalRoomWindow(minutes: { 5000 })
+        trying.trying = ("hat", 5); trying.build()
+        shoot(trying, "pet-room-try.png")
         let desk = AnimalRoomWindow(minutes: { 5000 })
         desk.deskOutfit = true; desk.build()
-        shoot(desk, "pet-room-wardrobe-desk.png")
+        shoot(desk, "pet-room-dress-desk.png")
+        // A click up close: a hop, hearts from where it was clicked, and its voice.
+        let poked = AnimalRoomWindow(minutes: { 5000 })
+        poked.stage.poke(NSPoint(x: poked.stage.bounds.midX, y: poked.stage.bounds.midY), age: 0.35)
+        shoot(poked, "pet-room-poke.png")
         try? Settings.set("animal", mine.with("house", 3).code)
-        shoot(AnimalRoomWindow(minutes: { 5000 }, start: "wardrobe"), "pet-room-house.png")
-        let picker = AnimalRoomWindow(minutes: { 5000 }, start: "care")
+        let houses = AnimalRoomWindow(minutes: { 5000 })
+        houses.show("house")
+        shoot(houses, "pet-room-house.png")
+        let picker = AnimalRoomWindow(minutes: { 5000 }, start: "pets")
         picker.pick(5)
-        shoot(picker, "pet-room-care-bear.png")
+        shoot(picker, "pet-room-pets-bear.png")
         try? Settings.set("animal", mine.code)
         shoot(AnimalViewWindow(owner: "민지", left.with("bed", 1).with("bowl", 2).with("house", 5)), "pet-friend.png")
+        // Stroking a friend's pet: eyes shut, leaning into the hand, hearts trailing.
+        let stroked = AnimalViewWindow(owner: "민지", left.with("bed", 1).with("bowl", 2))
+        stroked.stage.stroke(NSPoint(x: stroked.stage.bounds.width * 2 / 3, y: stroked.stage.bounds.height * 2 / 5), age: 0.1)
+        shoot(stroked, "pet-friend-stroke.png")
         try? Settings.set("animal", "")
         shoot(AnimalRoomWindow(minutes: { 0 }), "pet-room-adopt.png")
         try? Settings.set("animalOwn", ""); try? Settings.set("animalTreats", "")

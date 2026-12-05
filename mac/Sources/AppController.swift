@@ -211,7 +211,7 @@ final class AppController: NSObject, NSMenuDelegate {
         pet.awayClicked = { [unowned self] in
             if self.state == .off { self.showPlanner() }
         }
-        pet.eggClicked = { [unowned self] in self.showAnimalRoom("care") }
+        pet.eggClicked = { [unowned self] in self.showAnimalRoom("pets") }
         pet.animalMenu = { [unowned self] in self.animalMenu() }
 
         Hotkeys.pressed = { [weak self] id in
@@ -471,7 +471,7 @@ final class AppController: NSObject, NSMenuDelegate {
         profileDirty = deviceSync != nil; profileEdit += 1; syncNow()
         publish()
     }
-    private func showAnimalRoom(_ tab: String = "wardrobe") {
+    private func showAnimalRoom(_ tab: String = "dress") {
         updateProps()
         NSApp.activate(ignoringOtherApps: true)
         if let open = animalRoom, open.isVisible || open.isMiniaturized { open.deminiaturize(nil); open.makeKeyAndOrderFront(nil); return }
@@ -496,7 +496,7 @@ final class AppController: NSObject, NSMenuDelegate {
         menu.addItem(item("밥 주기", #selector(feedAnimal(_:)))) // tag 0: a meal
         let treats = NSMenu()
         for t in AnimalArt.treats where AnimalShop.treatsLeft(t.id) > 0 { let i = item("\(t.title) (\(AnimalShop.treatsLeft(t.id)))", #selector(feedAnimal(_:))); i.tag = t.id; treats.addItem(i) }
-        if treats.items.isEmpty { treats.addItem(item("간식이 없어요 · 상점에서 사기…", #selector(openAnimalShop))) }
+        if treats.items.isEmpty { treats.addItem(item("간식이 없어요 · 사러 가기…", #selector(openAnimalShop))) }
         let treatItem = NSMenuItem(title: "간식 주기", action: nil, keyEquivalent: ""); treatItem.submenu = treats; menu.addItem(treatItem)
         menu.addItem(item("이름 짓기…", #selector(nameAnimal)))
         menu.addItem(.separator())
@@ -504,8 +504,8 @@ final class AppController: NSObject, NSMenuDelegate {
         return menu
     }
     @objc private func openAnimalRoom() { showAnimalRoom() }
-    @objc private func openAnimalCare() { showAnimalRoom("care") }
-    @objc private func openAnimalShop() { showAnimalRoom("shop") }
+    @objc private func openAnimalCare() { showAnimalRoom("pets") }
+    @objc private func openAnimalShop() { showAnimalRoom("food") }
     @objc private func feedAnimal(_ sender: NSMenuItem) { feed(sender.tag) }
     @objc private func nameAnimal() {
         guard let current = Animal.parse(Settings.get("animal")) else { return }

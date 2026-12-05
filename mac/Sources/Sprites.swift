@@ -730,11 +730,12 @@ enum Sprites {
     /// Petals, leaves or snow drifting past the glass; `t` in seconds. Summer stays clear.
     static func windowParticles(_ w: Int, _ h: Int, season: Int, t: Double) -> [(x: Int, y: Int)] {
         if season == 1 { return [] }
-        let count = w * h / (season == 3 ? 90 : 360), span = w - 4
+        let count = w * h / (season == 3 ? 90 : 360), span = w - 4, rows = h - 5
         return (0..<count).map { i in
             let speed = season == 3 ? 2.2 + Double(i * 7 % 5) * 0.5 : 1.6 + Double(i * 3 % 4) * 0.4
-            let x = i * 37 + Int((t * (season == 3 ? 0.6 : 1.2) + sin(t * 0.5 + Double(i)) * 3).rounded(.down))
-            return ((x % span + span) % span + 2, Int((Double(i * 53) + t * speed).rounded(.down)) % (h - 5) + 1)
+            // Hashed, not i*37: at widths like 78 or 115 that fell in two or three columns, lines of snow.
+            let x = Int(hash(Int64(i * 2 + 1)) % UInt32(span)) + Int((t * (season == 3 ? 0.6 : 1.2) + sin(t * 0.5 + Double(i)) * 3).rounded(.down))
+            return ((x % span + span) % span + 2, Int((Double(hash(Int64(i * 2 + 2)) % UInt32(rows)) + t * speed).rounded(.down)) % rows + 1)
         }
     }
     static func drawParticles(_ w: Int, _ h: Int, sky: Int, season: Int, t: Double, left: CGFloat, top: CGFloat, scale: CGFloat) {
@@ -771,7 +772,7 @@ enum Sprites {
         let glass = frame >= 0 ? Self.glass(w, h, frame: frame) : nil
         func dot(_ x: Int, _ y: Int, _ c: Character) { if x >= 1 && x < w - 1 && y >= 1 && y < h - 1 && (glass?[y][x] ?? true) { dots.append((x, y, c)) } }
         func fl(_ v: Double) -> Int { Int(v.rounded(.down)) }
-        if weather == 1 { for i in 0..<(w * h / 70) { let x = i * 37 % (w - 4) + 2, y = fl(Double(i * 53) + t * Double(9 + i % 3 * 2)) % (h - 4) + 1; dot(x, y, "S"); dot(x, y + 1, "S") } }
+        if weather == 1 { for i in 0..<(w * h / 70) { let x = Int(hash(Int64(i * 2 + 1)) % UInt32(w - 4)) + 2, y = fl(Double(hash(Int64(i * 2 + 2)) % UInt32(h - 4)) + t * Double(9 + i % 3 * 2)) % (h - 4) + 1; dot(x, y, "S"); dot(x, y + 1, "S") } }
         if weather == 3 {
             for i in 0..<max(3, w * h / 300) where fl(t * 1.5 + Double(i * 7)) % 4 != 0 {
                 dot(i * 41 % (w - 6) + 3 + fl(sin(t * 0.6 + Double(i)) * 3 + 0.5), h / 2 + i * 17 % max(1, h / 2 - 3) + fl(cos(t * 0.8 + Double(i * 2)) * 2 + 0.5), "Y")
