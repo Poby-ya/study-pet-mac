@@ -406,11 +406,13 @@ enum AnimalPortrait {
         let b = sin(t * 2.4)
         var m: [String: Move] = [
             "body": Move(sy: CGFloat(1 + 0.018 * b)),
-            "head": Move(dy: CGFloat(1.6 * sin(t * 2.4 - 0.8)), rot: CGFloat(2.5 * sin(t * 0.8))),
+            // The head has no breath of its own: draw lets it ride the chest (user, 2026-12-06: the neck heaved).
+            "head": Move(rot: CGFloat(2.5 * sin(t * 0.8))),
             "tail": Move(rot: CGFloat(12 * sin(t * 2.6))),
             "earL": Move(rot: CGFloat(-3 * sin(t * 1.7))),
             "earR": Move(rot: CGFloat(3 * sin(t * 1.7 + 1))),
             "wingL": Move(), "wingR": Move(),
+            "all": Move(), // the whole pet, about its feet
         ]
         var face = t.truncatingRemainder(dividingBy: 3.9) < 0.13 ? "blink" : "open"
         var mouth = t.truncatingRemainder(dividingBy: 9) < 0.8 ? "open" : "idle"
@@ -428,7 +430,10 @@ enum AnimalPortrait {
             m["body"]!.sy = CGFloat(1 + 0.03 * sin(t * 3))
         case "happy":
             face = "happy"; mouth = "open"
-            m["head"]!.dy -= CGFloat(10 * abs(sin(since * 7)))
+            // The whole pet hops, not the head alone (which stretched the neck): three hops that land as the
+            // mood ends, a little taller in the air and squashed on landing.
+            let hop = abs(sin(since * .pi * 3 / 1.6))
+            m["all"] = Move(dy: CGFloat(-12 * hop), sy: CGFloat(1 + 0.05 * hop - 0.05 * (1 - hop) * sin(.pi * min(1, max(0, since / 1.6)))))
             m["tail"]!.rot = CGFloat(24 * sin(t * 14))
             m["wingL"]!.rot = CGFloat(-25 * abs(sin(t * 12)))
             m["wingR"]!.rot = CGFloat(25 * abs(sin(t * 12)))
@@ -486,11 +491,13 @@ enum AnimalPortrait {
     static func draw(_ a: Animal, mood: String, t: Double, since: Double, box: CGRect, bowlOut: Bool = false, twinkle: Bool = true, look: CGPoint = .zero) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         let k = kinds[a.kind], d = k.designs[a.design]
-        let (moves, face, mouth) = motion(mood, t, since, look: look)
+        let (motionMoves, face, mouth) = motion(mood, t, since, look: look)
+        var moves = motionMoves
         let variant = d.variant.isEmpty ? nil : k.variants[d.variant]
         let order = d.variant.isEmpty ? k.parts : k.orders[d.variant].map { list in list.compactMap { id in k.parts.first { $0.id == id } } } ?? k.parts
         guard let head = k.parts.first(where: { $0.id == "head" }) else { return }
         let headPivot = head.pivot ?? CGPoint(x: 100, y: 100)
+        moves["head"]!.dy += (headPivot.y - 186) * (moves["body"]!.sy - 1) // where the breath carries the chin
         c.saveGState()
         c.setShouldAntialias(true)
         c.translateBy(x: box.minX, y: box.minY)
@@ -511,6 +518,8 @@ enum AnimalPortrait {
         }
         item("house", a.house, 100, floor, 1, false) // behind everything, the cushion in front of its door
         item("bed", a.bed, 100, floor, 1, false)
+        c.saveGState()
+        apply(c, CGPoint(x: 100, y: floor), moves["all"]!)
         for part in order {
             c.saveGState()
             if part.id == "head" || part.follow == "head" { apply(c, headPivot, moves["head"]!) }
@@ -525,6 +534,7 @@ enum AnimalPortrait {
                 item("hat", a.hat, k.hat.x, k.hat.y, k.hat.s, true)
             }
         }
+        c.restoreGState()
         if let front = bedFronts[a.bed] { c.saveGState(); c.translateBy(x: 100, y: floor); drawShapes(c, front, nil); c.restoreGState() }
         let eating = mood == "eat"
         if eating || bowlOut {
