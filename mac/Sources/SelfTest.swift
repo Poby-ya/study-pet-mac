@@ -473,6 +473,8 @@ enum SelfTest {
         pet.preview(.away, frame: 0, visitTick: 10, friend: minji, friendText: FriendInteractions.noteArrived); save(render(pet.canvasSize) { pet.paint() }, out, "note-arrive.png")
         pet.preview(.away, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "note-bell.png")
         pet.unreadNotes = 0
+        pet.showNote(to: "지우", body: "다음 주 월요일 도서관에서 봐", from: "민지") // two lines, broken between words set close
+        pet.preview(.studying, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "note-card-rows.png")
         pet.showNote(to: "지우", body: "내일은 꼭 같이 공부하자 !", from: "민지")
         pet.preview(.studying, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "note-card.png")
         func noteHit(_ name: String) -> NSRect { Mirror(reflecting: pet).children.first { $0.label == name }?.value as? NSRect ?? .zero }

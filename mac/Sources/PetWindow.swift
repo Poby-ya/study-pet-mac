@@ -939,16 +939,22 @@ final class PetWindow: NSPanel {
         let hand = Self.noteFont(24 * textFactor), small = Self.noteFont(20 * textFactor)
         let w = min(canvasSize.width - 12, 210 * textFactor), pad: CGFloat = 14, strip: CGFloat = 10, fold: CGFloat = 16
         let line = ceil(small.ascender - small.descender + small.leading)
+        let ink = Sprites.color(0x2B3A6E) // ballpoint blue
+        // The pen's own space is 0.3em against syllables of about 0.65em, so words looked far apart: each space is kerned
+        // to 0.22em, a syllable's share of the bubbles' system font space (2026-12-05). Windows: DrawNote.
+        func penned(_ s: String) -> NSAttributedString {
+            let text = NSMutableAttributedString(string: s, attributes: [.font: hand, .foregroundColor: ink])
+            for (i, c) in s.utf16.enumerated() where c == 0x20 { text.addAttribute(.kern, value: -0.08 * hand.pointSize, range: NSRange(location: i, length: 1)) }
+            return text
+        }
         // Lines break between words, and a lone "!" or "?" stays with the word before it.
         var rows: [String] = []
         for word in n.body.split(separator: " ").map(String.init) {
-            if let last = rows.last, word.allSatisfy({ $0.isPunctuation }) || textWidth(last + " " + word, hand) <= w - 2 * pad { rows[rows.count - 1] = last + " " + word } else { rows.append(word) }
+            if let last = rows.last, word.allSatisfy({ $0.isPunctuation }) || penned(last + " " + word).size().width <= w - 2 * pad { rows[rows.count - 1] = last + " " + word } else { rows.append(word) }
         }
-        let ink = Sprites.color(0x2B3A6E) // ballpoint blue
-        let attributes: [NSAttributedString.Key: Any] = [.font: hand, .foregroundColor: ink]
-        let text = rows.joined(separator: "\n") as NSString
+        let text = penned(rows.joined(separator: "\n"))
         let wrap = w - pad - 4 // slack past the rows' own width: a row that just fits must not wrap again inside a word
-        let body = ceil(text.boundingRect(with: NSSize(width: wrap, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: attributes).height)
+        let body = ceil(text.boundingRect(with: NSSize(width: wrap, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height)
         let button = NSSize(width: ceil(textWidth("답장하기", small)) + 12, height: line + 4)
         let h = strip + 6 + line + body + line + 6 + button.height + 10
         let box = NSRect(x: max(6, min(cx - w / 2, canvasSize.width - 6 - w)), y: bottom - h, width: w, height: h)
@@ -967,7 +973,7 @@ final class PetWindow: NSPanel {
         let y = strip + 6
         let closeNote = NSRect(x: w - pad - 23, y: y, width: 23, height: line)
         drawLine("To. " + n.to, font: small, color: ink, in: NSRect(x: pad, y: y, width: closeNote.minX - pad, height: line), align: .left)
-        text.draw(in: NSRect(x: pad, y: y + line, width: wrap, height: body + 1), withAttributes: attributes)
+        text.draw(in: NSRect(x: pad, y: y + line, width: wrap, height: body + 1))
         drawLine("From. " + n.from, font: small, color: ink, in: NSRect(x: pad, y: y + line + body, width: w - pad - fold, height: line), align: .right)
         let reply = NSRect(x: pad, y: y + line + body + line + 6, width: button.width, height: button.height)
         let nextWidth = ceil(textWidth("다음 쪽지", small)) + 12
