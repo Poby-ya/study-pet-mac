@@ -75,8 +75,6 @@ final class ClassroomWindow: NSWindow {
     }
 }
 
-private final class FlippedView: NSView { override var isFlipped: Bool { true } }
-
 /// One desk: a rounded card with who sits there, a menu on click.
 private final class DeskTile: NSView {
     var text = "", fill = NSColor.white, edge = NSColor.gray, ink = NSColor.black, bold = false
