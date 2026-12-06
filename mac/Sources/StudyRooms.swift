@@ -28,6 +28,8 @@ final class StudyRooms {
     var dday: String { channels[selected]?.dday ?? "" }
     var error: String { setupError.isEmpty ? channels.values.first(where: { !$0.error.isEmpty })?.error ?? "" : setupError }
     var boardMembers: [Member] { snapshots[selected] ?? [] }
+    /// Each room's members under its name, in the order of choices: lists that group friends by room.
+    var byRoom: [(name: String, members: [Member])] { choices.map { ($0.name, snapshots[$0.id] ?? []) } }
 
     init(invite: Invite, me: String, token: @escaping @Sendable () async throws -> String) {
         self.invite = invite; self.me = me; self.token = token

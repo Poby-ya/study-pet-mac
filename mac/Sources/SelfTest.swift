@@ -13,6 +13,69 @@ enum SelfTest {
     private static func check(_ ok: Bool, _ what: String) {
         if !ok { failures.append(what) }
     }
+    /// 교실 배치 (2026-12-07): the seat rules as Windows' ClassroomSelfTest checks them, and pictures of 5×1 and 3×2.
+    private static func classroom(_ out: URL) {
+        check(Classroom.parse("", left: "a", right: "b") == ("3x1", ["a", "@", "b"]), "classroom: without one, the old pair sits beside me")
+        check(Classroom.parse("5x1|a,b,@,c,", left: "b", right: "c") == ("5x1", ["a", "b", "@", "c", ""]), "classroom: a saved 5×1 reads back")
+        check(Classroom.parse("5x1|a,,@,c,", left: "b", right: "c").cells == ["a", "b", "@", "c", ""], "classroom: an older linked device's left seat takes the desk beside me")
+        check(Classroom.parse("3x2|a,a,,,@,", left: "", right: "").cells == ["a", "", "", "", "@", ""], "classroom: nobody sits twice")
+        check(Classroom.parse("3x2|a,b", left: "", right: "").cells == ["a", "b", "", "", "@", ""], "classroom: I'm always somewhere, front middle by default")
+        check(Classroom.parse("3x2|@,a,,,b,", left: "", right: "a").cells == ["@", "a", "", "", "b", ""], "classroom: I may sit in the back row")
+        let row2 = ["a", "b", "", "c", "@", ""]
+        check(Classroom.place(row2, 1, "@") == ["a", "@", "", "c", "b", ""] && Classroom.place(row2, 4, "a") == ["@", "b", "", "c", "a", ""] && Classroom.place(row2, 2, "@") == ["a", "b", "@", "c", "", ""],
+              "classroom: in 3×2 I may move to either row")
+        check(Classroom.place(["a", "@", "b"], 0, "@") == ["@", "a", "b"] && Classroom.place(["a", "@", "b"], 0, "x") == ["x", "@", "b"]
+              && Classroom.place(["a", "@", "b"], 1, "x") == ["a", "@", "b"] && Classroom.place(["a", "@", "b"], 2, "") == ["a", "@", ""], "classroom: placing swaps, and my desk is never taken")
+        check(Classroom.nearest("3x2", ["", "", "", "a", "@", ""]) == 5 && Classroom.nearest("3x1", ["a", "@", "b"]) == -1, "classroom: the nearest free desk is in my row first")
+        check(Classroom.switchLayout("5x1", ["a", "b", "@", "c", "d"], to: "3x1") == ["b", "@", "c"] && Classroom.switchLayout("3x1", ["a", "@", "b"], to: "3x2") == ["", "", "", "a", "@", "b"]
+              && Classroom.switchLayout("3x2", ["a", "b", "c", "d", "@", "e"], to: "5x1") == ["b", "d", "@", "e", "a"], "classroom: another layout keeps my neighbours beside me")
+        check(Classroom.neighbours("5x1", ["a", "", "@", "", "d"]) == ("a", "d") && Classroom.neighbours("3x2", ["a", "b", "c", "", "@", ""]) == ("", ""), "classroom: the old keys get my row's nearest friends")
+
+        let friends = [("민지", "g213402", true), ("준혁", "b120310", false), ("서연", "g302114", true), ("도윤", "b231022", false), ("하린", "g120231", true)]
+        let texts = ["수학\n32분째 공부 중", "국어 · 5분\n잠깐 쉬는 중", "영어\n1시간째 공부 중", "자리 비움", "과학\n12분째 공부 중"]
+        let pet = PetWindow()
+        pet.myName = { "지우" }
+        pet.bubbleText = { "영어\n23분째 공부 중" }
+        pet.clock = { Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 14, minute: 10))! }
+        pet.board = { ("공부 중 4 · 쉬는 중 1", ["민지 · 수학 · 32분", "서연 · 영어 · 1시간", "하린 · 과학 · 12분", "준혁 · 국어 · 5분"]) }
+        func seat(_ columns: Int, _ rows: Int, _ who: [Int]) { // who[cell]: a friend's index, -1 empty, 9 me
+            pet.arrangement = { (columns, rows, who.firstIndex(of: 9) ?? 0) }
+            pet.cells = (0..<PetWindow.maxCells).map { cell -> () -> PetWindow.Seat? in
+                {
+                    guard cell < who.count, who[cell] >= 0, who[cell] < 9 else { return nil }
+                    let f = who[cell]
+                    var seat = PetWindow.Seat(name: friends[f].0, look: Look.parse(friends[f].1, girl: friends[f].2), here: f != 3, dozing: f == 1, text: texts[f])
+                    seat.id = "f\(f)"
+                    return seat
+                }
+            }
+        }
+        seat(3, 1, [0, 9, 1])
+        pet.preview(.studying, frame: 0)
+        let oneRow = pet.canvasSize.height
+        seat(5, 1, [0, 1, 9, 2, 4])
+        pet.preview(.studying, frame: 0)
+        save(render(pet.canvasSize) { pet.paint() }, out, "classroom-5x1.png")
+        check(pet.canvasSize.height == oneRow && pet.canvasSize.width <= (NSScreen.main?.visibleFrame.width ?? 10000), "classroom: 5×1 is one row and fits the screen")
+        seat(3, 2, [0, 1, 2, 3, 9, 4])
+        pet.preview(.studying, frame: 0)
+        save(render(pet.canvasSize) { pet.paint() }, out, "classroom-3x2.png")
+        check(pet.canvasSize.height > oneRow && pet.canvasSize.height <= (NSScreen.main?.visibleFrame.height ?? 10000), "classroom: 3×2 is taller and fits the screen")
+        pet.newsText = { "민지 · 수학\n공부 시작!" }
+        pet.preview(.studying, frame: 20)
+        save(render(pet.canvasSize) { pet.paint() }, out, "classroom-3x2-news.png")
+        pet.newsText = { "" }
+        pet.preview(.studying, frame: 30, visitTick: 12, friend: Look.parse("g302114", girl: true), friendText: "서연 : 파이팅 !", incomingDirection: 2)
+        save(render(pet.canvasSize) { pet.paint() }, out, "classroom-3x2-visit.png")
+        seat(3, 2, [0, 9, 1, 2, 3, 4]) // me in the back row (2026-12-07 user decision: free seating)
+        pet.preview(.studying, frame: 0)
+        save(render(pet.canvasSize) { pet.paint() }, out, "classroom-3x2-back.png")
+        let names = ["f0": "민지\n공부 중", "f1": "준혁\n쉬는 중", "f3": "도윤\n자리 비움"]
+        let window = ClassroomWindow.preview("3x2|f0,f1,,f3,@,", names: names)
+        if let content = window.contentView { content.layoutSubtreeIfNeeded(); save(capture(content), out, "classroom-window-3x2.png") }
+    }
+    /// The 3×1 classroom's desks as the older tests name them: -1 left, 1 right, 0 from outside.
+    private static func cell(_ side: Int) -> Int { side < 0 ? 0 : side > 0 ? 2 : -1 }
 
 
     private static func checkCustomization(_ out: URL) {
@@ -240,6 +303,8 @@ enum SelfTest {
             save(capture(stats.contentView!), out, name)
         }
 
+        classroom(out)
+
         let report = failures.isEmpty ? "PASS" : "FAIL\n" + failures.joined(separator: "\n")
         try? report.write(to: out.appendingPathComponent("selftest.txt"), atomically: true, encoding: .utf8)
         print(report)
@@ -321,7 +386,7 @@ enum SelfTest {
         check(syncedTick==820 && Routine.momentPose(7,4) == .yawn,"sync: repeated studying updates preserve animation until the yawn plays")
         let quietPoses: [Sprites.Pose] = [.writeA, .writeB, .writeC, .writeD, .writePause, .readA, .readB, .pageLift, .turnPage, .pageSettle]
         check((0..<1920).allSatisfy { quietPoses.contains(Routine.focusPose($0)) && quietPoses.contains(Routine.focusPose($0, seed: 7)) },"focus: only writing, reading and turning a page")
-        check(PetWindow.cheeredSide(10, -1, "민지에게\n파이팅 !") == -1 && PetWindow.cheeredSide(2, -1, "민지에게\n파이팅 !") == 0 && PetWindow.cheeredSide(10, 1, "민지에게\n일어나 !") == 0 && PetWindow.cheeredSide(-1, 1, "") == 0 && PetWindow.cheeredSide(10, 1, "구미에게\n사랑해 !") == 1, "cheer: a friend's eyes light up only once my pet has arrived with a cheer")
+        check(PetWindow.cheeredSeat(10, 0, "민지에게\n파이팅 !") == 0 && PetWindow.cheeredSeat(2, 0, "민지에게\n파이팅 !") == -1 && PetWindow.cheeredSeat(10, 2, "민지에게\n일어나 !") == -1 && PetWindow.cheeredSeat(-1, 2, "") == -1 && PetWindow.cheeredSeat(10, 2, "구미에게\n사랑해 !") == 2, "cheer: a friend's eyes light up only once my pet has arrived with a cheer")
         check(Sprites.windowFrames == 4, "window: the dense lattice and arched frames stay removed")
         let colon = Customization.digital(Array(repeating: String(repeating: "1", count: 31), count: 18), Date())
         check(Array(colon[7])[15] == "Y" && Array(colon[9])[15] == "Y" && Array(colon[8])[15] == "1", "clock: the digital face shows its colon")
@@ -331,14 +396,14 @@ enum SelfTest {
         check((Mirror(reflecting:pet).children.first(where:{$0.label=="tick"})?.value as? Int)==0,"sync: a real mood change still starts its transition")
         pet.appear(.studying)
         pet.minimizeScene()
-        pet.visit(mixed[0], text: "화이팅!", side: 0)
+        pet.visit(mixed[0], text: "화이팅!", seat: -1)
         check(pet.minimized && !pet.isVisible, "minimize: incoming visitor does not uncover the scene")
         pet.restoreScene()
         check(!pet.minimized && pet.isVisible, "minimize: scene can be restored")
         pet.orderOut(nil)
         for direction in [-1, 1, 0] {
             for tick in [2, 8, 21] {
-                pet.preview(.studying, frame: tick, outgoingTick: Double(tick), outgoingDirection: direction)
+                pet.preview(.studying, frame: tick, outgoingTick: Double(tick), outgoingDirection: cell(direction))
                 save(render(pet.canvasSize) { pet.paint() }, out, "outgoing-\(direction)-\(tick).png")
             }
         }
@@ -424,7 +489,7 @@ enum SelfTest {
         pet.preview(.studying, frame: 40); pet.setMood(.dozing); pet.setMood(.studying)
         pet.mimic(0, "yawn")
         check(caught && forcedMoment() == 0, "mimic: a yawn is caught every other time")
-        pet.celebrate(-1)
+        pet.celebrate(0)
         pet.preview(.studying, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "celebrate.png")
         pet.rightSeatmate = { PetWindow.Seat(name: "준혁", look: Look.parse("b120310", girl: false), here: false, dozing: false, text: "자리 비움", note: true) }
         pet.preview(.studying, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "note.png")
@@ -554,11 +619,11 @@ enum SelfTest {
         var sawFeet = false
         for side in [-1, 1, 0] {
             for time in [2.0, 8, 21] {
-                pet.preview(.away, frame: 2, visitTick: time, friend: Look.parse("g213402", girl: true), friendText: "민지 : 화이팅!", incomingDirection: side)
+                pet.preview(.away, frame: 2, visitTick: time, friend: Look.parse("g213402", girl: true), friendText: "민지 : 화이팅!", incomingDirection: cell(side))
                 let incoming = render(pet.canvasSize) { pet.paint() }
                 save(incoming, out, "behind-incoming-\(side)-\(Int(time)).png")
                 sawFeet = sawFeet || feetVisible(incoming)
-                pet.preview(.away, frame: 2, outgoingTick: time, outgoingDirection: side)
+                pet.preview(.away, frame: 2, outgoingTick: time, outgoingDirection: cell(side))
                 let outgoing = render(pet.canvasSize) { pet.paint() }
                 check(lowerPixels(empty) == lowerPixels(incoming) && lowerPixels(empty) == lowerPixels(outgoing), "visit: bodies stay behind all desks at \(side)/\(time)")
             }
@@ -1082,7 +1147,8 @@ enum SelfTest {
               && AnimalArt.layers(Animal(kind: rabbit), "walkB").first?.y == -3, "pet: a rabbit hops as it walks")
         let names = ["sit", "blink", "actA", "actB", "happy", "lie", "sleepA", "sleepB", "walkA", "walkB", "eatA", "eatB"]
         check(AnimalArt.kinds.allSatisfy { k in names.allSatisfy { k.frames[$0] != nil && k.head[$0] != nil && k.neck[$0] != nil } }, "pet: every kind has every frame and its anchors")
-        check(AnimalArt.kinds.count == 9 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalPortrait.kinds.count == 9, "pet: nine kinds, three or more coats each, all drawn up close")
+        check(AnimalArt.kinds.count == 9 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalArt.kinds[0].designs.count == 5 && AnimalPortrait.kinds.count == 9, "pet: nine kinds (five cat coats incl. odd-eye), all drawn up close")
+        check(AnimalArt.items.count >= 80 && AnimalArt.treats.count >= 12 && AnimalArt.treats.allSatisfy { !$0.lines.isEmpty && !$0.reaction.isEmpty }, "pet: expanded wardrobe and twelve expressive treats")
         check(AnimalArt.items.filter { $0.slot == "house" }.allSatisfy { $0.grid.isEmpty } && AnimalArt.items.contains { $0.slot == "house" }, "pet: houses, up close only")
 
         // Hunger: full under 8 hours, fine to a day, hungry after.
@@ -1161,9 +1227,9 @@ enum SelfTest {
         check(!walks(.leaving, 10), "pet: it waits at its spot while I pack")
         pet.myAnimal = nil; pet.eggShown = true; shot(.studying, "pets-egg.png")
         func spot(_ dy: Int) -> NSPoint { NSPoint(x: pet.myX + CGFloat(AnimalArt.deskX + 8) * 4, y: pet.floorY + CGFloat(AnimalArt.deskY + dy) * 4) } // the scene's 4 points a pixel
-        check(pet.animalUnder(spot(7)) == 3, "pet: the egg can be clicked")
+        check(pet.animalUnder(spot(7)) == PetWindow.myEgg, "pet: the egg can be clicked")
         pet.myAnimal = mine; pet.eggShown = false
-        check(pet.animalUnder(spot(8)) == 2, "pet: my pet can be patted")
+        check(pet.animalUnder(spot(8)) == PetWindow.minePet, "pet: my pet can be patted")
         pet.orderOut(nil)
 
         func shoot(_ window: NSWindow, _ name: String) {
@@ -1171,12 +1237,18 @@ enum SelfTest {
             save(capture(window.contentView!, background: window.backgroundColor), out, name)
             window.orderOut(nil)
         }
-        try? Settings.set("animal", mine.code); try? Settings.set("animalOwn", "hat1,hat3,hat10,hat11,neck2,neck4,neck8,bed3,bed6,bowl3,house3,house5"); try? Settings.set("animalTreats", "1:3:1")
+        let liveUnix = Int64(Date().timeIntervalSince1970)
+        var liveMine = mine; liveMine.fedAt = liveUnix - 3600
+        var liveLeft = left; liveLeft.fedAt = liveUnix - 5400
+        try? Settings.set("animal", liveMine.code); try? Settings.set("animalOwn", "hat1,hat3,hat15,hat22,neck2,neck4,neck12,neck18,bed3,bed9,bowl3,bowl8,house3,house6"); try? Settings.set("animalTreats", "1:3:1,4:2:0,12:1:0")
         for tab in ["dress", "food", "pets"] {
             let window = AnimalRoomWindow(minutes: { 5000 }, start: tab)
-            if tab == "food" { window.trying = ("treat", 1); window.build() }
+            if tab == "food" { window.trying = ("treat", 4); window.build() }
             shoot(window, "pet-room-\(tab).png")
         }
+        let reacted = AnimalRoomWindow(minutes: { 5000 }, start: "food")
+        if let salmon = AnimalArt.treat(4) { reacted.stage.celebrateTreat(salmon) }
+        shoot(reacted, "pet-room-treat-react.png")
         let trying = AnimalRoomWindow(minutes: { 5000 })
         trying.trying = ("hat", 5); trying.build()
         shoot(trying, "pet-room-try.png")
@@ -1187,17 +1259,17 @@ enum SelfTest {
         let poked = AnimalRoomWindow(minutes: { 5000 })
         poked.stage.poke(NSPoint(x: poked.stage.bounds.midX, y: poked.stage.bounds.midY), age: 0.35)
         shoot(poked, "pet-room-poke.png")
-        try? Settings.set("animal", mine.with("house", 3).code)
+        try? Settings.set("animal", liveMine.with("house", 3).code)
         let houses = AnimalRoomWindow(minutes: { 5000 })
         houses.show("house")
         shoot(houses, "pet-room-house.png")
         let picker = AnimalRoomWindow(minutes: { 5000 }, start: "pets")
         picker.pick(5)
         shoot(picker, "pet-room-pets-bear.png")
-        try? Settings.set("animal", mine.code)
-        shoot(AnimalViewWindow(owner: "민지", left.with("bed", 1).with("bowl", 2).with("house", 5)), "pet-friend.png")
+        try? Settings.set("animal", liveMine.code)
+        shoot(AnimalViewWindow(owner: "민지", liveLeft.with("bed", 1).with("bowl", 2).with("house", 5)), "pet-friend.png")
         // Stroking a friend's pet: eyes shut, leaning into the hand, hearts trailing.
-        let stroked = AnimalViewWindow(owner: "민지", left.with("bed", 1).with("bowl", 2))
+        let stroked = AnimalViewWindow(owner: "민지", liveLeft.with("bed", 1).with("bowl", 2))
         stroked.stage.stroke(NSPoint(x: stroked.stage.bounds.width * 2 / 3, y: stroked.stage.bounds.height * 2 / 5), age: 0.1)
         shoot(stroked, "pet-friend-stroke.png")
         try? Settings.set("animal", "")

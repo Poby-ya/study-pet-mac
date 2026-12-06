@@ -30,6 +30,8 @@ struct Animal {
     var sameOutfits: Bool { Self.slots.allSatisfy { wear($0) == wear($0, desk: true) } }
     var art: AnimalArt.Kind { AnimalArt.kinds[kind] }
     var title: String { art.designs[design].title }
+    /// "갈색 병아리", not "갈색 병아리 병아리": the design's name already ends with the kind's in most cases.
+    var fullTitle: String { title.hasSuffix(art.title) ? title : title + " " + art.title }
     var sound: String { art.sound }
 
     /// 0 full (fed under 8 hours ago), 1 fine, 2 hungry (a day or more): a lying pet and an empty bowl. Never worse.
@@ -132,6 +134,54 @@ struct Animal {
         return (Double(q) / 4 + Double(seed) * 0.9).truncatingRemainder(dividingBy: 6) < 0.5 ? (q % 2 == 0 ? 1 : 2) : 0
     }
     var sparkles: Bool { Self.slots.contains { wear($0) != 0 && AnimalArt.item($0, wear($0))?.sparkle == true } }
+
+    // ---- Context-aware pet lines (up close & desk feedback, matching Animals.cs) ------------
+    private static let hungryLines = [
+        "{sound}… 꼬르륵 배에서 소리 나!",
+        "밥그릇이 텅 비었어… 밥 주라 ♡",
+        "배고파서 기운이 없어… {sound}…",
+    ]
+    private static let fullLines = [
+        "배 통통~ 든든해서 너무 행복해 ♪",
+        "{sound}! 배부르니까 응원할 힘이 불끈 나!",
+        "{sound}! 오늘도 옆에서 꼭 지켜볼게 ♡",
+        "나 불렀어? 쉬엄쉬엄 물도 마셔 가며 해!",
+        "에헤헤 놀아 줘서 기분 최고야 ♪",
+    ]
+    private static let idleLines = [
+        "{sound}! 오늘 공부도 내가 응원할게 ♡",
+        "나 불렀어? 옆에서 같이 열공 중이지 ♪",
+        "심심했어! 쓰다듬어 주면 힘날 것 같아 ♡",
+        "{sound}~ 목표 시간까지 우리 화이팅!",
+        "잠깐 기지개 한 번 쭉 펴고 할까? ♪",
+    ]
+    private static let patLines = [
+        "골골골… 손길이 너무 따뜻해 ♡",
+        "{sound}~ 거기 쓰다듬어 주는 거 제일 좋아!",
+        "노곤노곤… 마음이 사르르 녹는다 ♪",
+        "에헤헤 계속 만져 줘~ ♡",
+    ]
+    private static let trickLines = [
+        "짜잔! 내 특기 점프 어때?! ★",
+        "{sound}!! 백점짜리 개인기지?! ♪",
+        "신난다!! 한 번 더 보여 줄까?! ★",
+    ]
+    private static let mealLines = [
+        "냠냠! 무료 밥도 이렇게 맛있다니 최고야! ♡",
+        "{sound}! 든든하게 먹었으니 다시 집중하자 ♪",
+        "잘 먹었습니다! 배가 포근포근해 ♡",
+    ]
+    private func withSound(_ text: String) -> String { text.replacingOccurrences(of: "{sound}", with: sound) }
+    func pokeLine(_ now: Int64, _ turn: Int) -> String {
+        let pool = hunger(now) == 2 ? Self.hungryLines : now - fedAt < 1800 ? Self.fullLines : Self.idleLines
+        return withSound(pool[abs(turn) % pool.count])
+    }
+    func patLine(_ turn: Int) -> String { withSound(Self.patLines[abs(turn) % Self.patLines.count]) }
+    func trickLine(_ turn: Int) -> String { withSound(Self.trickLines[abs(turn) % Self.trickLines.count]) }
+    func mealLine(_ turn: Int) -> String { withSound(Self.mealLines[abs(turn) % Self.mealLines.count]) }
+    func hungerLabel(_ now: Int64) -> String {
+        switch hunger(now) { case 0: return "든든해요"; case 1: return "출출해요"; default: return "배고파요!" }
+    }
 }
 
 /// The pets' art from Shared/customization.json ("pets"): pixel frames for the desk, smooth drawings up close.
@@ -145,6 +195,15 @@ enum AnimalArt {
         let designs: [Design]
     }
     struct Item { let slot: String, id: Int, title: String, price: Int, grid: [String], dx: Int, dy: Int, sparkle: Bool, front: Bool }
+    struct Treat {
+        let id: Int, title: String, price: Int, grid: [String], desc: String, reaction: String, fx: String
+        let favorites: [String], lines: [String], favLine: String
+        func isFavorite(_ kind: Int) -> Bool { kind >= 0 && kind < AnimalArt.kinds.count && favorites.contains(AnimalArt.kinds[kind].key) }
+        func line(for a: Animal, turn: Int) -> String {
+            let raw = isFavorite(a.kind) && turn % 2 == 0 && !favLine.isEmpty ? favLine : (lines.isEmpty ? "{sound}!! 맛있어 ♡" : lines[abs(turn) % lines.count])
+            return raw.replacingOccurrences(of: "{sound}", with: a.sound)
+        }
+    }
     typealias Layer = Sprites.Layer
 
     static let node = Customization.root["pets"] as! [String: Any]
@@ -167,13 +226,18 @@ enum AnimalArt {
         Item(slot: i["slot"] as! String, id: AnimalArt.int(i["id"]), title: i["title"] as! String, price: AnimalArt.int(i["price"]), grid: i["grid"] as! [String],
              dx: AnimalArt.int(i["dx"]), dy: AnimalArt.int(i["dy"]), sparkle: i["sparkle"] as? Bool ?? false, front: i["front"] as? Bool ?? false)
     }
+    private static func treatOf(_ t: [String: Any]) -> Treat {
+        Treat(id: AnimalArt.int(t["id"]), title: t["title"] as? String ?? "", price: AnimalArt.int(t["price"]),
+              grid: t["grid"] as? [String] ?? [], desc: t["desc"] as? String ?? "",
+              reaction: t["reaction"] as? String ?? "bounce", fx: t["fx"] as? String ?? "heart",
+              favorites: t["favorites"] as? [String] ?? [], lines: t["lines"] as? [String] ?? [], favLine: t["favLine"] as? String ?? "")
+    }
 
     static let width = AnimalArt.int(node["width"]), height = AnimalArt.int(node["height"])
     static let kinds: [Kind] = (node["kinds"] as! [[String: Any]]).map(AnimalArt.kindOf)
     static let items: [Item] = (node["items"] as! [[String: Any]]).map(AnimalArt.itemOf)
-    static let treats: [(id: Int, title: String, price: Int, grid: [String])] = (node["treats"] as! [[String: Any]]).map { t in
-        (id: AnimalArt.int(t["id"]), title: t["title"] as? String ?? "", price: AnimalArt.int(t["price"]), grid: t["grid"] as? [String] ?? [])
-    }
+    static let treats: [Treat] = (node["treats"] as! [[String: Any]]).map(AnimalArt.treatOf)
+    static func treat(_ id: Int) -> Treat? { treats.first { $0.id == id } }
     private static let bowlGrid = node["bowl"] as! [String], food = node["food"] as! [String]
     /// Before a pet is chosen: an egg at its spot, rocking now and then. Clicking it opens the pet room.
     static let egg = node["egg"] as! [String]
@@ -247,7 +311,17 @@ enum AnimalArt {
 
     /// The pet's box at the desk: left of the bag on its hook, in front of the desk's right half (desk units).
     static let deskX = 31, deskY = 29
-    static func drawDesk(_ a: Animal, _ frame: String, left: CGFloat, top: CGFloat, scale: CGFloat, bowl: Bool = false, food: Bool = false, twinkle: Int = 0, facingLeft: Bool = false) {
+    /// Soft ambient shadow against the wooden desk drawers + grounded contact shadow under its paws (strictly inside [left+1.4*scale..left+15.6*scale]).
+    static func drawBackdrop(left: CGFloat, top: CGFloat, scale: CGFloat, hasBed: Bool = false) {
+        NSColor(srgbRed: 0x1E / 255.0, green: 0x11 / 255.0, blue: 0x0A / 255.0, alpha: 42 / 255.0).setFill()
+        NSBezierPath(ovalIn: NSRect(x: left + 1.4 * scale, y: top + 0.8 * scale, width: 14.2 * scale, height: 10.6 * scale)).fill()
+        NSColor(srgbRed: 0x1E / 255.0, green: 0x11 / 255.0, blue: 0x0A / 255.0, alpha: 64 / 255.0).setFill()
+        NSBezierPath(ovalIn: NSRect(x: left + 2.6 * scale, y: top + 2.0 * scale, width: 11.8 * scale, height: 8.8 * scale)).fill()
+        NSColor(srgbRed: 0x24 / 255.0, green: 0x15 / 255.0, blue: 0x0E / 255.0, alpha: (hasBed ? 86 : 105) / 255.0).setFill()
+        NSBezierPath(ovalIn: NSRect(x: left + (hasBed ? 1.0 : 2.2) * scale, y: top + 9.4 * scale, width: (hasBed ? 15.0 : 12.6) * scale, height: 2.8 * scale)).fill()
+    }
+    static func drawDesk(_ a: Animal, _ frame: String, left: CGFloat, top: CGFloat, scale: CGFloat, bowl: Bool = false, food: Bool = false, twinkle: Int = 0, facingLeft: Bool = false, backdrop: Bool = true) {
+        if backdrop { drawBackdrop(left: left, top: top, scale: scale, hasBed: a.bed != 0) }
         Sprites.drawPlain(layers(a, frame, bowl: bowl, food: food, twinkle: twinkle, left: facingLeft), left: left, top: top, scale: scale)
     }
     /// Whether (px, py), in desk units from the box's top left, lands on the pet or what it wears.
@@ -265,6 +339,7 @@ enum AnimalArt {
 enum AnimalShop {
     static let star = "★"
     static func owned() -> Set<String> { Set(Settings.get("animalOwn").split(separator: ",").map(String.init)) }
+    static func owns(_ slot: String, _ id: Int) -> Bool { owned().contains(slot + String(id)) }
     /// Treats: id → (bought, eaten). Both only grow.
     static func treats() -> [Int: (bought: Int, eaten: Int)] {
         var out: [Int: (bought: Int, eaten: Int)] = [:]
@@ -278,7 +353,7 @@ enum AnimalShop {
     static func treatsLeft(_ id: Int) -> Int { treats()[id].map { max(0, $0.bought - $0.eaten) } ?? 0 }
     static func spent(_ owned: [String], _ treats: [Int: (bought: Int, eaten: Int)]) -> Int {
         owned.reduce(0) { sum, o in sum + (AnimalArt.items.first { $0.slot + String($0.id) == o }?.price ?? 0) }
-            + treats.reduce(0) { sum, t in sum + t.value.bought * (AnimalArt.treats.first { $0.id == t.key }?.price ?? 0) }
+            + treats.reduce(0) { sum, t in sum + t.value.bought * (AnimalArt.treat(t.key)?.price ?? 0) }
     }
     /// Shortened records can leave less than was spent: it shows as 0, and nothing bought is taken back.
     static func balance(_ minutes: Int, _ owned: [String], _ treats: [Int: (bought: Int, eaten: Int)], spentBefore: Int = 0) -> Int {
@@ -315,8 +390,8 @@ enum AnimalShop {
 
 /// The pets up close (the pet room, a friend's pet): smooth drawings, moving all the time (Windows: AnimalPortrait).
 enum AnimalPortrait {
-    struct Shape { var d = "", fill = "", stroke = ""; var w: CGFloat = 0, alpha: CGFloat = 1, tube: CGFloat = 0; var line = true, base = false }
-    struct Part { let id: String, follow: String; let pivot: CGPoint?; let shapes: [Shape] }
+    struct Shape { var d = "", fill = "", stroke = ""; var w: CGFloat = 0, alpha: CGFloat = 1, tube: CGFloat = 0; var line = true, base = false, rim = false }
+    struct Part { let id: String, follow: String, cel: String; let pivot: CGPoint?; let shapes: [Shape] }
     struct Design { let paint: [String: String]; let marks: [String: [Shape]]; let variant: String }
     struct Kind {
         let parts: [Part]
@@ -332,7 +407,7 @@ enum AnimalPortrait {
         (v as? [[String: Any]] ?? []).map { s in
             Shape(d: s["d"] as? String ?? "", fill: s["fill"] as? String ?? "", stroke: s["stroke"] as? String ?? "",
                   w: AnimalPortrait.f(s["w"]), alpha: s["alpha"] == nil ? 1 : AnimalPortrait.f(s["alpha"]), tube: AnimalPortrait.f(s["tube"]),
-                  line: (s["line"] as? NSNumber)?.intValue != 0, base: s["base"] != nil)
+                  line: (s["line"] as? NSNumber)?.intValue != 0, base: s["base"] != nil, rim: s["rim"] != nil)
         }
     }
     private static func table(_ v: Any?) -> [String: [Shape]] { (v as? [String: Any] ?? [:]).mapValues { AnimalPortrait.shapes($0) } }
@@ -349,7 +424,8 @@ enum AnimalPortrait {
         let anchors = k["anchors"] as? [String: Any] ?? [:]
         let parts = (k["parts"] as? [[String: Any]] ?? []).map { p -> Part in
             let pivot = (p["pivot"] as? [Any]).map { CGPoint(x: AnimalPortrait.f($0[0]), y: AnimalPortrait.f($0[1])) }
-            return Part(id: p["id"] as? String ?? "", follow: p["follow"] as? String ?? "", pivot: pivot, shapes: AnimalPortrait.shapes(p["shapes"]))
+            return Part(id: p["id"] as? String ?? "", follow: p["follow"] as? String ?? "", cel: p["cel"] as? String ?? "",
+                        pivot: pivot, shapes: AnimalPortrait.shapes(p["shapes"]))
         }
         var variants: [String: [String: [Shape]]] = [:], orders: [String: [String]] = [:]
         for (name, value) in k["variants"] as? [String: [String: Any]] ?? [:] {
@@ -397,57 +473,180 @@ enum AnimalPortrait {
         return path
     }
 
-    /// How the pet moves at time t (seconds), in a mood: idle, happy (for `since` seconds), sad, eat, sleep, or pat
-    /// (being stroked: eyes shut, leaning into the hand). `look` (-1..1 each way) is where the pointer is from its
-    /// head: it turns and glances that way (2026-12-06). Windows matches.
-    /// Each part: a shift, a turn in degrees about its pivot, a stretch upward (breathing).
-    struct Move { var dx: CGFloat = 0, dy: CGFloat = 0, rot: CGFloat = 0, sy: CGFloat = 1 }
+    static func shadowScale(_ mood: String, _ since: Double) -> CGFloat {
+        if mood == "happy" && since >= 0.10 && since <= 1.54 {
+            let u = (since - 0.10) / 1.44
+            return CGFloat(1 - 0.28 * abs(sin(u * .pi * 3)) * (1 - 0.55 * u))
+        }
+        if mood == "trick" && since >= 0.12 && since <= 1.90 {
+            let u = (since - 0.12) / 1.78
+            return CGFloat(1 - 0.36 * abs(sin(u * .pi * 2)) * (1 - 0.3 * u))
+        }
+        if mood.hasPrefix("treat:") && since >= 1.4 && since <= 4.0 {
+            let r = String(mood.dropFirst(6))
+            if ["bounce", "ears", "hot", "refresh", "starburst"].contains(r) {
+                return CGFloat(1 - 0.24 * abs(sin((since - 1.4) / 2.6 * .pi * 4)))
+            }
+        }
+        return 1
+    }
+
+    struct Move { var dx: CGFloat = 0, dy: CGFloat = 0, rot: CGFloat = 0, sx: CGFloat = 1, sy: CGFloat = 1 }
     static func motion(_ mood: String, _ t: Double, _ since: Double, look: CGPoint = .zero) -> (moves: [String: Move], face: String, mouth: String) {
-        let b = sin(t * 2.4)
+        let b = sin(t * 2.2)
+        let lag = sin(t * 2.2 - 0.55)
         var m: [String: Move] = [
-            "body": Move(sy: CGFloat(1 + 0.018 * b)),
-            // The head has no breath of its own: draw lets it ride the chest (user, 2026-12-06: the neck heaved).
-            "head": Move(rot: CGFloat(2.5 * sin(t * 0.8))),
-            "tail": Move(rot: CGFloat(12 * sin(t * 2.6))),
-            "earL": Move(rot: CGFloat(-3 * sin(t * 1.7))),
-            "earR": Move(rot: CGFloat(3 * sin(t * 1.7 + 1))),
-            "wingL": Move(), "wingR": Move(),
-            "all": Move(), // the whole pet, about its feet
+            "body": Move(sx: CGFloat(1 - 0.013 * b), sy: CGFloat(1 + 0.020 * b)),
+            "head": Move(dy: CGFloat(-0.9 * lag), rot: CGFloat(2.2 * sin(t * 0.9) + 0.7 * lag)),
+            "tail": Move(rot: CGFloat(13 * sin(t * 2.5) + 4 * sin(t * 5.0))),
+            "earL": Move(rot: CGFloat(-3.2 * sin(t * 1.8 - 0.4))),
+            "earR": Move(rot: CGFloat(3.2 * sin(t * 1.8 + 0.7))),
+            "wingL": Move(rot: CGFloat(-3.5 * lag)),
+            "wingR": Move(rot: CGFloat(3.5 * lag)),
+            "all": Move(),
         ]
-        var face = t.truncatingRemainder(dividingBy: 3.9) < 0.13 ? "blink" : "open"
-        var mouth = t.truncatingRemainder(dividingBy: 9) < 0.8 ? "open" : "idle"
-        if (t + 1.3).truncatingRemainder(dividingBy: 5.3) < 0.2 { m["earR"]!.rot += 14 }
-        if mood != "eat" && mood != "sleep" {
-            m["head"]!.dx += look.x * 3; m["head"]!.dy += look.y * 2; m["head"]!.rot += look.x * 6
-            m["face"] = Move(dx: look.x * 3, dy: look.y * 2)
+        func update(_ id: String, _ fn: (inout Move) -> Void) { var cur = m[id] ?? Move(); fn(&cur); m[id] = cur }
+        let blinkCycle = t.truncatingRemainder(dividingBy: 4.2)
+        let dbl = t.truncatingRemainder(dividingBy: 12.6)
+        var face = blinkCycle < 0.14 || (dbl > 4.32 && dbl < 4.46) ? "blink" : "open"
+        var mouth = "idle"
+        let earPhase = (t + 1.3).truncatingRemainder(dividingBy: 5.6)
+        if earPhase < 0.44 {
+            let env = sin(earPhase / 0.44 * .pi)
+            let flutter = abs(sin(earPhase / 0.44 * .pi * 2))
+            update("earR") { $0.rot += CGFloat(13 * env * (0.35 + 0.65 * flutter)) }
+        }
+        let smilePhase = (t + 3.1).truncatingRemainder(dividingBy: 11.0)
+        if mood == "idle" && smilePhase < 1.2 {
+            let env = sin(smilePhase / 1.2 * .pi)
+            if smilePhase > 0.15 && smilePhase < 1.05 { face = "happy"; mouth = "open" }
+            update("head") { $0.rot += CGFloat(3.5 * env); $0.dy -= CGFloat(1.5 * env) }
+            update("tail") { $0.rot += CGFloat(10 * sin(t * 10) * env) }
+        }
+        if mood != "eat" && mood != "sleep" && !mood.hasPrefix("treat:") {
+            update("head") { $0.dx += look.x * 3.5; $0.dy += look.y * 2.2; $0.rot += look.x * 6 }
+            update("earL") { $0.dx -= look.x * 2.0; $0.dy -= look.y * 1.1 }
+            update("earR") { $0.dx -= look.x * 2.0; $0.dy -= look.y * 1.1 }
+            m["face"] = Move(dx: look.x * 3.0, dy: look.y * 2.0)
+            m["nose"] = Move(dx: look.x * 4.0, dy: look.y * 2.4)
+            m["mouth"] = Move(dx: look.x * 4.0, dy: look.y * 2.4)
+        }
+        if mood.hasPrefix("treat:") {
+            let reaction = String(mood.dropFirst(6))
+            if since < 1.4 {
+                face = "happy"; mouth = Int((t * 5.5).rounded(.down)) % 2 == 1 ? "open" : "idle"
+                let chew = sin(t * 15)
+                update("head") { $0.dy += CGFloat(8 + 2.8 * chew); $0.rot = CGFloat(2.5 * sin(t * 7.5)) }
+                update("body") { $0.sx = CGFloat(1 + 0.025 * chew); $0.sy = CGFloat(1 - 0.025 * chew) }
+                update("tail") { $0.rot = CGFloat(22 * sin(t * 12)) }
+            } else {
+                let u = max(0, min(1, (since - 1.4) / 2.6))
+                let fade = sin(u * .pi)
+                face = ["cozy", "bliss", "wiggle"].contains(reaction) ? "pat" : "happy"
+                mouth = ["cozy", "chew"].contains(reaction) ? "idle" : "open"
+                switch reaction {
+                case "zoom":
+                    m["all"] = Move(dx: CGFloat(14 * sin(u * .pi * 6) * fade), dy: CGFloat(-6 * abs(sin(u * .pi * 6)) * fade))
+                    update("tail") { $0.rot = CGFloat(32 * sin(t * 20)) }
+                case "ears":
+                    let leap = abs(sin(u * .pi * 3)) * fade
+                    m["all"] = Move(dy: CGFloat(-18 * leap), sx: CGFloat(1 - 0.05 * leap), sy: CGFloat(1 + 0.07 * leap))
+                    update("earL") { $0.rot = CGFloat(-18 * sin(t * 16) * fade) }
+                    update("earR") { $0.rot = CGFloat(18 * sin(t * 16) * fade) }
+                case "wiggle":
+                    m["all"] = Move(dx: CGFloat(6 * sin(u * .pi * 5) * fade), rot: CGFloat(6 * sin(u * .pi * 5) * fade))
+                    update("tail") { $0.rot = CGFloat(24 * sin(t * 10)) }
+                case "twirl":
+                    let spin = sin(u * .pi * 4)
+                    m["all"] = Move(dy: CGFloat(-10 * abs(spin) * fade), sx: CGFloat(1 - 0.22 * abs(spin) * fade), sy: CGFloat(1 + 0.05 * abs(spin) * fade))
+                    update("head") { $0.rot = CGFloat(10 * spin * fade) }
+                case "cozy":
+                    m["all"] = Move(sx: CGFloat(1 + 0.045 * fade), sy: CGFloat(1 - 0.045 * fade))
+                    update("head") { $0.dy += CGFloat(4 * fade); $0.rot = CGFloat(5 * sin(u * .pi * 2) * fade) }
+                case "bliss":
+                    m["all"] = Move(dy: CGFloat(-6 * fade), sx: CGFloat(1 + 0.02 * sin(t * 6)), sy: CGFloat(1 - 0.02 * sin(t * 6)))
+                    update("head") { $0.rot = CGFloat(6 * sin(u * .pi * 3) * fade) }
+                case "hot":
+                    let tip = abs(sin(u * .pi * 7)) * fade
+                    m["all"] = Move(dy: CGFloat(-9 * tip), sx: CGFloat(1 - 0.03 * tip), sy: CGFloat(1 + 0.04 * tip))
+                    update("wingL") { $0.rot = CGFloat(-28 * tip) }; update("wingR") { $0.rot = CGFloat(28 * tip) }
+                case "jelly":
+                    let jig = sin(u * .pi * 9) * fade
+                    m["all"] = Move(sx: CGFloat(1 + 0.095 * jig), sy: CGFloat(1 - 0.085 * jig))
+                    update("head") { $0.rot = CGFloat(6 * jig) }
+                case "chew":
+                    let puff = abs(sin(u * .pi * 8) * fade)
+                    mouth = Int((t * 5).rounded(.down)) % 2 == 0 ? "open" : "idle"
+                    update("head") { $0.sx = CGFloat(1 + 0.06 * puff); $0.sy = CGFloat(1 - 0.04 * puff) }
+                case "starburst":
+                    let burst = abs(sin(u * .pi * 4)) * fade
+                    m["all"] = Move(dy: CGFloat(-20 * burst), rot: CGFloat(7 * sin(u * .pi * 4) * fade), sx: CGFloat(1 - 0.06 * burst), sy: CGFloat(1 + 0.08 * burst))
+                    update("wingL") { $0.rot = CGFloat(-32 * burst) }; update("wingR") { $0.rot = CGFloat(32 * burst) }
+                    update("tail") { $0.rot = CGFloat(30 * sin(t * 18)) }
+                default:
+                    let hop = abs(sin(u * .pi * 4)) * fade
+                    m["all"] = Move(dy: CGFloat(-14 * hop), sx: CGFloat(1 - 0.05 * hop), sy: CGFloat(1 + 0.06 * hop))
+                    update("tail") { $0.rot = CGFloat(24 * sin(t * 14)) }
+                }
+            }
+            return (m, face, mouth)
         }
         switch mood {
         case "pat":
-            face = "happy"; mouth = "idle"
-            m["head"]!.dy += 3; m["head"]!.rot += look.x * 6 + CGFloat(3 * sin(t * 3))
-            m["earL"]!.rot = -12; m["earR"]!.rot = 12
-            m["tail"]!.rot = CGFloat(20 * sin(t * 3))
-            m["body"]!.sy = CGFloat(1 + 0.03 * sin(t * 3))
+            face = "pat"; mouth = "idle"
+            let purr = 0.5 + 0.5 * sin(t * 4.8)
+            update("head") { $0.dy += CGFloat(3.5 + 1.2 * purr); $0.rot += look.x * 6 + CGFloat(3.5 * sin(t * 3.2)) }
+            update("earL") { $0.rot = -11 }; update("earR") { $0.rot = 11 }
+            update("tail") { $0.rot = CGFloat(20 * sin(t * 3.4)) }
+            update("body") { $0.sx = CGFloat(1 + 0.028 * purr); $0.sy = CGFloat(1 - 0.032 * purr) }
+        case "trick":
+            face = "happy"; mouth = "open"
+            let tc = max(0, min(2.0, since))
+            if tc < 0.14 {
+                let c = sin(tc / 0.14 * .pi * 0.5)
+                m["all"] = Move(sx: CGFloat(1 + 0.10 * c), sy: CGFloat(1 - 0.11 * c))
+            } else if tc < 1.90 {
+                let u = (tc - 0.14) / 1.76
+                let air = abs(sin(u * .pi * 2))
+                let tilt = sin(u * .pi * 4) * (1 - u)
+                m["all"] = Move(dy: CGFloat(-22 * air * (1 - 0.25 * u)), rot: CGFloat(11 * tilt), sx: CGFloat(1 - 0.06 * air), sy: CGFloat(1 + 0.08 * air))
+            }
+            update("tail") { $0.rot = CGFloat(30 * sin(t * 18)) }
+            update("wingL") { $0.rot = CGFloat(-30 * abs(sin(t * 14))) }
+            update("wingR") { $0.rot = CGFloat(30 * abs(sin(t * 14))) }
         case "happy":
             face = "happy"; mouth = "open"
-            // The whole pet hops, not the head alone (which stretched the neck): three hops that land as the
-            // mood ends, a little taller in the air and squashed on landing.
-            let hop = abs(sin(since * .pi * 3 / 1.6))
-            m["all"] = Move(dy: CGFloat(-12 * hop), sy: CGFloat(1 + 0.05 * hop - 0.05 * (1 - hop) * sin(.pi * min(1, max(0, since / 1.6)))))
-            m["tail"]!.rot = CGFloat(24 * sin(t * 14))
-            m["wingL"]!.rot = CGFloat(-25 * abs(sin(t * 12)))
-            m["wingR"]!.rot = CGFloat(25 * abs(sin(t * 12)))
+            let clamped = max(0, min(1.6, since))
+            if clamped < 0.10 {
+                let c = sin(clamped / 0.10 * .pi * 0.5)
+                m["all"] = Move(sx: CGFloat(1 + 0.08 * c), sy: CGFloat(1 - 0.09 * c))
+            } else if clamped < 1.54 {
+                let u = (clamped - 0.10) / 1.44
+                let air = abs(sin(u * .pi * 3))
+                let decay = 1 - 0.55 * u
+                let squash = (1 - air) * sin(u * .pi)
+                m["all"] = Move(dy: CGFloat(-16 * air * decay), sx: CGFloat(1 - 0.055 * air * decay + 0.055 * squash), sy: CGFloat(1 + 0.070 * air * decay - 0.060 * squash))
+            }
+            update("tail") { $0.rot = CGFloat(26 * sin(t * 15)) }
+            update("earL") { $0.rot -= CGFloat(8 * abs(sin(t * 11))) }
+            update("earR") { $0.rot += CGFloat(8 * abs(sin(t * 11))) }
+            update("wingL") { $0.rot = CGFloat(-26 * abs(sin(t * 13))) }
+            update("wingR") { $0.rot = CGFloat(26 * abs(sin(t * 13))) }
         case "sad":
             face = "sad"; mouth = "sad"
-            m["earL"]!.rot = -16; m["earR"]!.rot = 16
-            m["head"]!.dy += 4; m["tail"]!.rot = 18
+            update("earL") { $0.rot = -15 }; update("earR") { $0.rot = 15 }
+            update("head") { $0.dy += 4 }; update("tail") { $0.rot = 16 }
         case "eat":
-            face = "happy"; mouth = (t * 4).rounded(.down).truncatingRemainder(dividingBy: 2) == 1 ? "open" : "idle"
-            m["head"]!.dy += CGFloat(20 + 2 * sin(t * 12)); m["head"]!.rot = 0
+            face = "happy"; mouth = Int((t * 4.5).rounded(.down)) % 2 == 1 ? "open" : "idle"
+            let chew = sin(t * 13)
+            update("head") { $0.dy += CGFloat(16 + 3 * chew); $0.rot = CGFloat(1.8 * sin(t * 6.5)) }
+            update("body") { $0.sx = CGFloat(1 + 0.02 * chew); $0.sy = CGFloat(1 - 0.02 * chew) }
+            update("tail") { $0.rot = CGFloat(18 * sin(t * 9)) }
         case "sleep":
             face = "sleep"; mouth = "idle"
-            m["head"]!.dy += 10; m["head"]!.rot = 6
-            m["body"]!.sy = CGFloat(1 + 0.03 * b); m["tail"]!.rot = 0
+            update("head") { $0.dy += 9; $0.rot = 5 }
+            update("body") { $0.sx = CGFloat(1 - 0.02 * b); $0.sy = CGFloat(1 + 0.028 * b) }
+            update("tail") { $0.rot = 0 }
         default: break
         }
         return (m, face, mouth)
@@ -456,8 +655,8 @@ enum AnimalPortrait {
     private static func apply(_ c: CGContext, _ pivot: CGPoint, _ move: Move) {
         c.translateBy(x: move.dx, y: move.dy)
         c.translateBy(x: pivot.x, y: pivot.y)
-        c.rotate(by: move.rot * .pi / 180) // y runs down here: positive turns clockwise, as on Windows
-        c.scaleBy(x: 1, y: move.sy == 0 ? 1 : move.sy)
+        c.rotate(by: move.rot * .pi / 180)
+        c.scaleBy(x: move.sx == 0 ? 1 : move.sx, y: move.sy == 0 ? 1 : move.sy)
         c.translateBy(x: -pivot.x, y: -pivot.y)
     }
 
@@ -467,7 +666,16 @@ enum AnimalPortrait {
         return CGColor(srgbRed: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: alpha)
     }
 
-    private static func drawShape(_ c: CGContext, _ s: Shape, _ paint: [String: String]?, _ marks: [Shape]? = nil) {
+    private static func drawRim(_ c: CGContext, _ s: Shape, _ paint: [String: String]?) {
+        guard s.rim else { return }
+        c.setLineCap(.round); c.setLineJoin(.round)
+        c.addPath(pathOf(s.d))
+        c.setStrokeColor(color("ink", paint))
+        c.setLineWidth(2 * (s.w > 0 ? s.w : outline))
+        c.strokePath()
+    }
+
+    private static func drawShapeBody(_ c: CGContext, _ s: Shape, _ paint: [String: String]?, _ marks: [Shape]? = nil) {
         let path = pathOf(s.d)
         c.setLineCap(.round); c.setLineJoin(.round)
         if s.tube > 0 {
@@ -478,26 +686,29 @@ enum AnimalPortrait {
         if !s.fill.isEmpty { c.addPath(path); c.setFillColor(color(s.fill, paint, s.alpha)); c.fillPath() }
         if s.base, let marks, !marks.isEmpty {
             c.saveGState(); c.addPath(path); c.clip()
-            for mark in marks { drawShape(c, mark, paint) }
+            drawShapes(c, marks, paint)
             c.restoreGState()
         }
         if !s.stroke.isEmpty { c.addPath(path); c.setStrokeColor(color(s.stroke, paint, s.alpha)); c.setLineWidth(s.w > 0 ? s.w : 2); c.strokePath() }
-        else if s.line { c.addPath(path); c.setStrokeColor(color("ink", paint)); c.setLineWidth(s.w > 0 ? s.w : outline); c.strokePath() }
+        else if s.line && !s.rim { c.addPath(path); c.setStrokeColor(color("ink", paint)); c.setLineWidth(s.w > 0 ? s.w : outline); c.strokePath() }
     }
-    private static func drawShapes(_ c: CGContext, _ shapes: [Shape], _ paint: [String: String]?, _ marks: [Shape]? = nil) { for s in shapes { drawShape(c, s, paint, marks) } }
 
-    /// The pet in a 200 x 200 box at `box` (scaled to fit), in a flipped context. `bowlOut` puts its bowl beside it;
-    /// eating brings it in front, filled. The dearest things twinkle when `twinkle`.
-    static func draw(_ a: Animal, mood: String, t: Double, since: Double, box: CGRect, bowlOut: Bool = false, twinkle: Bool = true, look: CGPoint = .zero) {
+    private static func drawShapes(_ c: CGContext, _ shapes: [Shape], _ paint: [String: String]?, _ marks: [Shape]? = nil) {
+        for s in shapes { drawRim(c, s, paint) }
+        for s in shapes { drawShapeBody(c, s, paint, marks) }
+    }
+
+    static func draw(_ a: Animal, mood: String, t: Double, since: Double, box: CGRect, bowlOut: Bool = false, twinkle: Bool = true, look: CGPoint = .zero, treatId: Int = 0) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         let k = kinds[a.kind], d = k.designs[a.design]
-        let (motionMoves, face, mouth) = motion(mood, t, since, look: look)
+        let (motionMoves, rawFace, mouth) = motion(mood, t, since, look: look)
+        let face = k.faces[rawFace] != nil ? rawFace : "happy"
         var moves = motionMoves
         let variant = d.variant.isEmpty ? nil : k.variants[d.variant]
         let order = d.variant.isEmpty ? k.parts : k.orders[d.variant].map { list in list.compactMap { id in k.parts.first { $0.id == id } } } ?? k.parts
         guard let head = k.parts.first(where: { $0.id == "head" }) else { return }
         let headPivot = head.pivot ?? CGPoint(x: 100, y: 100)
-        moves["head"]!.dy += (headPivot.y - 186) * (moves["body"]!.sy - 1) // where the breath carries the chin
+        moves["head"]!.dy += (headPivot.y - 186) * (moves["body"]!.sy - 1)
         c.saveGState()
         c.setShouldAntialias(true)
         c.translateBy(x: box.minX, y: box.minY)
@@ -512,38 +723,64 @@ enum AnimalPortrait {
             drawShapes(c, shapes, nil)
             if twinkle && AnimalArt.item(slot, id)?.sparkle == true {
                 let corner = slot == "hat" ? CGPoint(x: 28, y: -34) : slot == "neck" ? CGPoint(x: 30, y: 4) : slot == "bed" ? CGPoint(x: 70, y: -24) : slot == "house" ? CGPoint(x: 62, y: -128) : CGPoint(x: 24, y: -20)
-                glints.append(corner.applying(c.ctm).applying(base.inverted())) // in the box's 200 x 200
+                glints.append(corner.applying(c.ctm).applying(base.inverted()))
             }
             c.restoreGState()
         }
-        item("house", a.house, 100, floor, 1, false) // behind everything, the cushion in front of its door
-        item("bed", a.bed, 100, floor, 1, false)
-        c.saveGState()
-        apply(c, CGPoint(x: 100, y: floor), moves["all"]!)
-        for part in order {
+        func shapesOf(_ part: Part) -> [Shape] {
+            part.id == "face" ? (k.faces[face] ?? []) : part.id == "mouth" ? (k.mouths[mouth] ?? []) : variant?[part.id] ?? part.shapes
+        }
+        func withPartTransform(_ part: Part, _ run: () -> Void) {
             c.saveGState()
             if part.id == "head" || part.follow == "head" { apply(c, headPivot, moves["head"]!) }
             else if part.follow == "body" { apply(c, CGPoint(x: 100, y: 186), moves["body"]!) }
             if part.id != "head", let pivot = part.pivot, let own = moves[part.id] { apply(c, pivot, own) }
-            else if part.id == "face", let glance = moves["face"] { c.translateBy(x: glance.dx, y: glance.dy) } // the eyes, a little further
-            let shapes = part.id == "face" ? (k.faces[face] ?? []) : part.id == "mouth" ? (k.mouths[mouth] ?? []) : variant?[part.id] ?? part.shapes
-            drawShapes(c, shapes, d.paint, d.marks[part.id])
+            else if part.pivot == nil, let shift = moves[part.id] { c.translateBy(x: shift.dx, y: shift.dy) }
+            run()
             c.restoreGState()
-            if part.id == "mouth" {
-                item("neck", a.neck, k.neck.x, k.neck.y, k.neck.s, true)
-                item("hat", a.hat, k.hat.x, k.hat.y, k.hat.s, true)
+        }
+
+        item("house", a.house, 100, floor, 1, false)
+        item("bed", a.bed, 100, floor, 1, false)
+        c.saveGState()
+        apply(c, CGPoint(x: 100, y: floor), moves["all"]!)
+        var idx = 0
+        while idx < order.count {
+            let cel = order[idx].cel
+            var end = idx + 1
+            if !cel.isEmpty { while end < order.count && order[end].cel == cel { end += 1 } }
+            for p in idx..<end {
+                let part = order[p], list = shapesOf(part)
+                withPartTransform(part) { for s in list { drawRim(c, s, d.paint) } }
             }
+            for p in idx..<end {
+                let part = order[p], list = shapesOf(part)
+                withPartTransform(part) { for s in list { drawShapeBody(c, s, d.paint, d.marks[part.id]) } }
+                if part.id == "mouth" {
+                    item("neck", a.neck, k.neck.x, k.neck.y, k.neck.s, true)
+                    item("hat", a.hat, k.hat.x, k.hat.y, k.hat.s, true)
+                }
+            }
+            idx = end
         }
         c.restoreGState()
         if let front = bedFronts[a.bed] { c.saveGState(); c.translateBy(x: 100, y: floor); drawShapes(c, front, nil); c.restoreGState() }
         let eating = mood == "eat"
-        if eating || bowlOut {
+        let munchingTreat = mood.hasPrefix("treat:") && since >= 0 && since < 1.4 && treatShapes[treatId] != nil
+        if munchingTreat, let ts = treatShapes[treatId] {
+            let shrink = CGFloat(max(0.35, 1 - since / 1.6))
+            c.saveGState()
+            c.translateBy(x: 100, y: 128 + CGFloat(4 * sin(t * 14)))
+            c.scaleBy(x: 0.95 * shrink, y: 0.95 * shrink)
+            drawShapes(c, ts, nil)
+            c.restoreGState()
+        }
+        if eating || (bowlOut && !munchingTreat) {
             let (bx, by): (CGFloat, CGFloat) = eating ? (100, 194) : (170, 192)
             if eating { c.saveGState(); c.translateBy(x: bx, y: by); drawShapes(c, foodShapes, nil); c.restoreGState() }
             item("bowl", a.bowl, bx, by, 1, false)
             if a.bowl == 0, let plain = itemShapes["bowl"]?[0] { c.saveGState(); c.translateBy(x: bx, y: by); drawShapes(c, plain, nil); c.restoreGState() }
         }
-        // A twinkle on each of the dearest things, coming and going.
         for (i, g) in glints.enumerated() {
             let pulse = sin(t * 2.2 + Double(i) * 2.1)
             if pulse < 0.5 { continue }

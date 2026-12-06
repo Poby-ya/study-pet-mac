@@ -15,7 +15,7 @@ final class DeviceSync {
         self.invite = invite; self.auth = auth; device = Settings.get("uid")
         let account = Settings.get("linkedUid").isEmpty ? Settings.get("uid") : Settings.get("linkedUid")
         cache = Records.folder.appendingPathComponent("sync-" + Self.hash(invite.database + account) + ".json")
-        if let bytes = try? Data(contentsOf: cache), let saved = try? Self.parse(bytes) { data = Self.obj(saved,"state"); pending = saved["pending"] as? [[String:Any]] ?? [] }
+        if let bytes = try? Data(contentsOf: cache), let saved = try? Self.parse(bytes) { data = Self.obj(saved,"state"); pending = saved["pending"] as? [[String:Any]] ?? []; pulled = account }
     }
     static func empty() -> [String: Any] { ["schema":1,"revision":0,"segments":[:],"profile":[:],"hidden":[:],"imports":[:],"operations":[:]] }
     static func obj(_ source: [String:Any], _ key: String) -> [String:Any] { source[key] as? [String:Any] ?? [:] }
@@ -28,6 +28,7 @@ final class DeviceSync {
     private func save() throws { let bytes = try JSONSerialization.data(withJSONObject:["state":data,"pending":pending]); try FileManager.default.createDirectory(at: Records.folder,withIntermediateDirectories:true); try bytes.write(to:cache,options:.atomic) }
     func request(_ path: String, _ method: String = "GET", _ body: Any? = nil, tag: String? = nil) async throws -> (value: [String:Any], raw: Any, tag: String) {
         let token = try await auth.token()
+        // No print=silent on the PUT: Firebase refuses it together with if-match (400, tried 2026-12-06).
         var request = URLRequest(url: URL(string:invite.url(path,token))!,timeoutInterval:15); request.httpMethod = method
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         if let tag { request.setValue(tag == "read" ? "true" : tag,forHTTPHeaderField:tag == "read" ? "X-Firebase-ETag" : "if-match") }
@@ -50,8 +51,13 @@ final class DeviceSync {
     }
     func pull() async throws {
         while !pending.isEmpty { data = try await commit(pending[0]); pending.removeFirst(); try save() }
-        data = try await request("users/"+account).value; try save()
+        // This runs every ten seconds and the record grows with every study stretch: every write raises
+        // the revision, so read that alone and the whole record only when it moved (2026-12-06, Firebase's free download).
+        let account = self.account
+        if pulled == account, (try await request("users/"+account+"/revision").raw as? NSNumber)?.int64Value == Self.num(data,"revision") { return }
+        data = try await request("users/"+account).value; pulled = account; try save()
     }
+    private var pulled = "" // whose record data is: a freshly linked account may share my old record's revision
     func change(_ type: String, subject: String = "", fields: [String:Any] = [:]) async throws {
         var operation: [String:Any] = ["id":UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased(),"type":type,"device":device,"at":Self.now,"observed":active,"subject":Records.cleanSubject(subject)]
         operation.merge(fields) { _,new in new }

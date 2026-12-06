@@ -1,6 +1,8 @@
 import Foundation
 enum SocialProfile {
  static let fields=[("left","seatmate"),("right","seatmateRight"),("viewRoom","viewRoom"),
+  // The classroom (2026-12-07): layout and who sits where; left/right above stay for older versions.
+  ("classroom","classroom"),
   // The desk pet (2026-12-05): what it is, what was bought, its put-away switch, the wardrobe's locks. The balance is never stored.
   ("pet","animal"),("petOwn","animalOwn"),("petTreats","animalTreats"),("petOff","animalOff"),("petLocks","animalLocks"),
   // When the stars began (v0.10): every device counts from the same moment.

@@ -24,7 +24,17 @@ final class PetWindow: NSPanel {
     private var bubbleArea: CGFloat { 142 * max(1, textFactor) }
     private var boardLine: CGFloat { 26 * boardFactor }
     private var boardSpace: CGFloat { 70 + CGFloat(Room.boardLines + 2) * boardLine }
-    var floorY: CGFloat { boardSpace + bubbleArea } // the self-test aims at the desk pets with it
+    /// Top of the desks' grid in the row being drawn; the self-test aims at the desk pets with it.
+    var floorY: CGFloat { baseFloor + rowShift }
+    private var baseFloor: CGFloat { boardSpace + bubbleArea } // the back row's
+    /// Two rows: the front one sits this far lower, its heads just below the back row's desk tops.
+    private var rowDrop: CGFloat { 26 * scale }
+    /// Two rows: room under the front row for its bubbles (theirs face down, so they hide no one behind).
+    /// The room's picture ends under one bubble; a second one stacked under mine hangs over see-through
+    /// space, as stacks over the back row rise above the board (2026-12-07: the floor under the front row was too deep).
+    private var belowArea: CGFloat { belowCard + spill }
+    private var belowCard: CGFloat { 2 * scale + 62 * max(1, textFactor) }
+    private var spill: CGFloat { 56 * max(1, textFactor) }
     enum Mood { case studying, dozing, leaving, away, notifying }
 
     /// What the seatmate desk shows. Not here: an empty desk with their nameplate.
@@ -54,6 +64,7 @@ final class PetWindow: NSPanel {
     static let ink = Sprites.color(0x3A2E39)
     private static let visitYellow = Sprites.color(0xFFF1A8)
     private static let newsMint = Sprites.color(0xDCF5EA)
+    private static let meBlue = Sprites.color(0xD6EAFF) // my bubble among more than three desks
     private static let wall = Sprites.color(0xF6EEDF)
     private static let wainscot = Sprites.color(0xE8D9C0)
     private static let wainscotRail = Sprites.color(0xF3E6D0)
@@ -94,34 +105,34 @@ final class PetWindow: NSPanel {
     private var visitText = ""
     private var onArrival: (() -> Void)? // what happens once the visitor reaches the desk
     private var visitRetort = "", outgoingRetort = "" // the answer to a cheer from someone not studying
-    private var visitSide = 0
+    private var visitSeat = -1 // the desk (cell) they come from; -1 from outside
     private var visitThrown = false, outgoingThrown = false // a note folded up and thrown rather than carried
     private var outgoingTick = -1.0
-    private var outgoingSide = 0
+    private var outgoingSeat = -1
     private var outgoingText = ""
     private var shownNews = ""
     private var newsShownAt = 0.0
-    private var previousSeats: [Seat?] = [nil, nil]
-    private var departingSeats: [Seat?] = [nil,nil]
+    private var previousSeats = [Seat?](repeating: nil, count: PetWindow.maxCells)
+    private var departingSeats = [Seat?](repeating: nil, count: PetWindow.maxCells)
     private var departureLook: Look?
     private var departureLaptop=false
-    private var leavingTicks = [-1.0, -1.0]
+    private var leavingTicks = Array(repeating: -1.0, count: PetWindow.maxCells)
     // Walking in to study (Departure.arrival), mine and each seatmate's; -1 when not.
     private var arrivalTick = -1.0
-    private var arrivingTicks = [-1.0, -1.0]
+    private var arrivingTicks = Array(repeating: -1.0, count: PetWindow.maxCells)
     // When I first saw each seatmate resting, by my clock: how deeply they sleep.
-    private var restSince = [-1.0, -1.0]
+    private var restSince = Array(repeating: -1.0, count: PetWindow.maxCells)
     // A moment played on cue (a snack eaten, a yawn caught from a seatmate): which, from when (moodSeconds × 4), and what it says.
     private var forcedMoment = 0
     private var forcedAt = 0.0
     private var forcedLine = ""
-    private var seatForced: [(moment: Int, at: Double)] = [(0, 0), (0, 0)] // at in animationSeconds × 4
-    private var lastSeatMoment = [0, 0]
+    private var seatForced: [(moment: Int, at: Double)] = Array(repeating: (0, 0), count: PetWindow.maxCells) // at in animationSeconds × 4
+    private var lastSeatMoment = Array(repeating: 0, count: PetWindow.maxCells)
     private var mimicked = 0 // catchable moments seen; every other one is copied
     private var lookSide = 0 // a glance at a seatmate until lookUntil (moodSeconds × 4)
     private var lookUntil = -1.0
-    private var celebratedAt = [-100.0, -100.0]
-    private var worried = [false, false]
+    private var celebratedAt = Array(repeating: -100.0, count: PetWindow.maxCells)
+    private var worried = Array(repeating: false, count: PetWindow.maxCells)
     private var visitorHit = NSRect.zero, newsHit = NSRect.zero, noteHit = NSRect.zero, bellHit = NSRect.zero, replyHit = NSRect.zero, nextHit = NSRect.zero
     private var closeNoteHit = NSRect.zero, hoveredNoteButton = NSRect.zero
     /// 답장하기 on an open note: who it's from. The note comes down.
@@ -148,25 +159,56 @@ final class PetWindow: NSPanel {
     private var returnIncoming = false
     private var returnLook = Look(girl: false, 0, 0, 0, 0, 0, 0)
     private var returnName = ""
-    private var returnSide = 0
+    private var returnSeat = -1
     static let displaySizes = Array(stride(from: 50, through: 150, by: 5))
     private(set) var sizePercent = PetWindow.displaySizes.contains(Int(Settings.get("petSize")) ?? 100) ? (Int(Settings.get("petSize")) ?? 100) : 100
     private var dragFrom: NSPoint?
     private var dragOrigin = NSPoint.zero
     private var dragged = false
-    private var hasLeft = false, hasRight = false
+    // This frame's classroom (arrange): who sits at each cell, each cell's column and row once empty ones fold away (-1 not shown).
+    private var seatNow = [Seat?](repeating: nil, count: PetWindow.maxCells)
+    private var cellColumn = Array(repeating: 0, count: PetWindow.maxCells), cellRow = Array(repeating: 0, count: PetWindow.maxCells)
+    private var myCell = 1, columnsShown = 1, rowsShown = 1
+    private var crowded = false // more than three desks: my bubble is tinted so I find my desk
+    private var rowShift: CGFloat = 0 // drawing a row: how far below the back row its floor is
     private(set) var minimized = false
     var canvasSize: NSSize {
-        let count = 1 + (hasLeft ? 1 : 0) + (hasRight ? 1 : 0)
+        let count = columnsShown
         // 12 on the left, 20 on the right where the last bag hangs past its desk.
         let width = CGFloat(count) * deskWidth + CGFloat(count - 1) * deskGap + 32 * scale
-        return NSSize(width: max(width, 330 * max(boardFactor,textFactor)), height: floorY + CGFloat(Sprites.height) * scale + 10)
+        return NSSize(width: max(width, 330 * max(boardFactor,textFactor)),
+                      height: baseFloor + CGFloat(rowsShown - 1) * rowDrop + CGFloat(Sprites.height) * scale + 10 + (rowsShown > 1 ? belowArea : 0))
     }
     private var deskGap: CGFloat { 6 * scale }
-    private var deskInset: CGFloat { max(12,(canvasSize.width - CGFloat(1 + (hasLeft ? 1 : 0) + (hasRight ? 1 : 0)) * deskWidth - CGFloat((hasLeft ? 1 : 0) + (hasRight ? 1 : 0)) * deskGap)/2) }
-    var myX: CGFloat { hasLeft ? deskInset + deskWidth + deskGap : deskInset }
-    private var seatX: CGFloat { myX - deskWidth - deskGap }
-    private var rightX: CGFloat { myX + deskWidth + deskGap }
+    private var deskInset: CGFloat { max(12, (canvasSize.width - CGFloat(columnsShown) * deskWidth - CGFloat(columnsShown - 1) * deskGap) / 2) }
+    // The gap keeps two neighbouring bubbles from running into each other.
+    private func cellX(_ cell: Int) -> CGFloat { deskInset + CGFloat(max(0, cellColumn[cell])) * (deskWidth + deskGap) }
+    var myX: CGFloat { cellX(myCell) }
+    private func rowOf(_ cell: Int) -> Int { max(0, cellRow[cell]) }
+    private var myRow: Int { rowOf(myCell) }
+    /// The front row of two: its bubbles hang below the desks.
+    private func below(_ row: Int) -> Bool { rowsShown > 1 && row == rowsShown - 1 }
+    /// Which way a cell is from mine: -1 left (or straight behind or in front), 1 right, 0 none.
+    private func sideOf(_ cell: Int) -> Int { cell < 0 || cell >= Self.maxCells ? 0 : cellColumn[cell] > cellColumn[myCell] ? 1 : -1 }
+    /// The cell a friend sits at, -1 when not on screen.
+    func cellOf(_ id: String) -> Int { id.isEmpty ? -1 : seatNow.firstIndex { $0?.id == id } ?? -1 }
+
+    /// Who sits where this frame, and which columns and rows are out: a column or row nobody sits in folds away.
+    private func arrange() {
+        let given = arrangement()
+        let columns = max(1, min(given.columns, Self.maxCells)), rows = max(1, min(given.rows, Self.maxCells / columns))
+        myCell = max(0, min(given.me, columns * rows - 1))
+        crowded = columns * rows > 3
+        for i in 0..<Self.maxCells { seatNow[i] = i != myCell && i < columns * rows ? cells[i]() : nil }
+        func used(_ i: Int) -> Bool { i == myCell || seatNow[i] != nil }
+        let shownColumns = (0..<columns).filter { c in (0..<rows).contains { used($0 * columns + c) } }
+        let shownRows = (0..<rows).filter { r in (0..<columns).contains { used(r * columns + $0) } }
+        for i in 0..<Self.maxCells {
+            cellColumn[i] = i < columns * rows ? shownColumns.firstIndex(of: i % columns) ?? -1 : -1
+            cellRow[i] = i < columns * rows ? shownRows.firstIndex(of: i / columns) ?? -1 : -1
+        }
+        (columnsShown, rowsShown) = (shownColumns.count, shownRows.count)
+    }
 
     /// Read on every frame, so the minutes tick over without anyone pushing updates.
     var bubbleText: () -> String = { "" }
@@ -187,16 +229,22 @@ final class PetWindow: NSPanel {
     var focus = false
     func setFocus(_ on: Bool) { focus = on; wake(); redraw() }
     private var night: Bool { Self.skyAt(clock()) == 0 }
-    var seatmate: () -> Seat? = { nil }
-    var rightSeatmate: () -> Seat? = { nil }
+    static let maxCells = 6
+    /// The classroom (교실 배치, 2026-12-06): desks across, rows (back first), and my cell (Classroom.swift).
+    var arrangement: () -> (columns: Int, rows: Int, me: Int) = { (3, 1, 1) }
+    /// Who sits at each cell (back row first, left to right); nil for an empty desk. Mine is never asked.
+    var cells: [() -> Seat?] = Array(repeating: { nil }, count: PetWindow.maxCells)
+    /// The self-test's shorthand for the 3×1 classroom's desks beside mine.
+    var seatmate: () -> Seat? { get { cells[0] } set { cells[0] = newValue } }
+    var rightSeatmate: () -> Seat? { get { cells[2] } set { cells[2] = newValue } }
     /// The chalkboard; nil hides the whole classroom background.
     var board: () -> (title: String, lines: [String])? = { nil }
     /// The D-day the owner set for the room on the board; it comes before the one kept on this device.
     var roomDday: () -> String = { "" }
     var boardDday: String { let dday = roomDday(); return dday.isEmpty ? Settings.get("dday") : dday }
 
-    var seatmateClicked: () -> Void = {}
-    var rightSeatmateClicked: () -> Void = {}
+    /// A friend's desk was clicked: its cell.
+    var seatClicked: (Int) -> Void = { _ in }
     var awayClicked: () -> Void = {}
     var petClicked: () -> Void = {}
     /// The egg at my desk, before I've chosen a pet; and the menu on my pet or its egg.
@@ -209,7 +257,7 @@ final class PetWindow: NSPanel {
     var newsClicked: () -> Void = {}
     /// A seatmate has been resting ten minutes: their name and how long.
     var worriedAbout: (String, Int) -> Void = { _, _ in }
-    /// The menu for a seatmate's desk (-1 left, 1 right), or nil for the usual one.
+    /// The menu for a friend's desk (its cell), or nil for the usual one.
     var seatMenu: (Int) -> NSMenu? = { _ in nil }
     var contextMenu: NSMenu?
 
@@ -257,7 +305,7 @@ final class PetWindow: NSPanel {
         NSPoint(x: max(area.minX, min(desired.x, max(area.minX, area.maxX - size.width))),
                 y: max(area.minY - size.height + 24, min(desired.y, area.maxY - size.height + deskTop)))
     }
-    private var displayedDeskTop: CGFloat { (floorY + 27 * scale) * frame.width / canvasSize.width }
+    private var displayedDeskTop: CGFloat { (baseFloor + 27 * scale) * frame.width / canvasSize.width }
 
     func setDisplaySize(_ percent: Int) {
         guard PetWindow.displaySizes.contains(percent) else { return }
@@ -266,7 +314,7 @@ final class PetWindow: NSPanel {
     }
 
     private func fitDesks() {
-        hasLeft = seatmate() != nil; hasRight = rightSeatmate() != nil
+        arrange()
         let area = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: .zero, size: petSize)
         // The same share of every screen as on Windows: 3.5 points an art pixel at 100% on a 1080-point-high screen (2026-11-29).
         let share = 3.5 / scale * ((screen ?? NSScreen.main)?.frame.height ?? 1080) / 1080
@@ -356,19 +404,19 @@ final class PetWindow: NSPanel {
 
     /// A friend comes round behind my desk and taps my pet on the shoulder, saying `text`.
     /// If my pet isn't out, the friend turns up at my empty desk, waves, and leaves again.
-    /// `side` is where they come from: -1 the left seat, 1 the right, 0 from outside.
-    func visit(_ friend: Look, text: String, side: Int, arrived: (() -> Void)? = nil, retort: String = "", thrown: Bool = false) {
+    /// `seat` is the cell of the desk they come from, -1 from outside.
+    func visit(_ friend: Look, text: String, seat: Int, arrived: (() -> Void)? = nil, retort: String = "", thrown: Bool = false) {
         visitThrown = thrown
         returnAt = -1 // a new visit comes first
         if minimized { arrived?(); return }
         if focus { showFeedback(text); arrived?(); return } // focus mode: just the words, nobody walks over or throws
-        if FriendInteractions.isBorrow(text) { (returnAt, returnIncoming, returnLook, returnName, returnSide) = (animationSeconds + 26, true, friend, text.components(separatedBy: " : ")[0], side) }
+        if FriendInteractions.isBorrow(text) { (returnAt, returnIncoming, returnLook, returnName, returnSeat) = (animationSeconds + 26, true, friend, text.components(separatedBy: " : ")[0], seat) }
         onArrival = arrived
         arrivalTick = -1 // a visit comes first
         visitLook = friend
         visitText = text
         visitRetort = retort
-        visitSide = side
+        visitSeat = seat
         visitTick = 0
         wake()
         if !isVisible || fading || mood == .leaving { appear(.away) }
@@ -393,10 +441,10 @@ final class PetWindow: NSPanel {
     private var forced: Int { forcedMoment > 0 && moodSeconds * 4 >= forcedAt && moodSeconds * 4 < forcedAt + 24 ? Int(moodSeconds * 4 - forcedAt) : -1 }
     private func seatForcedFrame(_ i: Int) -> Int { let f = animationSeconds * 4 - seatForced[i].at; return seatForced[i].moment > 0 && f >= 0 && f < 24 ? Int(f) : -1 }
 
-    /// A seatmate (-1 left, 1 right) has just passed another hour: a sparkle over their desk and a hand in the air.
-    func celebrate(_ side: Int) {
-        if focus || side == 0 { return }
-        celebratedAt[side < 0 ? 0 : 1] = animationSeconds
+    /// The friend at cell `seat` has just passed another hour: a sparkle over their desk and a hand in the air.
+    func celebrate(_ seat: Int) {
+        if focus || seat < 0 || seat >= Self.maxCells { return }
+        celebratedAt[seat] = animationSeconds
         wake()
     }
 
@@ -404,44 +452,44 @@ final class PetWindow: NSPanel {
     private func bringBack() {
         returnAt = -1
         if visitTick >= 0 || outgoingTick >= 0 || minimized || mood == .away || mood == .leaving || mood == .notifying { return }
-        if returnIncoming { visit(returnLook, text: returnName + " : " + FriendInteractions.giveBack, side: returnSide) }
-        else { goVisit(returnName, message: FriendInteractions.giveBack, side: returnSide) }
+        if returnIncoming { visit(returnLook, text: returnName + " : " + FriendInteractions.giveBack, seat: returnSeat) }
+        else { goVisit(returnName, message: FriendInteractions.giveBack, seat: returnSeat) }
     }
 
     /// A visitor has reached my desk: a snack gets eaten.
     private func visitorArrived() { if FriendInteractions.isSnack(visitText) && mood == .studying { play("munch") } }
     /// My pet has reached a seatmate's desk with a snack: they eat it.
     private func arrivedAtFriend() {
-        guard outgoingSide != 0 else { return }
-        let i = outgoingSide < 0 ? 0 : 1
-        if let seat = i == 0 ? seatmate() : rightSeatmate(), seat.here && !seat.dozing && FriendInteractions.isSnack(outgoingText) { seatForced[i] = (Routine.momentIndex("munch"), animationSeconds * 4) }
+        guard outgoingSeat >= 0 else { return }
+        if let seat = seatNow[outgoingSeat], seat.here && !seat.dozing && FriendInteractions.isSnack(outgoingText) { seatForced[outgoingSeat] = (Routine.momentIndex("munch"), animationSeconds * 4) }
     }
 
     /// A seatmate's yawn is catching and a stretch is better together; a dropped pencil gets a look.
-    /// Every other time, and never over anything else my pet is doing.
+    /// Every other time, and never over anything else my pet is doing. Only the desks right beside mine in my row.
     func mimic(_ i: Int, _ id: String) {
-        guard ["yawn", "stretch", "drop"].contains(id) else { return }
+        guard ["yawn", "stretch", "drop"].contains(id) && cellRow[i] == cellRow[myCell] && abs(cellColumn[i] - cellColumn[myCell]) == 1 else { return }
         mimicked += 1
         if mimicked % 2 == 0 || focus || mood != .studying || visitTick >= 0 || outgoingTick >= 0 || arrivalTick >= 0 || sendOffSide != 0 || forcedMoment > 0 || moment > 0 || moodSeconds * 4 < lookUntil { return }
-        if id == "drop" { lookSide = i == 0 ? -1 : 1; lookUntil = moodSeconds * 4 + 10 }
+        if id == "drop" { lookSide = sideOf(i); lookUntil = moodSeconds * 4 + 10 }
         else { play(id, delay: id == "yawn" ? 6 : 3, line: id == "yawn" ? "하품이 옮았다…" : "같이 으쌰 !") }
     }
 
-    func goVisit(_ name: String, message: String, side: Int, retort: String = "", thrown: Bool = false) {
+    /// `seat`: the cell of their desk, -1 when they aren't at one on screen (my pet walks off the edge).
+    func goVisit(_ name: String, message: String, seat: Int, retort: String = "", thrown: Bool = false) {
         outgoingThrown = thrown
         returnAt = -1
         if minimized { return }
         if focus { showFeedback(name + "에게\n" + message); return }
-        if FriendInteractions.isBorrow(message) { (returnAt, returnIncoming, returnName, returnSide) = (animationSeconds + 26, false, name, side) }
+        if FriendInteractions.isBorrow(message) { (returnAt, returnIncoming, returnName, returnSeat) = (animationSeconds + 26, false, name, seat) }
         arrivalTick = -1
-        outgoingTick = 0; outgoingSide = side; outgoingText = name + "에게\n" + message; outgoingRetort = side == 0 && !retort.isEmpty ? name + " : " + retort : retort // no desk on screen to say it from
+        outgoingTick = 0; outgoingSeat = seat; outgoingText = name + "에게\n" + message; outgoingRetort = seat < 0 && !retort.isEmpty ? name + " : " + retort : retort // no desk on screen to say it from
         wake()
         if !isVisible { appear(.away) }
     }
 
     /// For the self-test: one moment of the animation, set up without showing the window.
     func preview(_ atMood: Mood, frame atFrame: Int, visitTick atVisitTick: Double = -1,
-                 friend: Look = Look(girl: false, 0, 0, 0, 0, 0, 0), friendText: String = "", outgoingTick atOutgoingTick: Double = -1, outgoingDirection: Int = 0, incomingDirection: Int = -1, arrivalTick atArrivalTick: Double = -1, thrown: Bool = false) {
+                 friend: Look = Look(girl: false, 0, 0, 0, 0, 0, 0), friendText: String = "", outgoingTick atOutgoingTick: Double = -1, outgoingDirection: Int = -1, incomingDirection: Int = 0, arrivalTick atArrivalTick: Double = -1, thrown: Bool = false) {
         mood = atMood
         visitThrown = thrown; outgoingThrown = thrown
         arrivalTick = atArrivalTick
@@ -454,8 +502,8 @@ final class PetWindow: NSPanel {
         visitTick = atVisitTick
         visitLook = friend
         visitText = friendText
-        visitSide = incomingDirection
-        outgoingTick = atOutgoingTick; outgoingSide = outgoingDirection; outgoingText = "민지에게\n화이팅 !"
+        visitSeat = incomingDirection
+        outgoingTick = atOutgoingTick; outgoingSeat = outgoingDirection; outgoingText = "민지에게\n화이팅 !"
         fitDesks()
     }
 
@@ -482,8 +530,8 @@ final class PetWindow: NSPanel {
         let visitWas = visitTick, outWas = outgoingTick
         animationSeconds += seconds; moodSeconds += seconds
         frameCount = Int(animationSeconds * 4); tick = Int(moodSeconds * 4)
-        for i in 0..<2 { if leavingTicks[i] >= 0 && leavingTicks[i] < 26 { leavingTicks[i] += seconds * 4 } }
-        for i in 0..<2 where arrivingTicks[i] >= 0 { arrivingTicks[i] += seconds * 4; if arrivingTicks[i] >= Departure.arrivalTicks { arrivingTicks[i] = -1 } }
+        for i in 0..<Self.maxCells { if leavingTicks[i] >= 0 && leavingTicks[i] < 26 { leavingTicks[i] += seconds * 4 } }
+        for i in 0..<Self.maxCells where arrivingTicks[i] >= 0 { arrivingTicks[i] += seconds * 4; if arrivingTicks[i] >= Departure.arrivalTicks { arrivingTicks[i] = -1 } }
         if arrivalTick >= 0 { arrivalTick += seconds * 4; if arrivalTick >= Departure.arrivalTicks { arrivalTick = -1 } }
         if outgoingTick >= 0 { outgoingTick += seconds * 4; if outgoingTick > Travel.total { outgoingTick = -1; if mood == .away && !keptUp { fading = true } } }
         if visitTick >= Travel.arrive, let arrive = onArrival { onArrival = nil; arrive() }
@@ -499,7 +547,7 @@ final class PetWindow: NSPanel {
         if forcedMoment > 0 && moodSeconds * 4 >= forcedAt + 24 { forcedMoment = 0 }
         // Back at their desk with a borrowed eraser: they rub something out.
         if outWas >= 0 && outgoingTick < 0 && FriendInteractions.isBorrow(outgoingText) { play("erase", delay: 4) }
-        if visitWas >= 0 && visitTick < 0 && visitSide != 0 && FriendInteractions.isBorrow(visitText) { seatForced[visitSide < 0 ? 0 : 1] = (Routine.momentIndex("erase"), animationSeconds * 4 + 4) }
+        if visitWas >= 0 && visitTick < 0 && visitSeat >= 0 && FriendInteractions.isBorrow(visitText) { seatForced[visitSeat] = (Routine.momentIndex("erase"), animationSeconds * 4 + 4) }
         if returnAt >= 0 && animationSeconds >= returnAt { bringBack() }
         if mood == .leaving && moodSeconds >= 6.5 || mood == .notifying && animationSeconds - updateShownAt >= 8 { fading = true }
 
@@ -518,7 +566,7 @@ final class PetWindow: NSPanel {
         }
         // Keep idle pixel poses at 4 fps; interpolate travel, big gestures and fading at about 30 fps.
         func hasEffect(_ moment: Int) -> Bool { moment > 0 && !Routine.effect(moment).isEmpty }
-        let seatEffects = [seatmate(), rightSeatmate()].contains { seat in seat.map { hasEffect(seatMoment($0)) } ?? false }
+        let seatEffects = seatNow.contains { seat in seat.map { hasEffect(seatMoment($0)) } ?? false }
         let clockTicks = animationSeconds * 4
         let moving = (visitTick >= 0 && Travel.walking(visitTick)) || (outgoingTick >= 0 && Travel.walking(outgoingTick)) || arrivalTick >= 0 || arrivingTicks.contains { $0 >= 0 } || celebratedAt.contains { animationSeconds - $0 < 3 } || blends.values.contains { $0.moving(clockTicks) } || hasEffect(moment) || seatEffects
         animating = moving || fading || alphaValue < 1
@@ -567,14 +615,14 @@ final class PetWindow: NSPanel {
         return name + "|" + String(format: "%04d-%02d-%02d", year, month, day)
     }
 
-    /// Whose eyes light up as my pet cheers them on: -1 the left seat, 1 the right, 0 nobody.
-    static func cheeredSide(_ tick: Double, _ side: Int, _ text: String) -> Int { tick >= 6 && tick <= 16 && !text.contains("일어나") && !text.contains("같이 공부") && !text.contains("업데이트") ? side : 0 }
+    /// Whose eyes light up as my pet cheers them on: the cell of their desk, -1 nobody.
+    static func cheeredSeat(_ tick: Double, _ seat: Int, _ text: String) -> Int { tick >= 6 && tick <= 16 && !text.contains("일어나") && !text.contains("같이 공부") && !text.contains("업데이트") ? seat : -1 }
 
-    /// Seatmate `side` (-1 left, 1 right) packing up and setting off: my pet waves them off from its chair.
+    /// A friend packing up and setting off: my pet waves them off from its chair, towards them (-1 left, 1 right, 0 nobody).
     /// A visit or my own arrival comes first; focus mode has no departures to wave at.
     private var sendOffSide: Int {
         if mood != .studying || arrivalTick >= 0 || visitTick >= 0 || outgoingTick >= 0 { return 0 }
-        return leavingTicks[0] >= 14 && leavingTicks[0] < 22 ? -1 : leavingTicks[1] >= 14 && leavingTicks[1] < 22 ? 1 : 0
+        return (0..<Self.maxCells).first { leavingTicks[$0] >= 14 && leavingTicks[$0] < 22 }.map(sideOf) ?? 0
     }
     private var unixSeconds: Int64 { Int64(clock().timeIntervalSince1970.rounded(.down)) }
 
@@ -590,11 +638,11 @@ final class PetWindow: NSPanel {
     private var myPose: Sprites.Pose {
         switch mood {
         case .studying:
-            if !visitRetort.isEmpty && visitTick >= 10 && visitTick < Travel.leave { return visitSide == 1 ? .lookRight : .lookLeft }
+            if !visitRetort.isEmpty && visitTick >= 10 && visitTick < Travel.leave { return sideOf(visitSeat) == 1 ? .lookRight : .lookLeft }
             if forced >= 0 { return Routine.momentPose(forcedMoment, forced) }
             if visitTick >= 6 && visitTick <= 16 && !visitText.contains("일어나") { return .content }
             if animationSeconds - subjectChangedAt < 1.5 { return .bookmark }
-            if visitTick >= 0 && visitTick < Travel.arrive { return visitTick < 1 ? (visitSide == 1 ? .glanceRight : .glanceLeft) : visitSide == 1 ? .lookRight : .lookLeft }
+            if visitTick >= 0 && visitTick < Travel.arrive { return visitTick < 1 ? (sideOf(visitSeat) == 1 ? .glanceRight : .glanceLeft) : sideOf(visitSeat) == 1 ? .lookRight : .lookLeft }
             if arrivalTick >= 0 { return Departure.pose(Departure.arrival(arrivalTick)) }
             if sendOffSide != 0 { return sendOffSide < 0 ? (tick / 2 % 2 == 0 ? .sitWaveLeftA : .sitWaveLeftB) : tick / 2 % 2 == 0 ? .sitWaveRightA : .sitWaveRightB }
             if moodSeconds * 4 < lookUntil { return lookSide < 0 ? .lookLeft : .lookRight }
@@ -626,183 +674,226 @@ final class PetWindow: NSPanel {
 
     /// Draws one frame into the current (flipped) graphics context.
     func paint() {
+        rowShift = 0
         if let board = board() { drawRoom(board.title, board.lines) } else { windowGlass = .zero }
 
-        let seats = [seatmate(), rightSeatmate()]
-        visitorHit = .zero; newsHit = .zero
-        let visiting = visitTick >= 0
-        let outgoing = outgoingTick >= 0
-        let start = visitSide == 1 ? rightX : visitSide == -1 ? seatX : -deskWidth / 2
-        let arrived = myX + (visitSide == 1 ? 1 : -1) * (FriendInteractions.touch(visitText) == 2 ? 18 : 25) * scale // a hug stands right up close
-        // A cheer from the desk right beside mine comes on a folded note; the friend stays in their seat.
-        // A thrown note comes the same way: from their desk, or in from the side when they aren't sitting beside me.
-        let seatIn = visitSide != 0 && seats[visitSide < 0 ? 0 : 1].map { $0.here && !$0.dozing } == true
-        let throwingIn = visiting && visitThrown
-        let passingIn = throwingIn || visiting && visitSide != 0 && FriendInteractions.passesNote(visitText) && seatIn
-        let visitorX = passingIn ? (seatIn ? (visitSide < 0 ? seatX : rightX) : visitSide > 0 ? canvasSize.width + deskWidth / 2 : -deskWidth / 2) : start + (arrived - start) * CGFloat(Travel.progress(visitTick))
-        let walking = Travel.walking(visitTick)
-        let cheering = visiting && !visitText.contains("일어나") && !visitText.contains("같이 공부") && !FriendInteractions.isPat(visitText)
-        let pat = visiting && FriendInteractions.isPat(visitText)
-        let tapping = visiting && !cheering && !walking && !outgoing && (mood == .studying || mood == .dozing) && (!pat || (visitTick >= 6 && visitTick <= 16))
-        let tap = tapping && frameCount % 2 == 0
-        let cheeredSide = Self.cheeredSide(outgoingTick, outgoingSide, outgoingText)
-        let targetSeat = cheeredSide == 0 ? nil : seats[cheeredSide < 0 ? 0 : 1]
-        let patting = FriendInteractions.isPat(outgoingText) && targetSeat?.here == true && targetSeat?.dozing == false
-        let retorting = visiting && !visitRetort.isEmpty && visitTick >= 10 && visitTick < 22 && mood == .studying
-        let answeringSeat = outgoingSide == 0 ? nil : seats[outgoingSide < 0 ? 0 : 1]
-        let sentRetort = outgoing && !outgoingRetort.isEmpty && outgoingTick >= 10 && outgoingTick < 22 && (outgoingSide == 0 || (answeringSeat?.here == true && answeringSeat?.dozing == false))
-        func hop(_ travel: Double, fromSeat: Bool) -> CGFloat { (Travel.walking(travel) ? CGFloat(abs(sin(travel * .pi))) * scale : 0) - (fromSeat ? CGFloat(Travel.seated(travel)) * 4 * scale : 0) }
-        if visiting && !passingIn { drawVisitor(visitLook, pose: walking ? .walk : cheering && !FriendInteractions.noFlames(visitText) ? .cheer : tapping ? .reach : .wave, x: visitorX,
-                                 hop: hop(visitTick, fromSeat: visitSide != 0), mirror: (visitSide == 1) != (visitTick > Travel.leave), carried: visitTick < Travel.arrive || visitTick > Travel.leave || FriendInteractions.wakeLevel(visitText) >= 2 ? FriendInteractions.carriedArt(visitText, back: visitTick > Travel.leave) : "", held: !walking && FriendInteractions.wakeLevel(visitText) >= 2) }
-        let beside = (FriendInteractions.touch(outgoingText) == 2 ? 18 : 25) * scale
-        let destination = outgoingSide < 0 ? seatX + beside : outgoingSide > 0 ? rightX - beside : canvasSize.width - deskWidth / 2
-        let seatOut = outgoingSide != 0 && seats[outgoingSide < 0 ? 0 : 1]?.here == true
-        let throwingOut = outgoing && outgoingThrown && mood == .studying // away from the desk, my pet walks it over
-        let passingOut = throwingOut || outgoing && outgoingSide != 0 && mood == .studying && FriendInteractions.passesNote(outgoingText) && seatOut
-        let outX = passingOut ? myX : myX + (destination - myX) * CGFloat(Travel.progress(outgoingTick))
-        // Wave with the far hand: the near one would be behind the friend I'm visiting.
-        if outgoing && !passingOut { drawVisitor(look, pose: Travel.walking(outgoingTick) ? .walk : patting ? .reach : outgoingText.contains("일어나") || outgoingText.contains("같이 공부") || FriendInteractions.noFlames(outgoingText) ? .wave : .cheer, x: outX,
-                                 hop: hop(outgoingTick, fromSeat: true), mirror: (destination < myX) != (outgoingTick > Travel.leave), leftHand: true, carried: outgoingTick < Travel.arrive || outgoingTick > Travel.leave || FriendInteractions.wakeLevel(outgoingText) >= 2 ? FriendInteractions.carriedArt(outgoingText, back: outgoingTick > Travel.leave) : "", held: !Travel.walking(outgoingTick) && FriendInteractions.wakeLevel(outgoingText) >= 2) }
-        for i in 0..<2 {
-            if let departing = seats[i], !departing.here && leavingTicks[i] >= 0 { drawDepartureWalker((departingSeats[i] ?? departing).look, origin: i == 0 ? seatX : rightX, tick: leavingTicks[i]) }
-            if let coming = seats[i], coming.here && arrivingTicks[i] >= 0 && !(visiting && visitSide == (i == 0 ? -1 : 1)) { drawDepartureWalker(coming.look, origin: i == 0 ? seatX : rightX, tick: Departure.arrival(arrivingTicks[i])) }
-        }
-        if mood == .leaving { drawDepartureWalker(departureLook ?? look, origin: myX, tick: moodSeconds * 4) }
-        else if arrivalTick >= 0 { drawDepartureWalker(look, origin: myX, tick: Departure.arrival(arrivalTick)) }
-        // All desks and seated pets cover the visitors walking behind them.
-        var effects: [(x: CGFloat, moment: Int, phase: Double)] = []
-        var lamps: [CGFloat] = []
-        for i in 0..<2 {
-            guard var seat = seats[i] else { previousSeats[i] = nil; leavingTicks[i] = -1; arrivingTicks[i] = -1; restSince[i] = -1; continue }
-            if previousSeats[i]?.id != seat.id {leavingTicks[i] = -1;arrivingTicks[i] = -1;departingSeats[i]=nil}
+        // Who is at each desk this frame: friends going and coming back, resting, worrying me after ten minutes.
+        for i in 0..<Self.maxCells {
+            guard let seat = seatNow[i] else { previousSeats[i] = nil; leavingTicks[i] = -1; arrivingTicks[i] = -1; restSince[i] = -1; continue }
+            if previousSeats[i]?.id != seat.id { leavingTicks[i] = -1; arrivingTicks[i] = -1; departingSeats[i] = nil }
             if let away = previousSeats[i], away.id == seat.id && !away.here && seat.here && !focus { arrivingTicks[i] = 0 }
             if !seat.here { arrivingTicks[i] = -1 }
             if !seat.here || !seat.dozing { restSince[i] = -1 } else if restSince[i] < 0 { restSince[i] = animationSeconds }
             if restSince[i] < 0 { worried[i] = false }
             else if !worried[i] && restSeconds(i) >= 600 && !focus {
                 worried[i] = true
-                if mood == .studying && visitTick < 0 && outgoingTick < 0 { lookSide = i == 0 ? -1 : 1; lookUntil = moodSeconds * 4 + 8 }
+                if mood == .studying && visitTick < 0 && outgoingTick < 0 { lookSide = sideOf(i); lookUntil = moodSeconds * 4 + 8 }
                 worriedAbout(seat.name, Int(restSeconds(i) / 60))
             }
-            if let before = previousSeats[i], before.id == seat.id && before.here && !seat.here && !focus { leavingTicks[i] = 0;departingSeats[i]=before }
+            if let before = previousSeats[i], before.id == seat.id && before.here && !seat.here && !focus { leavingTicks[i] = 0; departingSeats[i] = before }
             if seat.here { leavingTicks[i] = -1 }
             previousSeats[i] = seat
-            if leavingTicks[i]>=0,let snapshot=departingSeats[i] {let (note,standby)=(seat.note,seat.standby);seat=snapshot;seat.here=false;seat.note=note;seat.standby=standby}
-            let gone = visiting && visitSide == (i == 0 ? -1 : 1) && !passingIn
-            let cheered = cheeredSide == (i == 0 ? -1 : 1) && seat.here && !seat.dozing
-            let pose: Sprites.Pose = gone ? .empty : leavingTicks[i] >= 0 ? Departure.pose(leavingTicks[i])
-                : passingIn && seatIn && visitSide == (i == 0 ? -1 : 1) && visitTick < Travel.leave ? (i == 0 ? .lookRight : .lookLeft) : seatForcedFrame(i) >= 0 && seat.here && !seat.dozing ? Routine.momentPose(seatForced[i].moment, seatForcedFrame(i))
-                : animationSeconds - celebratedAt[i] < 2 && seat.here && !seat.dozing && arrivingTicks[i] < 0 ? .cheer
-                : cheered ? (sentRetort ? (cheeredSide < 0 ? .lookRight : .lookLeft) : .content) : seatPose(seat, i)
-            let arriving = !gone && arrivingTicks[i] >= 0 ? Departure.arrival(arrivingTicks[i]) : -1
-            let seatMomentNow = !gone && leavingTicks[i] < 0 && arriving < 0 ? seatMoment(seat) : 0
-            if seatMomentNow > 0 && seatMomentNow != lastSeatMoment[i] { mimic(i, Routine.momentId(seatMomentNow)) }
-            lastSeatMoment[i] = seatMomentNow
-            let x = i == 0 ? seatX : rightX
-            let lit = seat.here && !seat.dozing && !gone && arriving < 0 && (seat.look.customization?.on("lamp") ?? true)
-            if lit { Sprites.drawLampGlow(left: x, top: floorY, scale: scale, lamp: seat.look.customization?.value("lamp") ?? 0, night: night) }
-            let seed = Self.seatSeed(seat)
-            let seatBlend = blendOf(i).track(pose, animationSeconds * 4)
-            Sprites.draw(pose, seat.look, left: x, top: floorY, scale: scale,
-                         decor: Sprites.Decor(drink: seat.drink, laptop: seat.laptop, seed: seed, lit: lit, away: !seat.here || arriving >= 0, packed: leavingTicks[i] >= 4 || arriving >= 4, minutes: seat.here ? seat.minutes : -1, studying: seat.here && !seat.dozing), from: seatBlend.from, blend: seatBlend.blend, breath: Routine.breathing(frameCount, seed: seed), blink: Routine.blinking(frameCount, seed: seed))
-            if cheered && outgoingRetort.isEmpty && !FriendInteractions.noFlames(outgoingText) { Sprites.drawFlameEyes(left: x, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
-            if !gone && leavingTicks[i] < 0 && arriving < 0 { effects.append((x, seatMoment(seat), Routine.momentPhase(animationSeconds * 4, seed: seed))) }
-            drawNameplate(seat.name, deskX: x)
-            if arriving >= 0 { drawDepartureProps(seat.look, laptop: seat.laptop, x: x, tick: arriving, sign: false) }
-            // An empty desk is where leaving ends (26): the sign, and the bag on its hook while their app is on.
-            if !seat.here && !gone { drawDepartureProps(seat.look, laptop: seat.laptop, x: x, tick: leavingTicks[i] >= 0 ? leavingTicks[i] : 26, hung: seat.standby) }
-            if !seat.here && !gone && seat.note && (leavingTicks[i] < 0 || leavingTicks[i] >= 18) { Sprites.drawArt("PostIt", left: x + 45 * scale, top: floorY + 23 * scale, scale: scale) }
-            if let animal = seat.animal {
-                if seat.here && leavingTicks[i] < 0 && arriving < 0 { drawAnimal(animal, deskX: x, seed: seed, mode: seat.dozing ? 1 : 0, who: i) } // it waits while they visit me
-                else if !gone { drawAnimalSpot(animal, deskX: x) }
-            }
-            if lit { lamps.append(x) }
         }
+
+        visitorHit = .zero; newsHit = .zero
+        let visiting = visitTick >= 0
+        let outgoing = outgoingTick >= 0
+        func sameRow(_ cell: Int) -> Bool { cell >= 0 && cell < Self.maxCells && cellRow[cell] == cellRow[myCell] }
+        func shift(_ row: Int) -> CGFloat { CGFloat(row) * rowDrop }
+        func sitting(_ cell: Int) -> Bool { cell >= 0 && seatNow[cell].map { $0.here && !$0.dozing } == true }
+        let visitRight = sideOf(visitSeat) == 1
+        let start = visitSeat >= 0 ? cellX(visitSeat) : -deskWidth / 2
+        let arrived = myX + (visitRight ? 1 : -1) * (FriendInteractions.touch(visitText) == 2 ? 18 : 25) * scale // a hug stands right up close
+        // A cheer from a desk in my row comes on a folded note; the friend stays in their seat.
+        // A thrown note comes the same way: from their desk, or in from the side when they aren't at one.
+        let seatIn = sitting(visitSeat)
+        let throwingIn = visiting && visitThrown
+        let passingIn = throwingIn || visiting && sameRow(visitSeat) && FriendInteractions.passesNote(visitText) && seatIn
+        let visitorX = passingIn ? (seatIn ? cellX(visitSeat) : visitRight ? canvasSize.width + deskWidth / 2 : -deskWidth / 2) : start + (arrived - start) * CGFloat(Travel.progress(visitTick))
+        let visitorRow = passingIn && seatIn ? rowOf(visitSeat) : myRow // a visitor walks along my row
+        let walking = Travel.walking(visitTick)
+        let cheering = visiting && !visitText.contains("일어나") && !visitText.contains("같이 공부") && !FriendInteractions.isPat(visitText)
+        let pat = visiting && FriendInteractions.isPat(visitText)
+        let tapping = visiting && !cheering && !walking && !outgoing && (mood == .studying || mood == .dozing) && (!pat || (visitTick >= 6 && visitTick <= 16))
+        let tap = tapping && frameCount % 2 == 0
+        let cheeredSeat = Self.cheeredSeat(outgoingTick, outgoingSeat, outgoingText)
+        let patting = FriendInteractions.isPat(outgoingText) && sitting(cheeredSeat)
+        let retorting = visiting && !visitRetort.isEmpty && visitTick >= 10 && visitTick < 22 && mood == .studying
+        let sentRetort = outgoing && !outgoingRetort.isEmpty && outgoingTick >= 10 && outgoingTick < 22 && (outgoingSeat < 0 || sitting(outgoingSeat))
+        func hop(_ travel: Double, fromSeat: Bool) -> CGFloat { (Travel.walking(travel) ? CGFloat(abs(sin(travel * .pi))) * scale : 0) - (fromSeat ? CGFloat(Travel.seated(travel)) * 4 * scale : 0) }
+        let outSide = sideOf(outgoingSeat)
+        let beside = (FriendInteractions.touch(outgoingText) == 2 ? 18 : 25) * scale
+        let destination = outgoingSeat >= 0 ? cellX(outgoingSeat) + (outSide < 0 ? beside : -beside) : canvasSize.width - deskWidth / 2
+        let seatOut = outgoingSeat >= 0 && seatNow[outgoingSeat]?.here == true
+        let throwingOut = outgoing && outgoingThrown && mood == .studying // away from the desk, my pet walks it over
+        let passingOut = throwingOut || outgoing && sameRow(outgoingSeat) && mood == .studying && FriendInteractions.passesNote(outgoingText) && seatOut
+        let outX = passingOut ? myX : myX + (destination - myX) * CGFloat(Travel.progress(outgoingTick))
+        let outRow = passingOut || outgoingSeat < 0 ? myRow : rowOf(outgoingSeat) // my pet walks along the row of the desk it goes to
         let myLamp = mood == .studying && (!outgoing || passingOut) && arrivalTick < 0 && (look.customization?.on("lamp") ?? true)
-        if myLamp { lamps.append(myX); Sprites.drawLampGlow(left: myX, top: floorY, scale: scale, lamp: look.customization?.value("lamp") ?? 0, night: night) }
-        let shownPose: Sprites.Pose = outgoing && !passingOut ? .empty : passingOut && outgoingTick < Travel.leave ? (outgoingSide < 0 ? .lookLeft : .lookRight) : myPose
-        let myBlend = blendOf(-1).track(shownPose, animationSeconds * 4)
-        Sprites.draw(shownPose, mood == .leaving ? departureLook ?? look : look, left: myX, top: floorY, scale: scale, alert: tapping && !pat, lift: tap && !pat ? 1 : 0,
-                     decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
-        if cheering && visitTick >= 6 && visitTick <= 16 && mood == .studying && !outgoing && !visitText.contains("업데이트") && visitRetort.isEmpty && !FriendInteractions.noFlames(visitText) { Sprites.drawFlameEyes(left: myX, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
-        // The tapping arm goes over my pet, or only a stub of it would show.
-        if tapping {
-            NSGraphicsContext.saveGraphicsState()
-            if visitSide == 1 { let t = NSAffineTransform(); t.translateX(by: visitorX + 58 * scale, yBy: 0); t.scaleX(by: -1, yBy: 1); t.concat() }
-            Sprites.draw(layers: Sprites.reachLayers(visitLook, down: tap, touch: FriendInteractions.touch(visitText)), visitLook, left: visitSide == 1 ? 0 : visitorX, top: floorY, scale: scale)
-            NSGraphicsContext.restoreGraphicsState()
+        let shownPose: Sprites.Pose = outgoing && !passingOut ? .empty : passingOut && outgoingTick < Travel.leave ? (outSide < 0 ? .lookLeft : .lookRight) : myPose
+        var effects: [(x: CGFloat, row: Int, moment: Int, phase: Double)] = []
+
+        // Row by row, back first: the front row's heads come just under the back row's desk tops (2026-12-06).
+        for row in 0..<rowsShown {
+            rowShift = shift(row)
+            let mine = row == myRow
+            let inRow = (0..<Self.maxCells).filter { seatNow[$0] != nil && cellRow[$0] == row }
+            // Whoever walks along this row goes behind its desks.
+            if mine && visiting && !passingIn { drawVisitor(visitLook, pose: walking ? .walk : cheering && !FriendInteractions.noFlames(visitText) ? .cheer : tapping ? .reach : .wave, x: visitorX,
+                                     hop: hop(visitTick, fromSeat: visitSeat >= 0), mirror: visitRight != (visitTick > Travel.leave), carried: visitTick < Travel.arrive || visitTick > Travel.leave || FriendInteractions.wakeLevel(visitText) >= 2 ? FriendInteractions.carriedArt(visitText, back: visitTick > Travel.leave) : "", held: !walking && FriendInteractions.wakeLevel(visitText) >= 2) }
+            // Wave with the far hand: the near one would be behind the friend I'm visiting.
+            if row == outRow && outgoing && !passingOut { drawVisitor(look, pose: Travel.walking(outgoingTick) ? .walk : patting ? .reach : outgoingText.contains("일어나") || outgoingText.contains("같이 공부") || FriendInteractions.noFlames(outgoingText) ? .wave : .cheer, x: outX,
+                                     hop: hop(outgoingTick, fromSeat: true), mirror: (destination < myX) != (outgoingTick > Travel.leave), leftHand: true, carried: outgoingTick < Travel.arrive || outgoingTick > Travel.leave || FriendInteractions.wakeLevel(outgoingText) >= 2 ? FriendInteractions.carriedArt(outgoingText, back: outgoingTick > Travel.leave) : "", held: !Travel.walking(outgoingTick) && FriendInteractions.wakeLevel(outgoingText) >= 2) }
+            for i in inRow {
+                if let departing = seatNow[i], !departing.here && leavingTicks[i] >= 0 { drawDepartureWalker((departingSeats[i] ?? departing).look, origin: cellX(i), tick: leavingTicks[i]) }
+                if let coming = seatNow[i], coming.here && arrivingTicks[i] >= 0 && !(visiting && visitSeat == i) { drawDepartureWalker(coming.look, origin: cellX(i), tick: Departure.arrival(arrivingTicks[i])) }
+            }
+            if mine && mood == .leaving { drawDepartureWalker(departureLook ?? look, origin: myX, tick: moodSeconds * 4) }
+            else if mine && arrivalTick >= 0 { drawDepartureWalker(look, origin: myX, tick: Departure.arrival(arrivalTick)) }
+            // The row's desks and seated pets cover the visitors walking behind them.
+            var lamps: [CGFloat] = []
+            for i in inRow {
+                guard var seat = seatNow[i] else { continue }
+                if leavingTicks[i] >= 0, let snapshot = departingSeats[i] { let (note, standby) = (seat.note, seat.standby); seat = snapshot; seat.here = false; seat.note = note; seat.standby = standby }
+                let gone = visiting && visitSeat == i && !passingIn
+                let cheered = cheeredSeat == i && seat.here && !seat.dozing
+                let towardMe: Sprites.Pose = sideOf(i) < 0 ? .lookRight : .lookLeft
+                let pose: Sprites.Pose = gone ? .empty : leavingTicks[i] >= 0 ? Departure.pose(leavingTicks[i])
+                    : passingIn && seatIn && visitSeat == i && visitTick < Travel.leave ? towardMe : seatForcedFrame(i) >= 0 && seat.here && !seat.dozing ? Routine.momentPose(seatForced[i].moment, seatForcedFrame(i))
+                    : animationSeconds - celebratedAt[i] < 2 && seat.here && !seat.dozing && arrivingTicks[i] < 0 ? .cheer
+                    : cheered ? (sentRetort ? towardMe : .content) : seatPose(seat, i)
+                let arriving = !gone && arrivingTicks[i] >= 0 ? Departure.arrival(arrivingTicks[i]) : -1
+                let seatMomentNow = !gone && leavingTicks[i] < 0 && arriving < 0 ? seatMoment(seat) : 0
+                if seatMomentNow > 0 && seatMomentNow != lastSeatMoment[i] { mimic(i, Routine.momentId(seatMomentNow)) }
+                lastSeatMoment[i] = seatMomentNow
+                let x = cellX(i)
+                let lit = seat.here && !seat.dozing && !gone && arriving < 0 && (seat.look.customization?.on("lamp") ?? true)
+                if lit { Sprites.drawLampGlow(left: x, top: floorY, scale: scale, lamp: seat.look.customization?.value("lamp") ?? 0, night: night) }
+                let seed = Self.seatSeed(seat)
+                let seatBlend = blendOf(i).track(pose, animationSeconds * 4)
+                Sprites.draw(pose, seat.look, left: x, top: floorY, scale: scale,
+                             decor: Sprites.Decor(drink: seat.drink, laptop: seat.laptop, seed: seed, lit: lit, away: !seat.here || arriving >= 0, packed: leavingTicks[i] >= 4 || arriving >= 4, minutes: seat.here ? seat.minutes : -1, studying: seat.here && !seat.dozing), from: seatBlend.from, blend: seatBlend.blend, breath: Routine.breathing(frameCount, seed: seed), blink: Routine.blinking(frameCount, seed: seed))
+                if cheered && outgoingRetort.isEmpty && !FriendInteractions.noFlames(outgoingText) { Sprites.drawFlameEyes(left: x, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
+                if !gone && leavingTicks[i] < 0 && arriving < 0 { effects.append((x, row, seatMoment(seat), Routine.momentPhase(animationSeconds * 4, seed: seed))) }
+                drawNameplate(seat.name, deskX: x)
+                if arriving >= 0 { drawDepartureProps(seat.look, laptop: seat.laptop, x: x, tick: arriving, sign: false) }
+                // An empty desk is where leaving ends (26): the sign, and the bag on its hook while their app is on.
+                if !seat.here && !gone { drawDepartureProps(seat.look, laptop: seat.laptop, x: x, tick: leavingTicks[i] >= 0 ? leavingTicks[i] : 26, hung: seat.standby) }
+                if !seat.here && !gone && seat.note && (leavingTicks[i] < 0 || leavingTicks[i] >= 18) { Sprites.drawArt("PostIt", left: x + 45 * scale, top: floorY + 23 * scale, scale: scale) }
+                if let animal = seat.animal {
+                    if seat.here && leavingTicks[i] < 0 && arriving < 0 { drawAnimal(animal, deskX: x, seed: seed, mode: seat.dozing ? 1 : 0, who: i) } // it waits while they visit me
+                    else if !gone { drawAnimalSpot(animal, deskX: x) }
+                }
+                if lit { lamps.append(x) }
+            }
+            if mine {
+                if myLamp { lamps.append(myX); Sprites.drawLampGlow(left: myX, top: floorY, scale: scale, lamp: look.customization?.value("lamp") ?? 0, night: night) }
+                let myBlend = blendOf(-1).track(shownPose, animationSeconds * 4)
+                Sprites.draw(shownPose, mood == .leaving ? departureLook ?? look : look, left: myX, top: floorY, scale: scale, alert: tapping && !pat, lift: tap && !pat ? 1 : 0,
+                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
+                if cheering && visitTick >= 6 && visitTick <= 16 && mood == .studying && !outgoing && !visitText.contains("업데이트") && visitRetort.isEmpty && !FriendInteractions.noFlames(visitText) { Sprites.drawFlameEyes(left: myX, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
+                // The tapping arm goes over my pet, or only a stub of it would show.
+                if tapping {
+                    NSGraphicsContext.saveGraphicsState()
+                    if visitRight { let t = NSAffineTransform(); t.translateX(by: visitorX + 58 * scale, yBy: 0); t.scaleX(by: -1, yBy: 1); t.concat() }
+                    Sprites.draw(layers: Sprites.reachLayers(visitLook, down: tap, touch: FriendInteractions.touch(visitText)), visitLook, left: visitRight ? 0 : visitorX, top: floorY, scale: scale)
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                drawNameplate(myName(), deskX: myX)
+                if mood == .leaving { drawDepartureProps(departureLook ?? look, laptop: departureLook == nil ? laptop : departureLaptop, x: myX, tick: moodSeconds * 4) }
+                else if arrivalTick >= 0 { drawDepartureProps(look, laptop: laptop, x: myX, tick: Departure.arrival(arrivalTick), sign: false) }
+                else if mood == .away { drawDepartureProps(look, laptop: laptop, x: myX, tick: 26, sign: !outgoing) } // my app is on: my bag stays on its hook
+                if let own = myAnimal {
+                    if myAnimalHere { drawAnimal(own, deskX: myX, seed: Self.nameSeed(myName()), mode: mood == .dozing ? 1 : 0, who: Self.minePet) }
+                    else if mood == .away || mood == .leaving || arrivalTick >= 0 { drawAnimalSpot(own, deskX: myX) }
+                } else if eggShown && myAnimalHere {
+                    AnimalArt.drawBackdrop(left: myX + CGFloat(AnimalArt.deskX) * scale, top: floorY + CGFloat(AnimalArt.deskY) * scale, scale: scale)
+                    Sprites.drawPlain(AnimalArt.eggLayers(unixNow), left: myX + CGFloat(AnimalArt.deskX) * scale, top: floorY + CGFloat(AnimalArt.deskY) * scale, scale: scale)
+                }
+            }
+            if row == outRow && patting {
+                NSGraphicsContext.saveGraphicsState()
+                let fromRight = destination < myX
+                if fromRight { let t = NSAffineTransform(); t.translateX(by: outX + 58 * scale, yBy: 0); t.scaleX(by: -1, yBy: 1); t.concat() }
+                Sprites.draw(layers: Sprites.reachLayers(look, down: frameCount % 2 == 0, touch: FriendInteractions.touch(outgoingText)), look, left: fromRight ? 0 : outX, top: floorY, scale: scale)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            // Pets go out with their owners and come back in with them, in front of the row's desks.
+            for i in inRow {
+                if leavingTicks[i] >= 0, let going = departingSeats[i]?.animal { drawFollowingAnimal(going, deskX: cellX(i), tick: leavingTicks[i], leaving: true) }
+                if let coming = seatNow[i], coming.here, let pet = coming.animal, arrivingTicks[i] >= 0 && !(visiting && visitSeat == i) { drawFollowingAnimal(pet, deskX: cellX(i), tick: Departure.arrival(arrivingTicks[i]), leaving: false) }
+            }
+            if mine, let follower = myAnimal, mood == .leaving { drawFollowingAnimal(follower, deskX: myX, tick: moodSeconds * 4, leaving: true) }
+            else if mine, let returner = myAnimal, arrivalTick >= 0 { drawFollowingAnimal(returner, deskX: myX, tick: Departure.arrival(arrivalTick), leaving: false) }
+            // The lamps' light over everything at their desks (but under the next row and the speech bubbles).
+            for x in lamps { Sprites.drawLampPool(left: x, top: floorY, scale: scale, night: night) }
         }
-        if patting {
-            NSGraphicsContext.saveGraphicsState()
-            let fromRight = destination < myX
-            if fromRight { let t = NSAffineTransform(); t.translateX(by: outX + 58 * scale, yBy: 0); t.scaleX(by: -1, yBy: 1); t.concat() }
-            Sprites.draw(layers: Sprites.reachLayers(look, down: frameCount % 2 == 0, touch: FriendInteractions.touch(outgoingText)), look, left: fromRight ? 0 : outX, top: floorY, scale: scale)
-            NSGraphicsContext.restoreGraphicsState()
-        }
-        drawNameplate(myName(), deskX: myX)
-        if mood == .leaving { drawDepartureProps(departureLook ?? look, laptop: departureLook == nil ? laptop : departureLaptop, x: myX, tick: moodSeconds * 4) }
-        else if arrivalTick >= 0 { drawDepartureProps(look, laptop: laptop, x: myX, tick: Departure.arrival(arrivalTick), sign: false) }
-        else if mood == .away { drawDepartureProps(look, laptop: laptop, x: myX, tick: 26, sign: !outgoing) } // my app is on: my bag stays on its hook
-        if let mine = myAnimal {
-            if myAnimalHere { drawAnimal(mine, deskX: myX, seed: Self.nameSeed(myName()), mode: mood == .dozing ? 1 : 0, who: 2) }
-            else if mood == .away || mood == .leaving || arrivalTick >= 0 { drawAnimalSpot(mine, deskX: myX) }
-        } else if eggShown && myAnimalHere {
-            Sprites.drawPlain(AnimalArt.eggLayers(unixNow), left: myX + CGFloat(AnimalArt.deskX) * scale, top: floorY + CGFloat(AnimalArt.deskY) * scale, scale: scale)
-        }
-        // Pets go out with their owners and come back in with them, in front of every desk.
-        for i in 0..<seats.count {
-            if leavingTicks[i] >= 0, let going = departingSeats[i]?.animal { drawFollowingAnimal(going, deskX: i == 0 ? seatX : rightX, tick: leavingTicks[i], leaving: true) }
-            if let coming = seats[i], coming.here, let pet = coming.animal, arrivingTicks[i] >= 0 && !(visiting && visitSide == (i == 0 ? -1 : 1)) { drawFollowingAnimal(pet, deskX: i == 0 ? seatX : rightX, tick: Departure.arrival(arrivingTicks[i]), leaving: false) }
-        }
-        if let follower = myAnimal, mood == .leaving { drawFollowingAnimal(follower, deskX: myX, tick: moodSeconds * 4, leaving: true) }
-        else if let returner = myAnimal, arrivalTick >= 0 { drawFollowingAnimal(returner, deskX: myX, tick: Departure.arrival(arrivalTick), leaving: false) }
-        if passingIn { drawPassedNote(visitorX, myX, visitTick, thrown: throwingIn) }
-        if passingOut { drawPassedNote(myX, seatOut ? (outgoingSide < 0 ? seatX : rightX) : outgoingSide < 0 ? -deskWidth / 2 : canvasSize.width + deskWidth / 2, outgoingTick, thrown: throwingOut) }
-        // The lamps' light over everything at their desks (but under the speech bubbles).
-        for x in lamps { Sprites.drawLampPool(left: x, top: floorY, scale: scale, night: night) }
-        effects.append((myX, moment, Routine.momentPhase(moodSeconds * 4, seed: routineSeed)))
-        let tip = floorY - 2
+        rowShift = shift(myRow)
+        if passingIn { drawPassedNote(visitorX, myX, visitTick, thrown: throwingIn, fromShift: shift(visitorRow), toShift: shift(myRow)) }
+        if passingOut { drawPassedNote(myX, seatOut ? cellX(outgoingSeat) : outSide < 0 ? -deskWidth / 2 : canvasSize.width + deskWidth / 2, outgoingTick, thrown: throwingOut, fromShift: shift(myRow), toShift: seatOut ? shift(rowOf(outgoingSeat)) : shift(myRow)) }
+        effects.append((myX, myRow, moment, Routine.momentPhase(moodSeconds * 4, seed: routineSeed)))
+
+        // Bubbles over the back row; the front row of two hangs its bubbles under its desks, so none hides a face behind.
+        func tip(_ row: Int) -> CGFloat { below(row) ? baseFloor + shift(row) + 42 * scale : baseFloor + shift(row) - 2 }
+        func say(_ text: String, _ cx: CGFloat, _ row: Int, _ maxWidth: CGFloat, _ fill: NSColor) -> CGFloat { drawBubble(text, cx: cx, tipY: tip(row), maxWidth: maxWidth, fill: fill, below: below(row)) }
         let mid = CGFloat(Sprites.dx + 16) * scale
         let narrow = min(canvasSize.width-2,max(deskWidth+16,deskWidth+deskGap-6))
-        var top = tip // the top of the bubbles over my desk, where a note goes
+        let myFill = crowded ? PetWindow.meBlue : .white // more than three desks: mine is the blue one
+        var stackRow = myRow
+        var edge = tip(myRow) // the far edge of the bubbles at my desk, where the next one stacks
+        func next() -> CGFloat { below(stackRow) ? edge + 2 : edge - 2 }
         if visiting || outgoing {
-            if retorting { top = drawBubble(visitRetort, cx: myX + mid, tipY: tip, maxWidth: canvasSize.width - 2, fill: .white) }
-            else if sentRetort { top = drawBubble(outgoingRetort, cx: (outgoingSide == 0 ? myX : outgoingSide < 0 ? seatX : rightX) + mid, tipY: tip, maxWidth: canvasSize.width - 2, fill: .white) }
-            else { top = drawBubble(visiting ? visitText : outgoingText, cx: (visiting ? (throwingIn && !seatIn ? myX : visitorX) : outX) + mid, tipY: tip, maxWidth: canvasSize.width - 2, fill: PetWindow.visitYellow) }
-            if visiting { visitorHit = lastBubble.union(NSRect(x: visitorX + CGFloat(Sprites.dx + 4) * scale, y: floorY, width: 24 * scale, height: 36 * scale)) }
-            if !updateText.isEmpty { top = drawBubble(updateText, cx: (outgoing ? outX : myX) + mid, tipY: top - 2, maxWidth: canvasSize.width - 2, fill: PetWindow.newsMint) }
+            if retorting { edge = say(visitRetort, myX + mid, myRow, canvasSize.width - 2, myFill) }
+            else if sentRetort {
+                let at = outgoingSeat < 0 ? myCell : outgoingSeat
+                stackRow = rowOf(at)
+                edge = say(outgoingRetort, cellX(at) + mid, stackRow, canvasSize.width - 2, .white)
+            } else {
+                stackRow = visiting ? visitorRow : outRow
+                edge = say(visiting ? visitText : outgoingText, (visiting ? (throwingIn && !seatIn ? myX : visitorX) : outX) + mid, stackRow, canvasSize.width - 2, PetWindow.visitYellow)
+            }
+            if visiting { visitorHit = lastBubble.union(NSRect(x: visitorX + CGFloat(Sprites.dx + 4) * scale, y: baseFloor + shift(visitorRow), width: 24 * scale, height: 36 * scale)) }
+            if !updateText.isEmpty { edge = drawBubble(updateText, cx: (outgoing ? outX : myX) + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: PetWindow.newsMint, below: below(stackRow)) }
         }
         else {
             let talk = mood == .dozing ? Routine.sleepTalk(tick, seed: Self.nameSeed(myName()), restSeconds: moodSeconds) : ""
-            if mood != .away && (arrivalTick < 0 || !updateText.isEmpty) { top = drawBubble(!updateText.isEmpty ? updateText : sendOffSide != 0 ? "잘 가 !" : forced >= 0 ? (forcedLine.isEmpty ? Routine.line(forcedMoment, forced, laptop: laptop) : forcedLine) : !talk.isEmpty ? talk : moment == 0 ? bubbleText() : momentText, cx: myX + mid, tipY: tip, maxWidth: updateText.isEmpty ? narrow : canvasSize.width - 2, fill: .white) }
-            for i in 0..<2 {
-                if let seat = seats[i] { let talk = seat.here && seat.dozing ? Routine.sleepTalk(frameCount, seed: Self.seatSeed(seat), restSeconds: restSeconds(i)) : ""; drawBubble(leavingTicks[i] >= 0 && leavingTicks[i] < 18 ? "다녀올게요!" : !talk.isEmpty ? talk : seat.text,
-                                                    cx: (i == 0 ? seatX : rightX) + (seat.here || leavingTicks[i] >= 0 ? mid : 34 * scale), tipY: tip, maxWidth: narrow, fill: .white) }
+            if mood != .away && (arrivalTick < 0 || !updateText.isEmpty) { edge = say(!updateText.isEmpty ? updateText : sendOffSide != 0 ? "잘 가 !" : forced >= 0 ? (forcedLine.isEmpty ? Routine.line(forcedMoment, forced, laptop: laptop) : forcedLine) : !talk.isEmpty ? talk : moment == 0 ? bubbleText() : momentText, myX + mid, myRow, updateText.isEmpty ? narrow : canvasSize.width - 2, myFill) }
+            for i in 0..<Self.maxCells {
+                if let seat = seatNow[i] { let talk = seat.here && seat.dozing ? Routine.sleepTalk(frameCount, seed: Self.seatSeed(seat), restSeconds: restSeconds(i)) : ""; _ = say(leavingTicks[i] >= 0 && leavingTicks[i] < 18 ? "다녀올게요!" : !talk.isEmpty ? talk : seat.text,
+                                                    cellX(i) + (seat.here || leavingTicks[i] >= 0 ? mid : 34 * scale), rowOf(i), narrow, .white) }
             }
             let news = newsText() // over the empty desk too: friends starting is news even when I'm not studying
             if news != shownNews { shownNews = news; newsShownAt = animationSeconds }
             // Flashes yellow for its first three seconds, so a glance away doesn't miss it.
             let flash = animationSeconds - newsShownAt < 3 && frameCount / 2 % 2 == 0
-            if !news.isEmpty { top = drawBubble(news, cx: myX + mid, tipY: top - 2, maxWidth: canvasSize.width - 2, fill: flash ? PetWindow.visitYellow : PetWindow.newsMint); newsHit = lastBubble }
+            if !news.isEmpty { edge = drawBubble(news, cx: myX + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: flash ? PetWindow.visitYellow : PetWindow.newsMint, below: below(stackRow)); newsHit = lastBubble }
         }
-        (noteHit, replyHit, nextHit) = note.map { drawNote($0, cx: myX + mid, bottom: top - 4) } ?? (.zero, .zero, .zero)
+        // Under a front-row desk there is no room for the note: it opens over my head, hiding the back row until read.
+        (noteHit, replyHit, nextHit) = note.map { drawNote($0, cx: myX + mid, bottom: below(stackRow) ? baseFloor + shift(myRow) - 4 : edge - 4) } ?? (.zero, .zero, .zero)
         bellHit = .zero
         // Not while the friend is still at my desk saying it, nor over an open note.
         if note == nil && unreadNotes > 0 && visitTick < 0 {
             // Blinks white and yellow until opened: gentler than the news flash, but hard to miss for long.
-            drawBubble((unreadNotes == 1 ? FriendInteractions.noteArrived : "쪽지 \(unreadNotes)장이 도착했어요 !!") + "\n눌러서 확인", cx: myX + mid, tipY: top - 2, maxWidth: canvasSize.width - 2, fill: frameCount / 3 % 2 == 0 ? PetWindow.visitYellow : .white)
+            drawBubble((unreadNotes == 1 ? FriendInteractions.noteArrived : "쪽지 \(unreadNotes)장이 도착했어요 !!") + "\n눌러서 확인", cx: myX + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: frameCount / 3 % 2 == 0 ? PetWindow.visitYellow : .white, below: below(stackRow))
             bellHit = lastBubble
         }
         // 구미 and 포비: hearts while one visits the other, and now and then from each other's desk.
-        if visitTick >= Travel.arrive && visitTick <= Travel.leave && FriendInteractions.isLove(visitText) { drawHearts(myX, visitTick - Travel.arrive, column: visitSide == 1 ? 44 : 16) }
-        if outgoingTick >= Travel.arrive && outgoingTick <= Travel.leave && FriendInteractions.isLove(outgoingText) && outgoingSide != 0 { drawHearts(outgoingSide < 0 ? seatX : rightX, outgoingTick - Travel.arrive, column: outgoingSide < 0 ? 44 : 16) }
-        for i in 0..<2 { if !focus, let partner = seats[i], partner.here, FriendInteractions.isCouple(myName(), partner.name) { drawHearts(i == 0 ? seatX : rightX, Double(frameCount % 480)) } }
-        for i in 0..<2 where seats[i] != nil && animationSeconds - celebratedAt[i] < 3 { drawSparkles(i == 0 ? seatX : rightX, (animationSeconds - celebratedAt[i]) * 4) }
+        rowShift = shift(myRow)
+        if visitTick >= Travel.arrive && visitTick <= Travel.leave && FriendInteractions.isLove(visitText) { drawHearts(myX, visitTick - Travel.arrive, column: visitRight ? 44 : 16) }
+        if outgoingTick >= Travel.arrive && outgoingTick <= Travel.leave && FriendInteractions.isLove(outgoingText) && outgoingSeat >= 0 { rowShift = shift(rowOf(outgoingSeat)); drawHearts(cellX(outgoingSeat), outgoingTick - Travel.arrive, column: outSide < 0 ? 44 : 16) }
+        for i in 0..<Self.maxCells {
+            guard let partner = seatNow[i] else { continue }
+            rowShift = shift(rowOf(i))
+            if !focus && partner.here && FriendInteractions.isCouple(myName(), partner.name) { drawHearts(cellX(i), Double(frameCount % 480)) }
+            if animationSeconds - celebratedAt[i] < 3 { drawSparkles(cellX(i), (animationSeconds - celebratedAt[i]) * 4) }
+        }
         // Over the bubbles, so a bubble never hides them.
         for effect in effects where effect.moment > 0 {
+            rowShift = shift(effect.row)
             if Routine.effect(effect.moment) == "butterfly" { drawButterfly(effect.x, effect.phase) }
             if Routine.effect(effect.moment) == "hearts" { drawHearts(effect.x, effect.phase) }
         }
+        rowShift = 0
     }
 
     private func drawDepartureWalker(_ actor: Look, origin: CGFloat, tick: Double) {
@@ -858,11 +949,13 @@ final class PetWindow: NSPanel {
 
     /// The folded note: lifted off one desk, over the gap, onto the next, and read there until tick 10.
     /// Thrown: quicker, in a high lob, from as far as the edge of the window.
-    private func drawPassedNote(_ fromDesk: CGFloat, _ toDesk: CGFloat, _ tick: Double, thrown: Bool = false) {
+    /// `fromShift`, `toShift`: the rows' floors below the back row's, for a throw from one row to the other.
+    private func drawPassedNote(_ fromDesk: CGFloat, _ toDesk: CGFloat, _ tick: Double, thrown: Bool, fromShift: CGFloat, toShift: CGFloat) {
         if tick < 1 || tick > 10 { return }
         let t = thrown ? CGFloat(min(1, (tick - 1) / 3)) : CGFloat(Departure.ease((tick - 1) / 4)) // a throw flies at an even pace
         let x = fromDesk + (toDesk - fromDesk) * t + CGFloat(Sprites.dx + 14) * scale
-        Sprites.drawArt("Folded", left: x.rounded(), top: floorY + ((22 - sin(t * .pi) * (thrown ? 20 : 6)) * scale).rounded(), scale: scale)
+        let rowTop = baseFloor + fromShift + (toShift - fromShift) * t
+        Sprites.drawArt("Folded", left: x.rounded(), top: (rowTop + (22 - sin(t * .pi) * (thrown ? 20 : 6)) * scale).rounded(), scale: scale)
     }
 
     /// Three sparkles rising off a desk over three seconds (phase in ticks).
@@ -894,9 +987,10 @@ final class PetWindow: NSPanel {
     }
 
     /// Lines (split on "\n") in a rounded box whose tail points down at `cx`. Returns the
-    /// box's top, so another bubble can stack above it.
+    /// box's top, so another bubble can stack above it. `below`: the box hangs under the tip, its tail
+    /// pointing up, and the box's bottom comes back instead.
     @discardableResult
-    private func drawBubble(_ text: String, cx: CGFloat, tipY: CGFloat, maxWidth: CGFloat, fill: NSColor) -> CGFloat {
+    private func drawBubble(_ text: String, cx: CGFloat, tipY: CGFloat, maxWidth: CGFloat, fill: NSColor, below: Bool = false) -> CGFloat {
         lastBubble = .zero
         if text.isEmpty { return tipY }
         let lines = text.components(separatedBy: "\n")
@@ -907,7 +1001,7 @@ final class PetWindow: NSPanel {
         let h = CGFloat(lines.count) * lineHeight + 10
         let tailHeight: CGFloat = 6
         let left = max(1, min(cx - w / 2, canvasSize.width - 1 - w))
-        let box = NSRect(x: left, y: tipY - tailHeight - h, width: w, height: h)
+        let box = NSRect(x: left, y: below ? tipY + tailHeight : tipY - tailHeight - h, width: w, height: h)
         lastBubble = box
         let radius = min(h / 2, 12)
 
@@ -917,10 +1011,11 @@ final class PetWindow: NSPanel {
         outline.fill()
         PetWindow.ink.setStroke()
         outline.stroke()
+        let root = below ? box.minY + 1 : box.maxY - 1
         let tail = NSBezierPath()
-        tail.move(to: NSPoint(x: cx - 6, y: box.maxY - 1))
+        tail.move(to: NSPoint(x: cx - 6, y: root))
         tail.line(to: NSPoint(x: cx, y: tipY))
-        tail.line(to: NSPoint(x: cx + 6, y: box.maxY - 1))
+        tail.line(to: NSPoint(x: cx + 6, y: root))
         tail.lineWidth = 1.5
         tail.fill()
         tail.stroke()
@@ -929,7 +1024,7 @@ final class PetWindow: NSPanel {
             drawLine(line, font: font, color: PetWindow.ink,
                      in: NSRect(x: box.minX + 2, y: box.minY + 5 + CGFloat(i) * lineHeight, width: box.width - 4, height: lineHeight))
         }
-        return box.minY
+        return below ? box.maxY : box.minY
     }
 
     /// A friend's note, bottom at `bottom`: a yellow post-it written in pen, tilted a little, its
@@ -1060,7 +1155,7 @@ final class PetWindow: NSPanel {
         let boardBottom = boardSpace - 18
         let titleLines = title.components(separatedBy: "\n")
         let boardTop = boardBottom - ((shownLines + CGFloat(titleLines.count)) * boardLine + 32)
-        let card = NSRect(x: 2, y: boardTop - 14, width: canvasSize.width - 4, height: canvasSize.height - 2 - (boardTop - 14))
+        let card = NSRect(x: 2, y: boardTop - 14, width: canvasSize.width - 4, height: canvasSize.height - (rowsShown > 1 ? spill : 0) - 2 - (boardTop - 14))
 
         let cardPath = NSBezierPath(roundedRect: card, xRadius: 14, yRadius: 14)
         (themed("wall") ?? PetWindow.wall).setFill()
@@ -1240,12 +1335,13 @@ final class PetWindow: NSPanel {
         if canSwitchRoom() && hitBoard(p) { boardClicked(); return }
         // A pet before the desk it sits at: a pat must not pause my study.
         let who = animalUnder(p)
-        if who != 0 { if who == 3 { eggClicked() } else { patAnimal(who) }; return }
-        if p.y >= floorY - 8 {
-            let side = seatUnder(p)
-            if side < 0 { seatmateClicked(); return }
-            if side > 0 { rightSeatmateClicked(); return }
-            if hitSeat(p, x: myX, actor: look, pose: myPose, drink: drink, laptop: laptop) { if mood == .away { awayClicked() } else { petClicked() }; return }
+        if who >= 0 { if who == Self.myEgg { eggClicked() } else { patAnimal(who) }; return }
+        let cell = cellUnder(p)
+        if cell >= 0 {
+            if cell != myCell { seatClicked(cell) }
+            else if mood == .away { awayClicked() }
+            else { petClicked() }
+            return
         }
         // A shooting star gets a wish instead of the next season.
         if windowGlass.contains(p) { if skyNow(clock()).kind == 5 { showFeedback("별똥별에 소원 빌었다 ✨\n" + Self.wishes[Int(clock().timeIntervalSince1970 / 3600) % Self.wishes.count]) } else { nextSeason() } }
@@ -1256,8 +1352,7 @@ final class PetWindow: NSPanel {
         if button != hoveredNoteButton { hoveredNoteButton = button; redraw() }
         let clickable = p.map { point in
             (note != nil && noteHit.contains(point)) || bellHit.contains(point) || windowGlass.contains(point)
-            || newsHit.contains(point) || (canSwitchRoom() && hitBoard(point)) || seatUnder(point) != 0 || animalUnder(point) != 0
-            || (point.y >= floorY - 8 && hitSeat(point, x: myX, actor: look, pose: myPose, drink: drink, laptop: laptop))
+            || newsHit.contains(point) || (canSwitchRoom() && hitBoard(point)) || cellUnder(point) >= 0 || animalUnder(point) >= 0
         } ?? false
         if clickable { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
     }
@@ -1268,11 +1363,13 @@ final class PetWindow: NSPanel {
     var myAnimal: Animal?
     /// No pet chosen yet: an egg waits at its spot.
     var eggShown = false
-    /// Someone patted a pet (left seat, right seat, mine), Unix seconds: it is happy for a moment, on this screen only.
-    private var pattedAt = [-99.0, -99.0, -99.0]
+    /// animalUnder: my pet and my egg, after the desks' cells.
+    static let minePet = PetWindow.maxCells, myEgg = PetWindow.maxCells + 1
+    /// Someone patted a pet (each desk's, then mine), Unix seconds: it is happy for a moment, on this screen only.
+    private var pattedAt = Array(repeating: -99.0, count: PetWindow.maxCells + 1)
     /// Pats in a row on each, and when the last run of them set off its trick.
-    private var patRun = [0, 0, 0]
-    private var trickAt = [-99.0, -99.0, -99.0]
+    private var patRun = Array(repeating: 0, count: PetWindow.maxCells + 1)
+    private var trickAt = Array(repeating: -99.0, count: PetWindow.maxCells + 1)
     private var unixNow: Double { clock().timeIntervalSince1970 }
     /// My pet is at the desk while I am: studying, resting, or standing up to tell me something. On a visit it waits there.
     private var myAnimalHere: Bool { (mood == .studying || mood == .dozing || mood == .notifying) && arrivalTick < 0 }
@@ -1316,45 +1413,55 @@ final class PetWindow: NSPanel {
     private func drawAnimalSpot(_ a: Animal, deskX: CGFloat) {
         Sprites.drawPlain(AnimalArt.layers(a.atDesk, "sit", bowl: a.atDesk.bowl > 0, body: false), left: deskX + CGFloat(AnimalArt.deskX) * scale, top: floorY + CGFloat(AnimalArt.deskY) * scale, scale: scale)
     }
-    /// Whose pet is at p: -1 the left seat's, 1 the right seat's, 2 mine, 3 my egg, 0 none.
+    /// Whose pet is at p: a desk's cell, minePet, myEgg, or -1 none. The front row first.
     func animalUnder(_ p: NSPoint) -> Int {
-        func on(_ a: Animal, _ deskX: CGFloat, _ seed: Int, _ mode: Int, _ who: Int) -> Bool {
+        func on(_ a: Animal, _ cell: Int, _ seed: Int, _ mode: Int, _ who: Int) -> Bool {
             let pose = animalPose(a, seed: seed, mode: mode, who: who)
-            let px = Int(floor((p.x - deskX) / scale)) - AnimalArt.deskX - pose.dx, py = Int(floor((p.y - floorY) / scale)) - AnimalArt.deskY
+            let px = Int(floor((p.x - cellX(cell)) / scale)) - AnimalArt.deskX - pose.dx, py = Int(floor((p.y - baseFloor - CGFloat(rowOf(cell)) * rowDrop) / scale)) - AnimalArt.deskY
             return AnimalArt.hit(pose.pet, pose.frame, px, py, bowl: pose.bowl, left: pose.left)
         }
-        if let mine = myAnimal, myAnimalHere, on(mine, myX, Self.nameSeed(myName()), mood == .dozing ? 1 : 0, 2) { return 2 }
-        if myAnimal == nil && eggShown && myAnimalHere {
-            let ex = Int(floor((p.x - myX) / scale)) - AnimalArt.deskX, ey = Int(floor((p.y - floorY) / scale)) - AnimalArt.deskY
-            if AnimalArt.eggLayers(0).contains(where: { ey >= $0.y - 1 && ey < $0.y + $0.grid.count && ex >= $0.x - 1 && ex <= $0.x + $0.grid[0].count }) { return 3 }
+        for i in (0..<Self.maxCells).sorted(by: { rowOf($0) > rowOf($1) }) {
+            if i == myCell {
+                if let mine = myAnimal, myAnimalHere, on(mine, myCell, Self.nameSeed(myName()), mood == .dozing ? 1 : 0, Self.minePet) { return Self.minePet }
+                if myAnimal == nil && eggShown && myAnimalHere {
+                    let ex = Int(floor((p.x - myX) / scale)) - AnimalArt.deskX, ey = Int(floor((p.y - baseFloor - CGFloat(myRow) * rowDrop) / scale)) - AnimalArt.deskY
+                    if AnimalArt.eggLayers(0).contains(where: { ey >= $0.y - 1 && ey < $0.y + $0.grid.count && ex >= $0.x - 1 && ex <= $0.x + $0.grid[0].count }) { return Self.myEgg }
+                }
+            } else if let s = seatNow[i], s.here, let theirs = s.animal, on(theirs, i, Self.seatSeed(s), s.dozing ? 1 : 0, i) { return i }
         }
-        if let l = seatmate(), l.here, let a = l.animal, on(a, seatX, Self.seatSeed(l), l.dozing ? 1 : 0, 0) { return -1 }
-        if let r = rightSeatmate(), r.here, let a = r.animal, on(a, rightX, Self.seatSeed(r), r.dozing ? 1 : 0, 1) { return 1 }
-        return 0
+        return -1
     }
     /// A pat: a heart over it, here only. A friend's pet answers in its own voice over my desk.
     private func patAnimal(_ who: Int) {
-        let i = who == 2 ? 2 : who < 0 ? 0 : 1
+        let i = who
         // Three pats close together and it shows off its trick (2026-12-06: more to do with a pet).
         patRun[i] = unixNow - pattedAt[i] < 2 ? patRun[i] + 1 : 1
-        if patRun[i] >= Animal.trickPats { trickAt[i] = unixNow; patRun[i] = 0 }
+        var didTrick = false
+        if patRun[i] >= Animal.trickPats { trickAt[i] = unixNow; patRun[i] = 0; didTrick = true }
         pattedAt[i] = unixNow
-        if who != 2, let seat = who < 0 ? seatmate() : rightSeatmate(), let a = seat.animal {
+        if who == Self.minePet && didTrick && !focus, let mine = myAnimal {
+            showFeedback("\(mine.name.isEmpty ? mine.art.title : mine.name) : \(mine.trickLine(Int(unixNow)))")
+        } else if who < Self.maxCells, let seat = seatNow[who], let a = seat.animal {
             showFeedback("\(seat.name)네 \(a.name.isEmpty ? a.art.title : a.name) : \(a.sound) !")
         }
         wake(); redraw()
     }
 
-    /// Which seatmate's desk is at p: -1 left, 1 right, 0 neither.
-    func seatUnder(_ p: NSPoint) -> Int {
-        if p.y < floorY - 8 { return 0 }
-        if let seat = seatmate(), hitSeat(p, x: seatX, actor: seat.look, pose: seatPose(seat, 0), drink: seat.drink, laptop: seat.laptop) { return -1 }
-        if let seat = rightSeatmate(), hitSeat(p, x: rightX, actor: seat.look, pose: seatPose(seat, 1), drink: seat.drink, laptop: seat.laptop) { return 1 }
-        return 0
+    /// Whose desk is at p: its cell (mine too), or -1. The front row first: it is in front.
+    func cellUnder(_ p: NSPoint) -> Int {
+        for i in (0..<Self.maxCells).sorted(by: { rowOf($0) > rowOf($1) }) {
+            let rowTop = baseFloor + CGFloat(rowOf(i)) * rowDrop
+            if p.y < rowTop - 8 { continue }
+            if i == myCell ? hitSeat(p, x: myX, floor: rowTop, actor: look, pose: myPose, drink: drink, laptop: laptop)
+                : seatNow[i].map { hitSeat(p, x: cellX(i), floor: rowTop, actor: $0.look, pose: seatPose($0, i), drink: $0.drink, laptop: $0.laptop) } == true { return i }
+        }
+        return -1
     }
+    /// A friend's desk at p: its cell, or -1 (mine and empty desks too).
+    func seatUnder(_ p: NSPoint) -> Int { let cell = cellUnder(p); return cell != myCell ? cell : -1 }
 
-    private func hitSeat(_ p: NSPoint, x: CGFloat, actor: Look, pose: Sprites.Pose, drink: Sprites.Drink, laptop: Bool) -> Bool {
-        let px = Int(floor((p.x - x) / scale)), py = Int(floor((p.y - floorY) / scale))
+    private func hitSeat(_ p: NSPoint, x: CGFloat, floor top: CGFloat, actor: Look, pose: Sprites.Pose, drink: Sprites.Drink, laptop: Bool) -> Bool {
+        let px = Int(floor((p.x - x) / scale)), py = Int(floor((p.y - top) / scale))
         if px >= 1 && px < 17 && py >= 23 && py < 29 { return true }
         if pose == .empty && px >= 17 && px < 39 && py >= 9 && py < 27 { return true }
         return Sprites.compose(pose, actor, decor: Sprites.Decor(drink: drink, laptop: laptop)).contains { layer in
@@ -1377,10 +1484,10 @@ final class PetWindow: NSPanel {
         guard let view = contentView else { return }
         let p = view.convert(event.locationInWindow, from: nil)
         let who = animalUnder(p)
-        if who == 2 || who == 3, let menu = animalMenu() { NSMenu.popUpContextMenu(menu, with: event, for: view); return }
-        var side = seatUnder(p)
-        if side == 0 && (who == -1 || who == 1) { side = who } // a friend's pet is part of their desk
-        if side != 0, let friend = seatMenu(side) { NSMenu.popUpContextMenu(friend, with: event, for: view); return }
+        if who == Self.minePet || who == Self.myEgg, let menu = animalMenu() { NSMenu.popUpContextMenu(menu, with: event, for: view); return }
+        var cell = seatUnder(p)
+        if cell < 0 && who >= 0 && who < Self.maxCells { cell = who } // a friend's pet is part of their desk
+        if cell >= 0, let friend = seatMenu(cell) { NSMenu.popUpContextMenu(friend, with: event, for: view); return }
         guard let menu = contextMenu else { return }
         NSMenu.popUpContextMenu(menu, with: event, for: view)
     }

@@ -305,21 +305,59 @@ final class Room: @unchecked Sendable {
 
     /// `status` may carry a "desk", which goes to desks/{me} on its own and quietly: a room
     /// whose owner hasn't published the rules that allow it then shows plain desks, and nothing breaks.
+    /// What I last wrote at each path, so a heartbeat sends only what changed (2026-12-07, Firebase download): every
+    /// friend's stream gets my member entry with each write, the whole of it for a whole-entry write. Every sixth
+    /// publish, and after a failed write, everything goes again. Windows: Room.sent.
+    private var sent: [String: Data] = [:]
+    private var publishes = 0
+    private let sentLock = NSLock()
+    private func forget() { sentLock.lock(); sent = [:]; publishes = 0; sentLock.unlock() }
+    /// Notes `value` as written at `path`; false when it was already, unchanged.
+    private func fresh(_ path: String, _ value: Any?) -> Bool {
+        let json = value.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed, .sortedKeys]) } ?? Data("null".utf8)
+        sentLock.lock(); defer { sentLock.unlock() }
+        if sent[path] == json { return false }
+        sent[path] = json; return true
+    }
+
     func publish(_ status: [String: Any]) {
         var member = status
-        if let custom=member.removeValue(forKey:"customization") {write("PUT", "\(roomPath)/customization/\(me)",custom,quiet:true)}
-        if let extra = member.removeValue(forKey: "extra") { write("PUT", "\(roomPath)/wardrobe/\(me)", extra, quiet: true) }
+        let custom = member.removeValue(forKey: "customization")
+        let extra = member.removeValue(forKey: "extra")
         let desk = member.removeValue(forKey: "desk") as? Int
         let revision = member.removeValue(forKey: "syncRevision")
-        // My desk pet, quietly like the wardrobe: a room without the rule for it just shows no pet. "" takes it away.
         let animal = member.removeValue(forKey: "pet")
-        var patch: [String:Any] = ["\(roomPath)/members/\(me)":member,"\(roomPath)/names/\(me)":member["name"] ?? ""]
-        if let revision { patch["\(roomPath)/presenceRevisions/\(me)"] = revision }
-        write("PATCH","",patch)
-        write("PUT", "\(roomPath)/versions/\(me)", Updater.current, quiet: true)
-        if let animal { write(animal is String ? "DELETE" : "PUT", "\(roomPath)/pets/\(me)", animal is String ? nil : animal, quiet: true) }
-        // Optional desk writes can fail independently. Retry with each heartbeat.
-        if let desk { write("PUT", "\(roomPath)/desks/\(me)", desk, quiet: true) }
+        let entry = "\(roomPath)/members/\(me)"
+        sentLock.lock()
+        if publishes % 6 == 0 { sent = [:] }
+        publishes += 1
+        let whole = sent[entry] == nil
+        sent[entry] = Data()
+        sentLock.unlock()
+        var patch: [String: Any] = [:]
+        // A whole entry replaces what's there; otherwise each changed field on its own path, and always the time.
+        if whole { patch[entry] = member }
+        for (key, value) in member where fresh("\(entry)/\(key)", value) || key == "updated" {
+            if !whole { patch["\(entry)/\(key)"] = value }
+        }
+        let name = member["name"] ?? ""
+        if fresh("\(roomPath)/names/\(me)", name) { patch["\(roomPath)/names/\(me)"] = name }
+        if let revision, fresh("\(roomPath)/presenceRevisions/\(me)", revision) { patch["\(roomPath)/presenceRevisions/\(me)"] = revision }
+        write("PATCH", "", patch, failed: { [weak self] in self?.forget() })
+        // The rest only when it changed, quietly: a room without the rule for one just doesn't show it, and it's tried
+        // again with the next heartbeat. My desk pet: "" takes it away.
+        func side(_ path: String, _ value: Any?) {
+            guard fresh(path, value) else { return }
+            write(value == nil ? "DELETE" : "PUT", path, value, quiet: true, failed: { [weak self] in
+                guard let self else { return }
+                self.sentLock.lock(); self.sent[path] = nil; self.sentLock.unlock()
+            })
+        }
+        if let custom { side("\(roomPath)/customization/\(me)", custom) }
+        if let extra { side("\(roomPath)/wardrobe/\(me)", extra) }
+        side("\(roomPath)/versions/\(me)", Updater.current)
+        if let animal { side("\(roomPath)/pets/\(me)", animal is String ? nil : animal) }
+        if let desk { side("\(roomPath)/desks/\(me)", desk) }
     }
 
 
@@ -337,7 +375,7 @@ final class Room: @unchecked Sendable {
         ["from": from, "name": name, "to": to, "toName": toName, "message": message, "typed": typed, "at": at]
     }
 
-    func leave() { write("DELETE", "\(roomPath)/members/\(me)", nil) }
+    func leave() { forget(); write("DELETE", "\(roomPath)/members/\(me)", nil) }
 
     /// Waits up to two seconds for queued writes, so "off" reaches friends before exit.
     func pendingWrites() -> Task<Void, Never>? {
@@ -402,7 +440,7 @@ final class Room: @unchecked Sendable {
 
     // ---- In the room ---------------------------------------------------------------
 
-    private func write(_ method: String, _ path: String, _ body: Any?, quiet: Bool = false) {
+    private func write(_ method: String, _ path: String, _ body: Any?, quiet: Bool = false, failed: (() -> Void)? = nil) {
         let data = body.flatMap(Room.json)
         writeLock.lock()
         defer { writeLock.unlock() }
@@ -413,9 +451,12 @@ final class Room: @unchecked Sendable {
             guard let self else { return }
             do {
                 let token = try await self.token()
-                _ = try await Room.call(method, self.invite.url(path, token), data)
+                let url = self.invite.url(path, token)
+                // Firebase sends what was written back unless told not to; status writes never read it.
+                _ = try await Room.call(method, url + (url.contains("?") ? "&" : "?") + "print=silent", data)
                 if !quiet { self.report("") }
             } catch {
+                failed?()
                 if !quiet { self.report(describe(error)) }
             }
         }
