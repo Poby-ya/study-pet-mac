@@ -450,6 +450,14 @@ final class AppController: NSObject, NSMenuDelegate {
         studiedMinutes = Int(stars / 60)
         pet.propGrowth = hours < 10 ? 0 : hours < 50 ? 1 : 2
         let today = Calendar.current.startOfDay(for: Date())
+        // Today's, the same way: the pet room's play tickets and homework. Windows: UpdateProps.
+        func todays(_ start: Date, _ end: Date) -> TimeInterval { max(0, end.timeIntervalSince(max(start, today))) }
+        var studiedToday = all.reduce(0) { $0 + todays($1.start, $1.end) }
+        if let s = segmentStart { studiedToday += todays(s, segmentEnd(s)) }
+        if let sync = deviceSync, DeviceSync.str(sync.active, "state") == "studying" {
+            studiedToday += todays(Date(timeIntervalSince1970: Double(DeviceSync.num(sync.active, "start")) / 1000), Date(timeIntervalSince1970: Double(DeviceSync.now) / 1000))
+        }
+        todayMinutes = Int(studiedToday / 60)
         let subjects = Set(all.filter { $0.end > today }.map(\.subject) + (state == .off ? [] : [subject])).filter { !$0.isEmpty }
         pet.propBooks = max(1, min(5, subjects.count))
         pet.studyMinutes = state == .off ? -1 : Int(elapsed / 60)
@@ -457,6 +465,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     // ---- My desk pet (2026-12-05) -----------------------------------------------------------------
     private var studiedMinutes = 0 // every minute in the records since the stars began (AnimalShop.start): the stars come from it (updateProps)
+    private var todayMinutes = 0   // and today's: the pet room's play tickets, daily draw and homework
     private var animalRoom: AnimalRoomWindow?
     private var animalViews: [AnimalViewWindow] = [] // friends' pets up close, kept while open
 
@@ -480,7 +489,8 @@ final class AppController: NSObject, NSMenuDelegate {
         updateProps()
         NSApp.activate(ignoringOtherApps: true)
         if let open = animalRoom, open.isVisible || open.isMiniaturized { open.deminiaturize(nil); open.makeKeyAndOrderFront(nil); return }
-        let window = AnimalRoomWindow(minutes: { [unowned self] in self.studiedMinutes }, start: tab)
+        let window = AnimalRoomWindow(minutes: { [unowned self] in self.studiedMinutes }, start: tab,
+                                      today: { [unowned self] in self.updateProps(); return self.todayMinutes })
         window.changed = { [unowned self] in self.animalChanged() }
         animalRoom = window
         window.makeKeyAndOrderFront(nil)
@@ -1134,6 +1144,8 @@ final class AppController: NSObject, NSMenuDelegate {
         let sent: [String: Any] = ["from": myId, "name": nickname, "look": pet.look.girl ? "girl" : "boy", "style": pet.look.code, "message": message, "at": Room.serverTime]
         if FriendInteractions.isNote(message) && FriendInteractions.keepsNotes(mate.version) { room.leaveNote(mate.id, sent) } else { room.poke(mate.id, sent) }
         room.log(to: mate.id, Room.logLine(from: myId, name: nickname, to: mate.id, toName: mate.name, message: message, typed: typed, at: Room.serverTime))
+        // The pet room's homework: a word to a friend today.
+        safely("펫 저장") { if try AnimalShop.mark(AnimalShop.said) { profileDirty = deviceSync != nil; profileEdit += 1; animalRoom?.reload() } }
         pet.goVisit(mate.name, message: !here ? message + "\n" + Room.offPokeHint : FriendInteractions.isSeatInvite(message) ? message + "\n받아 줬는지는 알 수 없어요" : message,
                     seat: pet.cellOf(mate.id),
                     retort: !here || mate.state != "studying" ? "" : FriendInteractions.isWhatStudy(message) ? FriendInteractions.answer(mate.subject, mate.minutes) : FriendInteractions.isBorrow(message) ? FriendInteractions.handOver

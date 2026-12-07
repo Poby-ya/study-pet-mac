@@ -6,7 +6,9 @@ enum SocialProfile {
   // The desk pet (2026-12-05): what it is, what was bought, its put-away switch, the wardrobe's locks. The balance is never stored.
   ("pet","animal"),("petOwn","animalOwn"),("petTreats","animalTreats"),("petOff","animalOff"),("petLocks","animalLocks"),
   // When the stars began (v0.10): every device counts from the same moment.
-  ("petSince","animalSince")]
+  ("petSince","animalSince"),
+  // Stars from play and lost bets, today's play, the pet room's look, the second pet (2026-12-07).
+  ("petExtra","animalExtra"),("petPlay","animalPlay"),("petRoom","animalRoom"),("pet2","animal2")]
  static func capture() -> [String:Any] {Dictionary(uniqueKeysWithValues:fields.map{($0.0,Settings.get($0.1) as Any)})}
  // 1024, not 128: what the pet owns outgrew 128 characters with v0.10's items.
  static func apply(_ profile: [String:Any]) throws {

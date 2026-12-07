@@ -150,6 +150,8 @@ final class AnimalStage: NSView {
     }
 
     private func say(_ text: String) { said = text; saidAt = elapsed }
+    /// What the pet says after a game or a bet.
+    func speak(_ text: String) { touched = true; say(text); needsDisplay = true }
     private var stroking: Bool { travel >= 14 }
 
     override func mouseDown(with event: NSEvent) {
@@ -221,31 +223,18 @@ final class AnimalStage: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let w = bounds.width, h = bounds.height, floorY = h * 0.74, trimH: CGFloat = 8
-        NSGradient(starting: Sprites.color(0xFEF7EB), ending: Sprites.color(0xFAECD8))?.draw(in: NSRect(x: 0, y: 0, width: w, height: floorY), angle: 90)
-        Sprites.color(0xF0DCC2).withAlphaComponent(0.55).setFill()
-        var y: CGFloat = 16
-        while y < floorY - trimH - 6 {
-            var x = CGFloat(Int(y / 28) % 2) * 14 + 12
-            while x < w { NSBezierPath(ovalIn: NSRect(x: x, y: y, width: 4, height: 4)).fill(); x += 28 }
-            y += 28
-        }
-        Sprites.color(0xFFFDF6).withAlphaComponent(0.22).setFill()
-        NSBezierPath(ovalIn: NSRect(x: w * 0.24, y: h * 0.08, width: w * 0.52, height: floorY * 0.9)).fill()
-        Sprites.color(0xF5E3CA).setFill(); NSRect(x: 0, y: floorY - trimH, width: w, height: trimH).fill()
-        Sprites.color(0xE2C8A6).setStroke()
-        let trimLine = NSBezierPath(); trimLine.lineWidth = 1; trimLine.move(to: NSPoint(x: 0, y: floorY - trimH)); trimLine.line(to: NSPoint(x: w, y: floorY - trimH)); trimLine.stroke()
-        NSGradient(starting: Sprites.color(0xEBCBA0), ending: Sprites.color(0xDFBA8A))?.draw(in: NSRect(x: 0, y: floorY, width: w, height: h - floorY), angle: 90)
-        let seam = NSBezierPath(); seam.lineWidth = 2; Sprites.color(0xCFA676).setStroke()
-        seam.move(to: NSPoint(x: 0, y: floorY)); seam.line(to: NSPoint(x: w, y: floorY))
-        var sx: CGFloat = 34
-        while sx < w { seam.move(to: NSPoint(x: sx, y: floorY + (h - floorY) * 0.52)); seam.line(to: NSPoint(x: sx + 34, y: floorY + (h - floorY) * 0.52)); sx += 92 }
-        seam.stroke()
+        let w = bounds.width, h = bounds.height, floorY = h * 0.74
+        let decor = animal?.room ?? [0, 0, 0, 0, 0]
+        let wallpaper = AnimalArt.item("wall", decor[0])
+        let night = Self.dark(wallpaper)
+        Self.paintRoom(w: w, h: h, floorY: floorY, wall: wallpaper, ground: AnimalArt.item("floor", decor[1]))
 
         let size = min(h * 0.88, w * 0.60)
         let lift: CGFloat = h > size * 1.22 ? 1.13 : 1.03
         let box = NSRect(x: (w - size) / 2, y: h - size * lift, width: size, height: size)
         let t = elapsed
+        // The room's window hangs right of the pet, under the corner badge.
+        if decor[2] != 0 { AnimalPortrait.drawIcon("win", decor[2], box: NSRect(x: box.maxX + size * 0.10, y: floorY * 0.22, width: size * 0.38, height: size * 0.38)) }
         let pet = NSRect(x: box.minX + size * 0.2, y: box.minY + size * 0.14, width: size * 0.6, height: size * 0.82)
         let bowl = bowlOut && !mini ? NSRect(x: box.minX + size * 0.72, y: box.minY + size * 0.83, width: size * 0.26, height: size * 0.16) : .zero
         headAt = NSPoint(x: box.minX + size * 0.5, y: box.minY + size * 0.34)
@@ -285,6 +274,8 @@ final class AnimalStage: NSView {
 
             if mini { drawMini(a.atDesk, now: now, t: t, box: box) }
             else { AnimalPortrait.draw(a, mood: mood, t: t, since: since, box: box, bowlOut: bowlOut, look: look, treatId: mood.hasPrefix("treat:") ? treatId : 0) }
+            // Its toy on the floor, right of the bowl.
+            if !mini && a.room[3] != 0 { AnimalPortrait.drawIcon("toy", a.room[3], box: NSRect(x: box.maxX + size * 0.05, y: box.minY + size * 0.72, width: size * 0.25, height: size * 0.25)) }
             if fullness { drawFullnessBadge(a, now: now) }
         }
         if nameTag, let named = animal { drawNameTag(named.name, box: box) }
@@ -297,7 +288,7 @@ final class AnimalStage: NSView {
             let hintY: CGFloat = fullness ? 67 : 38
             let hintW: CGFloat = box.minY < 80 ? max(120, box.minX - 18) : w - 28
             (hint as NSString).draw(in: NSRect(x: 14, y: hintY, width: hintW, height: 46),
-                                    withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Sprites.color(0x8C735D)])
+                                    withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Sprites.color(night ? 0xD8D4EC : 0x8C735D)])
         }
         let ink = PetWindow.ink
         if mini {
@@ -309,7 +300,115 @@ final class AnimalStage: NSView {
         // The caption stops short of the corner badge instead of running under it.
         let right = corner.isEmpty ? w - 14 : drawCornerBadge(corner, width: w) - 8
         let cut = NSMutableParagraphStyle(); cut.lineBreakMode = .byTruncatingTail
-        (caption as NSString).draw(in: NSRect(x: 14, y: 10, width: max(40, right - 14), height: 22), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: ink, .paragraphStyle: cut])
+        (caption as NSString).draw(in: NSRect(x: 14, y: 10, width: max(40, right - 14), height: 22), withAttributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: night ? NSColor.white : ink, .paragraphStyle: cut])
+    }
+
+    private static func hexValue(_ item: AnimalArt.Item?, _ key: String, _ fallback: Int) -> Int {
+        guard let text = item?.style[key], text.count == 7, let value = Int(text.dropFirst(), radix: 16) else { return fallback }
+        return value
+    }
+    private static func hex(_ item: AnimalArt.Item?, _ key: String, _ fallback: Int) -> NSColor { Sprites.color(hexValue(item, key, fallback)) }
+    /// A night wallpaper: what is written on the wall turns light. Lightness as Windows' GetBrightness: (max + min) / 2.
+    static func dark(_ wall: AnimalArt.Item?) -> Bool {
+        guard wall != nil else { return false }
+        let v = hexValue(wall, "a", 0xFFFFFF)
+        let parts = [(v >> 16) & 255, (v >> 8) & 255, v & 255]
+        return Double(parts.max()! + parts.min()!) / 510 < 0.45
+    }
+    private static func oval(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) { NSBezierPath(ovalIn: NSRect(x: x, y: y, width: w, height: h)).fill() }
+    private static func block(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) { NSBezierPath(rect: NSRect(x: x, y: y, width: w, height: h)).fill() }
+
+    /// The room behind the pet (2026-12-07): the wall down to floorY, the boards below it. With no wallpaper or floor of its
+    /// own (0 in "animalRoom") it is the cream dots and oak boards it always was. A cell's swatch is the same paint, wall
+    /// only or floor only (Windows: PaintRoom).
+    static func paintRoom(w: CGFloat, h: CGFloat, floorY: CGFloat, wall: AnimalArt.Item?, ground: AnimalArt.Item?) {
+        let trimH: CGFloat = 8
+        if floorY > 1 {
+            NSGradient(starting: hex(wall, "a", 0xFEF7EB), ending: hex(wall, "b", 0xFAECD8))?.draw(in: NSRect(x: 0, y: 0, width: w, height: floorY), angle: 90)
+            let pattern = wall?.style["pattern"] ?? "dot"
+            let bottom = floorY - trimH - 6, band: CGFloat = 16, gap: CGFloat = 36
+            hex(wall, "mark", 0xF0DCC2).withAlphaComponent(wall == nil ? 0.55 : 0.78).setFill()
+            if pattern == "stripe" || pattern == "check" {
+                var x: CGFloat = 10
+                while x < w { block(x, 0, band, floorY - trimH); x += gap }
+            }
+            if pattern == "check" {
+                var y: CGFloat = 10
+                while y + band < bottom { block(0, y, w, band); y += gap }
+            }
+            if pattern == "dot" || pattern == "star" || pattern == "cloud" {
+                let step: CGFloat = pattern == "dot" ? 28 : pattern == "star" ? 46 : 132
+                let rows: CGFloat = pattern == "cloud" ? 50 : step
+                var y: CGFloat = 16, row = 0
+                while y < bottom {
+                    var x = CGFloat(row % 2) * (step / 2) + 12, n = 0
+                    while x < w {
+                        if pattern == "dot" { oval(x, y, 4, 4) }
+                        else if pattern == "cloud" { oval(x, y + 6, 26, 12); oval(x + 9, y, 24, 17); oval(x + 24, y + 7, 22, 11) }
+                        else if (n + row) % 2 == 1 { oval(x, y, 3, 3) }
+                        else {
+                            let r: CGFloat = 6, q = r * 0.28, star = NSBezierPath()
+                            let points = [NSPoint(x: x, y: y - r), NSPoint(x: x + q, y: y - q), NSPoint(x: x + r, y: y), NSPoint(x: x + q, y: y + q),
+                                          NSPoint(x: x, y: y + r), NSPoint(x: x - q, y: y + q), NSPoint(x: x - r, y: y), NSPoint(x: x - q, y: y - q)]
+                            star.move(to: points[0]); for p in points.dropFirst() { star.line(to: p) }; star.close(); star.fill()
+                        }
+                        x += step; n += 1
+                    }
+                    y += rows; row += 1
+                }
+            }
+            // The sunlit patch: not on a night wall, and not in a cell's swatch (wall only).
+            if !dark(wall) && h - floorY >= 1 {
+                Sprites.color(0xFFFDF6).withAlphaComponent(0.22).setFill()
+                oval(w * 0.24, h * 0.08, w * 0.52, floorY * 0.9)
+            }
+            hex(wall, "trim", 0xF5E3CA).setFill(); block(0, floorY - trimH, w, trimH)
+            hex(wall, "line", 0xE2C8A6).setStroke()
+            let trimLine = NSBezierPath(); trimLine.lineWidth = 1; trimLine.move(to: NSPoint(x: 0, y: floorY - trimH)); trimLine.line(to: NSPoint(x: w, y: floorY - trimH)); trimLine.stroke()
+        }
+        if h - floorY < 1 { return }
+        NSGradient(starting: hex(ground, "a", 0xEBCBA0), ending: hex(ground, "b", 0xDFBA8A))?.draw(in: NSRect(x: 0, y: floorY, width: w, height: h - floorY), angle: 90)
+        let seamColor = hex(ground, "seam", 0xCFA676), boards = ground?.style["pattern"] ?? "plank"
+        let seam = NSBezierPath(); seam.lineWidth = 2; seamColor.setStroke()
+        if boards == "plank" {
+            let midY = floorY + (h - floorY) * 0.52
+            var x: CGFloat = 34
+            while x < w { seam.move(to: NSPoint(x: x, y: midY)); seam.line(to: NSPoint(x: x + 34, y: midY)); x += 92 }
+        } else if boards == "tile" {
+            seamColor.withAlphaComponent(0.43).setFill()
+            let side: CGFloat = 34
+            var top = floorY, row = 0
+            while top < h {
+                var x = CGFloat(row % 2) * side
+                while x < w { block(x, top, side, min(side, h - top)); x += side * 2 }
+                top += side; row += 1
+            }
+        } else if boards == "grass" {
+            var x: CGFloat = 14, n = 0
+            while x < w {
+                let y = floorY + (h - floorY) * (0.34 + CGFloat(n % 3) * 0.22)
+                seam.move(to: NSPoint(x: x, y: y)); seam.line(to: NSPoint(x: x - 3, y: y - 6))
+                seam.move(to: NSPoint(x: x, y: y)); seam.line(to: NSPoint(x: x + 3, y: y - 7))
+                x += 38; n += 1
+            }
+        }
+        seam.move(to: NSPoint(x: 0, y: floorY)); seam.line(to: NSPoint(x: w, y: floorY))
+        seam.stroke()
+    }
+
+    /// The name tag in its style (the room's "tag"; none: the wooden one it always was). The pet room's cells draw it too.
+    static func drawTag(_ tag: NSRect, style: AnimalArt.Item?, hovered: Bool, editing: Bool) {
+        let stand = NSBezierPath(); stand.lineWidth = 3; hex(style, "stand", 0x9E663C).setStroke()
+        stand.move(to: NSPoint(x: tag.midX, y: tag.maxY)); stand.line(to: NSPoint(x: tag.midX, y: tag.maxY + 10)); stand.stroke()
+        let fill = hex(style, "fill", 0xF6DCAD)
+        let plate = NSBezierPath(roundedRect: tag, xRadius: 7, yRadius: 7)
+        (editing ? NSColor.white : hovered ? (fill.blended(withFraction: 0.5, of: .white) ?? fill) : fill).setFill(); plate.fill()
+        plate.lineWidth = 2; (hovered ? PetText.board : hex(style, "edge", 0x7A4E36)).setStroke(); plate.stroke()
+    }
+    static func tagInk(_ style: AnimalArt.Item?) -> NSColor { hex(style, "ink", 0x3A2E39) }
+    static func tagMark(_ style: AnimalArt.Item?) -> String {
+        guard let mark = style?.style["mark"], !mark.isEmpty else { return "" }
+        return mark + " "
     }
 
     private func drawFullnessBadge(_ a: Animal, now: Int64) {
@@ -442,18 +541,15 @@ final class AnimalStage: NSView {
     }
 
     private func drawNameTag(_ name: String, box: NSRect) {
-        let text = (name.isEmpty ? "이름 짓기" : name) + (nameClicked != nil ? "  ✎" : "")
-        let words = NSAttributedString(string: text, attributes: [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: name.isEmpty ? Sprites.color(0x9A7050) : PetWindow.ink])
+        let style = AnimalArt.item("tag", animal?.room[4] ?? 0)
+        let text = Self.tagMark(style) + (name.isEmpty ? "이름 짓기" : name) + (nameClicked != nil ? "  ✎" : "")
+        let inkColor = !name.isEmpty ? Self.tagInk(style) : style != nil ? Self.tagInk(style).withAlphaComponent(0.67) : Sprites.color(0x9A7050)
+        let words = NSAttributedString(string: text, attributes: [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: inkColor])
         let size = editingName ? NSAttributedString(string: String(repeating: "가", count: Animal.nameLength) + " ", attributes: [.font: NSFont.boldSystemFont(ofSize: 13)]).size() : words.size()
         var tag = NSRect(x: box.minX + box.width * 0.2 - size.width - 18, y: box.minY + box.height * 0.62, width: size.width + 18, height: size.height + 9)
         if tag.minX < 10 { tag.origin.x = 10 }
         nameRect = tag
-        let hov = hoverZone == 2 && nameClicked != nil
-        let stand = NSBezierPath(); stand.lineWidth = 3; Sprites.color(0x9E663C).setStroke()
-        stand.move(to: NSPoint(x: tag.midX, y: tag.maxY)); stand.line(to: NSPoint(x: tag.midX, y: tag.maxY + 10)); stand.stroke()
-        let plate = NSBezierPath(roundedRect: tag, xRadius: 7, yRadius: 7)
-        (editingName ? NSColor.white : hov ? Sprites.color(0xFFEBBE) : Sprites.color(0xF6DCAD)).setFill(); plate.fill()
-        plate.lineWidth = 2; (hov ? PetText.board : Sprites.color(0x7A4E36)).setStroke(); plate.stroke()
+        Self.drawTag(tag, style: style, hovered: hoverZone == 2 && nameClicked != nil, editing: editingName)
         if !editingName { words.draw(at: NSPoint(x: tag.minX + 9, y: tag.minY + 4)) }
     }
 
@@ -508,6 +604,27 @@ final class AnimalCell: NSView {
         } else if sparkle {
             PetText.star(at: NSPoint(x: 12, y: 12), radius: 5)
         }
+        let icon = NSRect(x: 8, y: 8, width: bounds.width - 16, height: bounds.height - 46)
+        if let pet {
+            AnimalPortrait.draw(pet, mood: "idle", t: 1.5, since: 99, box: NSRect(x: icon.minX + (icon.width - icon.height) / 2, y: icon.minY, width: icon.height, height: icon.height), bowlOut: false, twinkle: false)
+        } else if slot == "wall" || slot == "floor" {
+            // A swatch of the room's own paint, wall only or floor only.
+            let item = AnimalArt.item(slot, id)
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(roundedRect: icon, xRadius: 6, yRadius: 6).addClip()
+            let move = NSAffineTransform(); move.translateX(by: icon.minX, yBy: icon.minY); move.concat()
+            AnimalStage.paintRoom(w: icon.width, h: icon.height, floorY: slot == "wall" ? icon.height : 0, wall: slot == "wall" ? item : nil, ground: slot == "floor" ? item : nil)
+            NSGraphicsContext.restoreGraphicsState()
+        } else if slot == "tag" {
+            let item = AnimalArt.item(slot, id)
+            let tag = NSRect(x: icon.minX + icon.width * 0.14, y: icon.minY + icon.height * 0.22, width: icon.width * 0.72, height: icon.height * 0.42)
+            AnimalStage.drawTag(tag, style: item, hovered: false, editing: false)
+            drawLine(AnimalStage.tagMark(item) + "이름", font: .boldSystemFont(ofSize: 11), color: AnimalStage.tagInk(item), in: tag)
+        } else if id == 0 && slot != "bowl" {
+            let none = NSAttributedString(string: "없음", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Sprites.color(0xA89C90)])
+            none.draw(at: NSPoint(x: icon.midX - none.size().width / 2, y: icon.midY - none.size().height / 2))
+        } else { AnimalPortrait.drawIcon(slot, id, box: icon) }
+        // The tick goes over the picture: a wallpaper's swatch fills its corner.
         if tick {
             let d: CGFloat = 18, dot = NSRect(x: bounds.width - d - 5, y: 5, width: d, height: d)
             PetText.board.setFill(); NSBezierPath(ovalIn: dot).fill()
@@ -517,13 +634,6 @@ final class AnimalCell: NSView {
             mark.line(to: NSPoint(x: dot.minX + d * 0.74, y: dot.minY + d * 0.34))
             NSColor.white.setStroke(); mark.stroke()
         }
-        let icon = NSRect(x: 8, y: 8, width: bounds.width - 16, height: bounds.height - 46)
-        if let pet {
-            AnimalPortrait.draw(pet, mood: "idle", t: 1.5, since: 99, box: NSRect(x: icon.minX + (icon.width - icon.height) / 2, y: icon.minY, width: icon.height, height: icon.height), bowlOut: false, twinkle: false)
-        } else if id == 0 && slot != "bowl" {
-            let none = NSAttributedString(string: "없음", attributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: Sprites.color(0xA89C90)])
-            none.draw(at: NSPoint(x: icon.midX - none.size().width / 2, y: icon.midY - none.size().height / 2))
-        } else { AnimalPortrait.drawIcon(slot, id, box: icon) }
         let middle = NSMutableParagraphStyle(); middle.alignment = .center; middle.lineBreakMode = .byTruncatingTail
         (caption as NSString).draw(in: NSRect(x: 2, y: bounds.height - 38, width: bounds.width - 4, height: 18),
                                    withAttributes: [.font: NSFont.boldSystemFont(ofSize: 11), .foregroundColor: dim ? Sprites.color(0x9E9286) : PetWindow.ink, .paragraphStyle: middle])
@@ -554,31 +664,35 @@ final class BannerCardView: NSView {
 /// and two-step breed/coat adoption (Windows: AnimalRoomWindow).
 final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     let stage = AnimalStage()
-    private static let pages = ["dress", "food", "pets"]
-    private let tabs = NSSegmentedControl(labels: ["✨ 꾸미기", "🍚 밥·간식", "🐾 펫 바꾸기"], trackingMode: .selectOne, target: nil, action: nil)
+    private static let pages = ["dress", "food", "play", "pets"]
+    private let tabs = NSSegmentedControl(labels: ["✨ 꾸미기", "🍚 밥·간식", "🎮 놀이", "🐾 펫 바꾸기"], trackingMode: .selectOne, target: nil, action: nil)
     private let body = FlippedView()
     private let scroll = NSScrollView()
     private let status = NSTextField(labelWithString: "")
     private let buy = NSButton(title: "", target: nil, action: nil), other = NSButton(title: "", target: nil, action: nil)
-    private let minutes: () -> Int
+    private let minutes: () -> Int, today: () -> Int // stars' minutes since they began; minutes studied today (the play tab's tickets)
+    private var news = ""        // said once in the footer by the next build: what a box, a game or a bet gave
+    private var adopting = false // the coat picked next is a second pet's, and mine goes to rest
     private var page: String
     private var slot = "hat"
     private var pickKind = -1
     private var nameField: NSTextField?
+    private var savingName = false
     private var scrollTarget: NSRect?
     func pick(_ kind: Int) { pickKind = kind; build() }
     func show(_ kind: String) { slot = kind; trying = nil; build() }
-    var trying: (slot: String, id: Int)? { didSet { if let t = trying, t.slot != "treat" { slot = t.slot }; rebuild() } }
+    var trying: (slot: String, id: Int)? { didSet { if let t = trying, t.slot != "treat" && t.slot != "coat" { slot = t.slot }; rebuild() } }
     var deskOutfit = false { didSet { rebuild() } }
     var changed: () -> Void = {}
 
-    private static var current: Animal? { Animal.parse(Settings.get("animal")) }
+    private static var current: Animal? { AnimalShop.mine() }
     private static var now: Int64 { Int64(Date().timeIntervalSince1970) }
-    private static let slotTitles = ["hat": "모자", "neck": "목·망토", "bed": "방석", "bowl": "밥그릇", "house": "집"]
+    private static let slotTitles = ["hat": "모자", "neck": "목·망토", "bed": "방석", "bowl": "밥그릇", "house": "집",
+                                     "wall": "벽지", "floor": "바닥", "win": "창문", "toy": "장난감", "tag": "팻말"]
     private static let quiet = Sprites.color(0x827060)
 
-    init(minutes: @escaping () -> Int, start: String = "dress") {
-        self.minutes = minutes
+    init(minutes: @escaping () -> Int, start: String = "dress", today: @escaping () -> Int = { 0 }) {
+        self.minutes = minutes; self.today = today
         page = Self.current == nil ? "pets" : start
         let height = min(700, (NSScreen.main?.visibleFrame.height ?? 760) - 40)
         super.init(contentRect: NSRect(x: 0, y: 0, width: 656, height: height), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -588,7 +702,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         stage.frame = NSRect(x: 0, y: 0, width: 656, height: 260); root.addSubview(stage)
         stage.nameClicked = { [weak self] in self?.editName() }
         stage.bowlClicked = { [weak self] in self?.feed() }
-        tabs.target = self; tabs.action = #selector(tabChanged(_:)); tabs.frame = NSRect(x: 16, y: 268, width: 340, height: 28); root.addSubview(tabs)
+        tabs.target = self; tabs.action = #selector(tabChanged(_:)); tabs.frame = NSRect(x: 16, y: 268, width: 440, height: 28); root.addSubview(tabs)
         scroll.frame = NSRect(x: 0, y: 304, width: 656, height: height - 304 - 52); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         scroll.documentView = body; root.addSubview(scroll)
         status.frame = NSRect(x: 16, y: height - 40, width: 368, height: 22); status.textColor = PetWindow.ink; status.lineBreakMode = .byTruncatingTail; root.addSubview(status)
@@ -599,12 +713,13 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     private var balance: Int { AnimalShop.balance(minutes()) }
-    private func save(_ a: Animal) { store { try Settings.set("animal", a.code) } }
+    var stars: Int { balance }
+    private func save(_ a: Animal) { store { try AnimalShop.write(a) } }
     private func store(_ write: () throws -> Void) {
         do { try write(); changed() }
         catch { let alert = NSAlert(); alert.messageText = "펫 저장 실패"; alert.informativeText = error.localizedDescription; alert.runModal() }
     }
-    func reload() { rebuild() }
+    func reload() { if !savingName { rebuild() } }
     func playTreat(_ id: Int) {
         guard let t = AnimalArt.treat(id) else { return }
         stage.animal = Self.current
@@ -624,9 +739,18 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         queued = true
         DispatchQueue.main.async { [weak self] in guard let self else { return }; self.queued = false; self.build() }
     }
-    @objc private func tabChanged(_ sender: NSSegmentedControl) { page = Self.pages[sender.selectedSegment]; trying = nil }
-    @objc private func outfitChanged(_ sender: NSSegmentedControl) { trying = nil; deskOutfit = sender.selectedSegment == 1 }
-    @objc private func slotChanged(_ sender: NSSegmentedControl) { slot = (deskOutfit ? Animal.slots : Animal.roomSlots)[sender.selectedSegment]; trying = nil }
+    @objc private func tabChanged(_ sender: NSSegmentedControl) { page = Self.pages[sender.selectedSegment]; adopting = false; trying = nil }
+    /// 꾸미기's three groups (user, 2026-12-07: fewer buttons at first, like with like): the outfit up close, the outfit
+    /// at the desk, and the room itself (wall, floor, window, toy, name tag). Each shows one short row of its own kinds.
+    private var decorating: Bool { !deskOutfit && Animal.decorSlots.contains(slot) }
+    private var dressSlots: [String] { decorating ? Animal.decorSlots : deskOutfit ? Animal.slots : Animal.roomSlots }
+    @objc private func outfitChanged(_ sender: NSSegmentedControl) {
+        let group = sender.selectedSegment
+        slot = group == 2 ? "wall" : decorating ? "hat" : slot
+        trying = nil; deskOutfit = group == 1
+    }
+    @objc private func slotChanged(_ sender: NSSegmentedControl) { slot = dressSlots[sender.selectedSegment]; trying = nil }
+    @objc private func sectionChanged(_ sender: NSSegmentedControl) { section = Self.sections[sender.selectedSegment]; rebuild() }
 
     private var cursor = NSPoint(x: 16, y: 10), rowHeight: CGFloat = 0, margin: CGFloat = 16, rightmost: CGFloat = 0
     private var limit: CGFloat { scroll.contentSize.width - margin }
@@ -642,15 +766,15 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     private func heading(_ text: String) { newRow(12); place(label(text, bold: true)); newRow(4) }
 
-    func build() {
-        let a = Self.current
-        if a == nil { page = "pets" }
-        tabs.isHidden = a == nil
-        tabs.selectedSegment = Self.pages.firstIndex(of: page) ?? 0
+    private func updateStage(_ a: Animal?) {
         var shown = a ?? Animal(kind: max(0, pickKind), fedAt: Self.now - 3600)
-        let previewingKind = page == "pets" && pickKind >= 0 && a != nil && pickKind != a!.kind
+        var previewingKind = page == "pets" && pickKind >= 0 && a != nil && pickKind != a!.kind
         if previewingKind, let cur = a {
-            shown = Animal(kind: pickKind, fedAt: Self.now - 3600, hat: cur.hat, neck: cur.neck, bed: cur.bed, bowl: cur.bowl, house: cur.house)
+            shown = Animal(kind: pickKind, fedAt: Self.now - 3600, hat: cur.hat, neck: cur.neck, bed: cur.bed, bowl: cur.bowl, house: cur.house, room: cur.room)
+        }
+        // A rare coat being looked at before it is bought.
+        if page == "pets", let cur = a, let t = trying, t.slot == "coat", t.id >= 1, t.id <= AnimalArt.kinds.count {
+            shown = cur; shown.kind = t.id - 1; shown.design = AnimalArt.kinds[t.id - 1].designs.count - 1; previewingKind = true
         }
         if page == "dress", let t = trying { shown = shown.with(t.slot, t.id, desk: deskOutfit) }
         stage.animal = shown
@@ -664,29 +788,56 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             : (!a!.name.isEmpty ? "\(a!.name) · \(a!.fullTitle)" : a!.fullTitle)
         stage.corner = "\(AnimalShop.star) \(PetText.grouped(balance))"
         stage.needsDisplay = true
+    }
+
+    func build() {
+        let a = Self.current
+        if a == nil { page = "pets" }
+        if page != "play" { endGame() }
+        else if let board = game, board.superview != nil { updateStage(a); return } // a game in play keeps its board
+        tabs.isHidden = a == nil
+        tabs.selectedSegment = Self.pages.firstIndex(of: page) ?? 0
+        updateStage(a)
         body.subviews.forEach { $0.removeFromSuperview() }
         cursor = NSPoint(x: 16, y: 10); rowHeight = 0; margin = 16; scrollTarget = nil
         buy.isHidden = true; other.isHidden = true; status.stringValue = ""
-        if let a, page == "dress" { dress(a) } else if let a, page == "food" { food(a) } else { pets(a) }
+        buy.keyEquivalent = stage.editingName ? "" : "\r"
+        if let a, page == "dress" { dress(a) } else if let a, page == "food" { food(a) } else if let a, page == "play" { play(a) } else { pets(a) }
+        if !news.isEmpty { status.stringValue = news; news = "" }
         newRow()
         body.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(cursor.y + 16, scroll.contentSize.height))
         if let target = scrollTarget { body.scrollToVisible(target) }
     }
 
+    override func sendEvent(_ event: NSEvent) {
+        if stage.editingName, let field = nameField, event.type == .leftMouseDown || event.type == .rightMouseDown {
+            let inStage = stage.convert(event.locationInWindow, from: nil)
+            if !field.frame.contains(inStage) {
+                let onStage = stage.bounds.contains(inStage)
+                finishName(keep: true)
+                if onStage { return }
+            }
+        }
+        super.sendEvent(event)
+    }
+
     private func editName() {
-        guard let a = Self.current, nameField == nil else { return }
+        guard let a = Self.current, nameField == nil, stage.nameTag else { return }
         // Typed right on the tag: it widens to fit the longest name and a borderless field sits inside it (2026-12-06).
-        stage.editingName = true; stage.display()
+        stage.editingName = true; stage.needsDisplay = true; stage.displayIfNeeded()
         let r = stage.nameRect
+        let bw = max(60, r.width - 16)
         let field = NSTextField(string: a.name)
         field.isBordered = false; field.drawsBackground = true; field.backgroundColor = .white; field.focusRingType = .none
-        field.font = .boldSystemFont(ofSize: 13); field.frame = NSRect(x: r.minX + 9, y: r.midY - 9, width: r.width - 16, height: 18)
+        field.font = .boldSystemFont(ofSize: 13); field.frame = NSRect(x: r.minX + 8, y: r.midY - 9, width: bw, height: 18)
         field.delegate = self; field.target = self; field.action = #selector(nameEntered(_:))
+        buy.keyEquivalent = ""
         stage.addSubview(field); nameField = field
-        makeFirstResponder(field); field.selectText(nil)
+        makeFirstResponder(field); field.currentEditor()?.selectAll(nil)
     }
     @objc private func nameEntered(_ sender: NSTextField) { finishName(keep: true) }
-    func windowWillClose(_ notification: Notification) { finishName(keep: true) }
+    func windowWillClose(_ notification: Notification) { finishName(keep: true); betWindow?.close(); endGame() }
+    func windowDidResignKey(_ notification: Notification) { finishName(keep: true) }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard control === nameField, selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
         finishName(keep: false); return true
@@ -694,37 +845,30 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     func controlTextDidEndEditing(_ note: Notification) { if (note.object as? NSTextField) === nameField { finishName(keep: true) } }
     private func finishName(keep: Bool) {
         guard let field = nameField else { return }
+        let typed = field.stringValue
         nameField = nil; stage.editingName = false
+        if firstResponder === field.currentEditor() || firstResponder === field { makeFirstResponder(nil) }
+        field.removeFromSuperview()
+        buy.keyEquivalent = "\r"
         if keep, var now = Self.current {
-            let name = Room.cleanName(field.stringValue, max: Animal.nameLength)
-            if name != now.name { now.name = name; save(now) }
+            let name = Room.cleanName(typed, max: Animal.nameLength)
+            if name != now.name {
+                now.name = name
+                savingName = true
+                save(now)
+                savingName = false
+            }
         }
-        DispatchQueue.main.async { [weak self] in field.removeFromSuperview(); self?.stage.needsDisplay = true; self?.rebuild() }
+        updateStage(Self.current)
     }
 
     private func dress(_ a: Animal) {
         let owned = AnimalShop.owned(), balance = self.balance
-        let slots = deskOutfit ? Animal.slots : Animal.roomSlots
-        if !slots.contains(slot) { slot = slots[0] }
-        let locks = Settings.get("animalLocks").split(separator: ",").map(String.init)
-        let prefix = deskOutfit ? "desk" : ""
-        let which = NSSegmentedControl(labels: ["🔍 크게 볼 때 옷", "🖥 책상 위 미니 옷"], trackingMode: .selectOne, target: self, action: #selector(outfitChanged(_:)))
-        which.selectedSegment = deskOutfit ? 1 : 0; which.sizeToFit(); place(which)
-        cursor.x += 8
-        place(ClosureButton("🎲 랜덤 코디") { [unowned self] in
-            guard var next = Self.current else { return }
-            for s in slots where !locks.contains(prefix + s) {
-                let choices = AnimalArt.items.filter { $0.slot == s && owned.contains(s + String($0.id)) }.map(\.id) + [0]
-                next = next.with(s, choices.randomElement() ?? 0, desk: self.deskOutfit)
-            }
-            self.save(next); self.stage.happy(); self.trying = nil
-        })
-        let copy = ClosureButton(deskOutfit ? "↔ 크게 볼 때와 똑같이" : "↔ 책상 위와 똑같이") { [unowned self] in
-            guard var next = Self.current else { return }
-            for s in Animal.slots { next = next.with(s, next.wear(s, desk: !self.deskOutfit), desk: self.deskOutfit) }
-            self.save(next); self.trying = nil
-        }
-        copy.isEnabled = !a.sameOutfits; place(copy)
+        if !dressSlots.contains(slot) { slot = deskOutfit ? Animal.slots[0] : Animal.roomSlots[0] }
+        let decor = decorating, slots = dressSlots
+        let which = NSSegmentedControl(labels: ["🔍 크게 볼 때 옷", "🖥 책상 위 미니 옷", "🏠 방 꾸미기"], trackingMode: .selectOne, target: self, action: #selector(outfitChanged(_:)))
+        which.selectedSegment = decor ? 2 : deskOutfit ? 1 : 0; which.sizeToFit(); place(which)
+        if !decor { cursor.x += 8; place(outfitTools(a, slots, owned)) }
         newRow(10)
         let kinds = NSSegmentedControl(labels: slots.map { s in
             let all = AnimalArt.items.filter { $0.slot == s }
@@ -732,17 +876,10 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         }, trackingMode: .selectOne, target: self, action: #selector(slotChanged(_:)))
         kinds.selectedSegment = slots.firstIndex(of: slot) ?? 0; kinds.sizeToFit(); place(kinds)
         newRow(8)
-        place(label(slot == "house" ? "집은 크게 볼 때 펫 뒤에 놓이고, 책상 위에는 방석만 둬요." : "보유한 아이템은 바로 입히고, 없는 아이템은 눌러서 미리 입어 볼 수 있어요.", color: Self.quiet))
-        let key = prefix + slot
-        place(ClosureButton("🔒 랜덤 코디에서 고정", checkbox: true, on: locks.contains(key)) { [unowned self] in
-            let saved = Settings.get("animalLocks").split(separator: ",").map(String.init).filter { !$0.isEmpty }
-            let next = saved.contains(key) ? saved.filter { $0 != key } : saved + [key]
-            self.store { try Settings.set("animalLocks", next.joined(separator: ",")) }
-        })
-        newRow(6)
         let worn = a.wear(slot, desk: deskOutfit), s = slot
         let none = AnimalCell(); none.slot = s; none.id = 0
-        none.caption = s == "bowl" ? "기본 그릇" : s == "house" ? "집 없음" : "벗기"; none.selected = worn == 0; none.tick = worn == 0; none.note = worn == 0 ? "착용 중" : ""
+        none.caption = s == "bowl" ? "기본 그릇" : s == "house" ? "집 없음" : ["wall", "floor", "tag"].contains(s) ? "기본" : decor ? "없음" : "벗기"
+        none.selected = worn == 0; none.tick = worn == 0; none.note = worn == 0 ? (decor ? "쓰는 중" : "착용 중") : ""
         none.clicked = { [unowned self] in self.wear(s, 0) }
         place(none)
         let rank = { (i: AnimalArt.Item) -> Int in owned.contains(s + String(i.id)) ? 0 : i.price }
@@ -753,12 +890,14 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             let cell = AnimalCell(); cell.slot = s; cell.id = item.id; cell.caption = item.title
             cell.selected = worn == item.id; cell.tick = worn == item.id; cell.trying = on; cell.sparkle = item.sparkle
             cell.dim = !have && item.price > balance
-            cell.note = worn == item.id ? "착용 중" : on ? "입어 보는 중" : have ? "보유함" : "\(AnimalShop.star) \(PetText.grouped(item.price))"
+            cell.note = worn == item.id ? (decor ? "쓰는 중" : "착용 중") : on ? (decor ? "놓아 보는 중" : "입어 보는 중") : have ? "보유함" : "\(AnimalShop.star) \(PetText.grouped(item.price))"
             cell.clicked = { [unowned self] in if have { self.wear(s, item.id) } else { self.trying = on ? nil : (s, item.id) } }
             place(cell)
         }
         guard let t = trying, let tried = AnimalArt.item(t.slot, t.id) else {
-            status.stringValue = "공부 1분마다 \(AnimalShop.star) 1개가 모여요  ·  ★1,200 아이템은 반짝임 효과가 있어요"
+            status.stringValue = decor ? "방 꾸미기는 크게 볼 때 내 화면에만 보여요 (친구가 볼 때는 기본 방)"
+                : slot == "house" ? "집은 크게 볼 때 펫 뒤에 놓이고, 책상 위에는 방석만 둬요"
+                : "가진 것은 눌러서 바로 입히고, 없는 것은 눌러서 미리 입어 봐요"
             return
         }
         buy.isHidden = false; other.isHidden = false; other.title = "원래대로"; other.isEnabled = true
@@ -766,6 +905,36 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         status.stringValue = tried.price <= balance
             ? "\(tried.title) 입어 보는 중 — 바로 사서 입힐 수 있어요!"
             : "\(tried.title) · \(Self.wait(tried.price - balance)) 더 공부하면 살 수 있어요"
+    }
+
+    /// 랜덤 코디, 똑같이 맞추기, 부위 고정: three things about the whole outfit, behind one pull-down button (Windows: OutfitTools).
+    private func outfitTools(_ a: Animal, _ worn: [String], _ owned: Set<String>) -> NSPopUpButton {
+        let prefix = deskOutfit ? "desk" : "", key = prefix + slot
+        let locks = Settings.get("animalLocks").split(separator: ",").map(String.init)
+        let menu = NSMenu(); menu.autoenablesItems = false
+        menu.addItem(NSMenuItem(title: "🎲 코디 도구", action: nil, keyEquivalent: "")) // a pull-down shows its first item as its title
+        menu.addItem(ClosureMenuItem("🎲 랜덤 코디") { [unowned self] in
+            guard var next = Self.current else { return }
+            for s in worn where !locks.contains(prefix + s) {
+                let choices = AnimalArt.items.filter { $0.slot == s && owned.contains(s + String($0.id)) }.map(\.id) + [0]
+                next = next.with(s, choices.randomElement() ?? 0, desk: self.deskOutfit)
+            }
+            self.save(next); self.stage.happy(); self.trying = nil
+        })
+        menu.addItem(ClosureMenuItem(deskOutfit ? "↔ 크게 볼 때와 똑같이" : "↔ 책상 위와 똑같이", enabled: !a.sameOutfits) { [unowned self] in
+            guard var next = Self.current else { return }
+            for s in Animal.slots { next = next.with(s, next.wear(s, desk: !self.deskOutfit), desk: self.deskOutfit) }
+            self.save(next); self.trying = nil
+        })
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem("🔒 랜덤 코디에서 \(Self.slotTitles[slot] ?? slot) 고정", on: locks.contains(key)) { [unowned self] in
+            let next = locks.contains(key) ? locks.filter { $0 != key } : locks + [key]
+            self.store { try Settings.set("animalLocks", next.joined(separator: ",")) }
+            self.rebuild()
+        })
+        let tools = NSPopUpButton(frame: .zero, pullsDown: true)
+        tools.bezelStyle = .rounded; tools.autoenablesItems = false; tools.menu = menu; tools.sizeToFit()
+        return tools
     }
 
     private func wear(_ s: String, _ id: Int) {
@@ -829,7 +998,12 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         else {
             var next = a.with(t.slot, t.id, desk: deskOutfit)
             if a.sameOutfits { next = next.with(t.slot, t.id, desk: !deskOutfit) }
-            store { try AnimalShop.buy(t.slot, t.id); try Settings.set("animal", next.code) }
+            // A rare coat: bought, and worn at once (the pet becomes that kind, keeping its name and outfit).
+            if t.slot == "coat" {
+                guard t.id >= 1, t.id <= AnimalArt.kinds.count else { return }
+                next = a; next.kind = t.id - 1; next.design = AnimalArt.kinds[next.kind].designs.count - 1; pickKind = -1
+            }
+            store { try AnimalShop.buy(t.slot, t.id); try AnimalShop.write(next) }
             trying = nil; stage.happy(); rebuild()
         }
     }
@@ -845,7 +1019,9 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 self.store { try Settings.set("animalOff", Settings.get("animalOff") == "1" ? "" : "1") }
             })
         }
-        heading(a == nil ? "함께 공부할 첫 단짝을 골라 주세요 (언제든 무료로 바꿀 수 있어요)" : "펫 바꾸기 (무료 · 구매한 옷과 간식은 그대로 유지돼요)")
+        let owned = AnimalShop.owned(), balance = self.balance
+        heading(a == nil ? "함께 공부할 첫 단짝을 골라 주세요 (언제든 무료로 바꿀 수 있어요)"
+            : adopting ? "둘째로 데려올 친구를 골라 주세요 (지금 펫은 쉬러 가요)" : "펫 바꾸기 (무료 · 구매한 옷과 간식은 그대로 유지돼요)")
         place(label("① 동물 종류 고르기", bold: true, color: PetText.board)); newRow(4)
         let kind = pickKind >= 0 ? pickKind : a?.kind ?? 0
         for k in 0..<AnimalArt.kinds.count {
@@ -861,22 +1037,664 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         margin = 28; cursor = NSPoint(x: margin, y: top + 8); rightmost = 0
         place(label("② \(AnimalArt.kinds[kind].title) 모습 골라 \(a == nil ? "데려오기" : "바꾸기")", bold: true)); newRow(4)
         for d in 0..<AnimalArt.kinds[kind].designs.count {
+            let design = AnimalArt.kinds[kind].designs[d]
             let isMine = a?.kind == kind && a?.design == d
-            let cell = AnimalCell(); cell.pet = Animal(kind: kind, design: d, fedAt: 0); cell.caption = AnimalArt.kinds[kind].designs[d].title
-            cell.note = isMine ? "함께하는 중" : a == nil ? "데려오기" : "바꾸기"
-            cell.selected = isMine; cell.tick = isMine
+            // Each kind's rare coat is bought once for stars (2026-12-07); until then it can only be looked at.
+            let coat = AnimalArt.item("coat", kind + 1)
+            let locked = design.rare && coat != nil && !owned.contains("coat" + String(kind + 1))
+            let looking = locked && trying?.slot == "coat" && trying?.id == kind + 1
+            let cost = coat?.price ?? 0
+            let cell = AnimalCell(); cell.pet = Animal(kind: kind, design: d, fedAt: 0); cell.caption = design.title
+            cell.note = isMine ? "함께하는 중" : looking ? "보는 중" : locked ? "\(AnimalShop.star) \(PetText.grouped(cost))" : a == nil || adopting ? "데려오기" : "바꾸기"
+            cell.selected = isMine; cell.tick = isMine; cell.trying = looking; cell.sparkle = design.rare; cell.dim = locked && cost > balance
             cell.clicked = { [unowned self] in
+                if locked {
+                    if a == nil { self.news = "특별 털 무늬는 첫 단짝을 데려온 뒤에 별로 살 수 있어요"; self.rebuild(); return }
+                    self.trying = looking ? nil : ("coat", kind + 1); return
+                }
                 var next = Self.current ?? Animal(fedAt: Self.now - 60)
+                // A second pet: mine goes to rest as it is, and a new one comes out bare.
+                let rest = self.adopting ? Self.current?.code : nil
+                if rest != nil { next = Animal(fedAt: Self.now - 60, room: next.room) }
                 next.kind = kind; next.design = d
-                self.save(next); self.stage.happy(); self.pickKind = -1; self.rebuild()
+                if let rest { self.store { try Settings.set("animal2", rest); try AnimalShop.write(next) } } else { self.save(next) }
+                self.adopting = false; self.stage.happy(); self.pickKind = -1; self.trying = nil
             }
             place(cell)
         }
         newRow()
         tray.frame = NSRect(x: 16, y: top, width: rightmost + 12 - 16, height: cursor.y - top + 4)
         margin = 16; cursor = NSPoint(x: margin, y: tray.frame.maxY + 8)
+        if let a { second(a, owned, balance) } // below the choosing it is about (user, 2026-12-07: like with like)
         status.stringValue = a == nil ? "종류를 누르면 위에서 모습을 미리 볼 수 있어요!" : "펫 왼쪽 나무 팻말(✎)을 누르면 이름을 지어 줄 수 있어요."
+        if a != nil, let t = trying, t.slot == "coat", let rare = AnimalArt.item("coat", t.id) {
+            buy.isHidden = false; other.isHidden = false; other.title = "원래대로"; other.isEnabled = true
+            buy.title = "사기 · \(AnimalShop.star) \(PetText.grouped(rare.price))"; buy.isEnabled = rare.price <= balance
+            status.stringValue = rare.price <= balance ? "\(rare.title) — 사면 바로 이 모습이 돼요 (이름과 옷은 그대로)"
+                : "\(rare.title) · \(Self.wait(rare.price - balance)) 더 공부하면 살 수 있어요"
+        }
         if pickKind >= 0 { scrollTarget = tray.frame }
+    }
+
+    /// 둘째 펫 자리 (2026-12-07): a place bought once where a second pet rests. One is out at a time, at the desk and here;
+    /// swapping is free, and each keeps its own name, coat and outfit ("animal2" is a pet's code like "animal"). Windows: Second.
+    private func second(_ a: Animal, _ owned: Set<String>, _ balance: Int) {
+        guard let spot = AnimalArt.item("spot", 1) else { return }
+        heading("🏡 둘째 펫 자리")
+        if !owned.contains("spot1") {
+            let open = ClosureButton("자리 열기 · \(AnimalShop.star) \(PetText.grouped(spot.price))") { [unowned self] in
+                guard self.balance >= spot.price else { return }
+                self.store { try AnimalShop.buy("spot", 1) }
+                self.news = "둘째 펫 자리가 생겼어요 ! 새 친구를 데려와 보세요"; self.stage.happy(); self.rebuild()
+            }
+            open.isEnabled = balance >= spot.price; place(open)
+            note(balance >= spot.price ? "펫을 한 마리 더 키울 수 있어요. 책상에는 한 마리씩 번갈아 나와요."
+                : "펫을 한 마리 더 키울 수 있어요 (\(Self.wait(spot.price - balance)) 더 공부하면 열 수 있어요).", beside: true)
+        } else if let resting = Animal.parse(Settings.get("animal2")) {
+            let cell = AnimalCell(); cell.pet = resting; cell.caption = resting.name.isEmpty ? resting.fullTitle : resting.name; cell.note = "쉬는 중 · 불러오기"
+            cell.clicked = { [unowned self] in
+                guard let mine = Self.current else { return }
+                var out = resting; out.room = mine.room
+                self.store { try Settings.set("animal2", mine.code); try AnimalShop.write(out) }
+                self.pickKind = -1; self.stage.happy(); self.trying = nil
+            }
+            place(cell)
+            note("누르면 지금 펫과 자리를 바꿔요. 둘 다 이름과 옷은 그대로예요.")
+        } else {
+            place(ClosureButton(adopting ? "✓ 위에서 새 친구를 골라 주세요" : "새 친구 데려오기") { [unowned self] in self.adopting.toggle(); self.trying = nil })
+            note("지금 펫은 쉬러 가고 새 친구가 나와요. 옷과 간식은 함께 써요.", beside: true)
+        }
+    }
+
+    /// A quiet line; beside a button it sits on the button's text line.
+    private func note(_ text: String, beside: Bool = false) {
+        let line = label(text, color: Self.quiet)
+        place(line)
+        if beside { line.setFrameOrigin(NSPoint(x: line.frame.minX, y: line.frame.minY + 7)) }
+    }
+
+    // ---- 놀이 (2026-12-07): a daily draw, three ticket games and homework, and a bet in a window of its own. -------
+    // What they pay and how often is AnimalShop's (the same on Windows); this is only the screen (Windows: AnimalPlay.cs).
+    private var game: AnimalGame?
+    private var betWindow: AnimalBetWindow?
+    private static let sections = ["games", "draw", "homework"]
+    private var section = "games" // one part of the tab at a time
+    func show(section part: String) { section = part; build() }
+    var playing: AnimalGame? { game }
+
+    private func endGame() { game?.removeFromSuperview(); game = nil }
+    private static func gave(_ what: String, _ stars: Int, _ given: Int) -> String {
+        given >= stars ? "\(what): \(AnimalShop.star) \(given) 받았어요 !"
+            : given > 0 ? "\(what): \(AnimalShop.star) \(given) 받았어요 (오늘 받을 수 있는 별을 다 채웠어요)"
+            : "\(what): 오늘은 별을 다 받아서 더 받지 못했어요"
+    }
+
+    /// A ticket game on the board. The ticket goes when it starts; its stars come when it ends.
+    func startGame(_ kind: String, seed: UInt64 = 0) {
+        guard let a = Self.current, game == nil, AnimalShop.playsLeft(today()) > 0 else { return }
+        store { try AnimalShop.usePlay() }
+        let board = AnimalGame(kind, a, seed: seed)
+        board.done = { [unowned self] stars in
+            self.game = nil // the next build clears its board away
+            var given = 0
+            if stars > 0 { self.store { given = try AnimalShop.bonus(stars) } }
+            self.news = stars > 0 ? Self.gave("놀이", stars, given) : "아쉬워요 ! 다음엔 더 잘할 수 있어요"
+            if stars > 0 { self.stage.happy() }
+            self.rebuild()
+        }
+        game = board; page = "play"; rebuild()
+    }
+
+    private func play(_ a: Animal) {
+        let studied = today(), state = AnimalShop.play(), left = AnimalShop.playsLeft(studied), balance = self.balance
+        let who = a.name.isEmpty ? a.art.title : a.name
+        if let board = game {
+            heading(board.title)
+            board.frame = NSRect(x: 0, y: 0, width: limit - margin, height: 236)
+            place(board); newRow(6)
+            place(ClosureButton("그만하기 (티켓은 돌아오지 않아요)") { [unowned self] in self.endGame(); self.rebuild() })
+            status.stringValue = board.help
+            return
+        }
+        let drew = (state.flags & AnimalShop.drew) != 0, canDraw = !drew && studied >= AnimalShop.drawAfter
+        let midnight = Int64(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970)
+        let homework: [(title: String, done: Bool, paid: Int)] = [
+            ("오늘 2시간 공부하기 (\(min(studied, AnimalShop.homeworkStudy))/\(AnimalShop.homeworkStudy)분)", studied >= AnimalShop.homeworkStudy, AnimalShop.paidStudy),
+            ("친구에게 한마디 건네기 (응원·쪽지·부르기)", (state.flags & AnimalShop.said) != 0, AnimalShop.paidSaid),
+            ("\(who) 밥 챙겨 주기", a.fedAt >= midnight, AnimalShop.paidFed),
+        ]
+        // One part at a time (user, 2026-12-07: fewer buttons at first, like with like); a dot says stars wait to be taken in it.
+        heading("오늘 받은 별 \(state.earned)/\(AnimalShop.dailyCap)  ·  티켓 \(left)장")
+        let claimable = homework.contains { $0.done && (state.flags & $0.paid) == 0 }
+        let parts = NSSegmentedControl(labels: ["🎮 게임", "🎁 뽑기" + (canDraw ? " •" : ""), "📝 숙제" + (claimable ? " •" : "")],
+                                       trackingMode: .selectOne, target: self, action: #selector(sectionChanged(_:)))
+        parts.selectedSegment = Self.sections.firstIndex(of: section) ?? 0; parts.sizeToFit(); place(parts)
+        cursor.x += 8
+        // 가위바위보 is a window of its own (user, 2026-12-07); it needs no ticket and stands outside the day's cap.
+        place(ClosureButton("✊ 가위바위보 내기…") { [unowned self] in self.openBet() })
+        newRow(10)
+        status.stringValue = "게임·뽑기·숙제로 받는 별은 하루 \(AnimalShop.dailyCap)개까지예요"
+
+        if section == "games" {
+            let games = [("catch", "🍪 간식 받아먹기", "3개 받을 때마다 \(AnimalShop.star) 1 (최대 10)"),
+                         ("shell", "📦 박스 야바위", "숨은 상자를 맞히면 \(AnimalShop.star) \(AnimalShop.shellStars)"),
+                         ("pairs", "🃏 짝 맞추기", "적게 뒤집을수록 \(AnimalShop.star) 5~10")]
+            for (kind, title, pays) in games {
+                let start = ClosureButton(title) { [unowned self] in self.startGame(kind) }
+                start.isEnabled = left > 0; start.setFrameSize(NSSize(width: max(170, start.frame.width), height: start.frame.height))
+                place(start); note(pays, beside: true); newRow(6)
+            }
+            note((left > 0 ? "한 판에 티켓 1장을 써요. " : "티켓이 없어요. ")
+                + "티켓은 오늘 공부 \(AnimalShop.playEvery)분마다 1장, 하루 \(AnimalShop.dailyPlays)장까지 생겨요 (오늘 \(studied)분 공부).")
+        } else if section == "draw" {
+            heading("오늘의 뽑기 (하루 한 번, 무료)")
+            if drew { note("오늘은 이미 열었어요. 내일 또 만나요 !") }
+            else if !canDraw { note("오늘 \(AnimalShop.drawAfter)분 공부하면 상자를 하나 열 수 있어요 (\(studied)/\(AnimalShop.drawAfter)분).") }
+            else {
+                for _ in 0..<3 {
+                    let box = ClosureButton("🎁") { [unowned self] in self.openDraw() }
+                    box.font = .systemFont(ofSize: 22); box.sizeToFit(); place(box)
+                }
+                note("상자 하나를 골라 보세요 (\(AnimalShop.star) 5~30 또는 간식 1개)", beside: true)
+            }
+            // 뽑기 상자: one of the 300s and 600s I don't have yet, for less.
+            heading("아이템 뽑기 상자")
+            let pool = AnimalShop.boxPool().count
+            let lucky = ClosureButton("🎁 상자 열기 · \(AnimalShop.star) \(AnimalShop.boxPrice)") { [unowned self] in self.openBox() }
+            lucky.isEnabled = balance >= AnimalShop.boxPrice && pool > 0; place(lucky)
+            note(pool == 0 ? "상자에서 나올 아이템을 모두 모았어요 !"
+                : balance < AnimalShop.boxPrice ? "\(Self.wait(AnimalShop.boxPrice - balance)) 더 공부하면 열 수 있어요."
+                : "아직 없는 \(AnimalShop.star) 300·600 옷이나 방 꾸미기 중 하나가 나와요.", beside: true)
+        } else {
+            note("하나를 마칠 때마다 \(AnimalShop.star) \(AnimalShop.homeworkStars)개를 받아요. 날마다 새로 생겨요."); newRow(6)
+            for task in homework {
+                let got = (state.flags & task.paid) != 0
+                if task.done && !got {
+                    let claim = ClosureButton("\(AnimalShop.star) \(AnimalShop.homeworkStars) 받기") { [unowned self] in
+                        var given = 0
+                        self.store { given = try AnimalShop.bonus(AnimalShop.homeworkStars, flags: task.paid) }
+                        self.news = Self.gave("숙제", AnimalShop.homeworkStars, given); self.stage.happy(); self.rebuild()
+                    }
+                    claim.setFrameSize(NSSize(width: 104, height: claim.frame.height)); place(claim)
+                    note(task.title, beside: true)
+                } else {
+                    let mark = label(got ? "✓ 받았어요" : "아직이에요", color: got ? PetText.board : Self.quiet)
+                    mark.setFrameSize(NSSize(width: 104, height: mark.frame.height)); place(mark)
+                    note(task.title)
+                }
+                newRow(6)
+            }
+        }
+    }
+
+    /// 뽑기 상자: bought for less than what comes out of it, and used at once.
+    private func openBox() {
+        guard let won = AnimalShop.boxPool().randomElement(), balance >= AnimalShop.boxPrice, let now = Self.current else { return }
+        store { try AnimalShop.openBox(won); try AnimalShop.write(now.with(won.slot, won.id)) }
+        news = "🎁 \(won.title) 당첨 ! 바로 써 봤어요 (\(AnimalShop.star) \(PetText.grouped(won.price))짜리)"
+        stage.happy()
+        slot = won.slot; deskOutfit = false; trying = nil // the 꾸미기 tab opens on it next
+    }
+
+    /// 오늘의 뽑기: a box a day, once I've studied half an hour.
+    private func openDraw() {
+        guard (AnimalShop.play().flags & AnimalShop.drew) == 0 else { return }
+        let prize = AnimalShop.drawPrize(Int.random(in: 0..<100))
+        if prize == 0, let treat = AnimalArt.treats.randomElement() {
+            // Bought at its price and the price given back: a treat for nothing.
+            store { try AnimalShop.buyTreat(treat.id); try AnimalShop.earn(treat.price); try AnimalShop.mark(AnimalShop.drew) }
+            news = "🎁 \(treat.title) 1개가 나왔어요 ! 밥·간식 탭에서 먹여 보세요"
+        } else {
+            var given = 0
+            store { given = try AnimalShop.bonus(prize, flags: AnimalShop.drew) }
+            news = Self.gave("🎁 오늘의 뽑기", prize, given)
+        }
+        stage.happy(); rebuild()
+    }
+
+    /// 가위바위보 (user, 2026-12-07): what a throw did to my stars, said on the stage too. Nothing when the stake can't be played.
+    func bet(_ stake: Int, _ mine: Int, _ theirs: Int, streak: Int = 0) -> (result: Int, change: Int)? {
+        guard let a = Self.current, stake >= 2, stake <= balance else { return nil }
+        let result = AnimalShop.rps(mine, theirs), change = AnimalShop.betChange(stake, result, streak: streak)
+        if change > 0 { store { try AnimalShop.earn(change) } } else if change < 0 { store { try AnimalShop.lose(-change) } }
+        stage.speak(result == 1 ? "졌다… 한 판 더 !" : result == 2 ? "\(a.sound) ! 내가 이겼다 !" : "어 ? 비겼네 !")
+        if result == 2 { stage.happy() }
+        rebuild()
+        return (result, change)
+    }
+    private func openBet() {
+        guard let a = Self.current else { return }
+        if let open = betWindow, open.isVisible { open.makeKeyAndOrderFront(nil); return }
+        let window = AnimalBetWindow(room: self, pet: a)
+        betWindow = window
+        window.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// A menu item that runs a closure (꾸미기's 코디 도구).
+final class ClosureMenuItem: NSMenuItem {
+    private var run: () -> Void = {}
+    convenience init(_ title: String, on: Bool = false, enabled: Bool = true, _ run: @escaping () -> Void) {
+        self.init(title: title, action: #selector(clicked), keyEquivalent: "")
+        self.run = run; target = self; state = on ? .on : .off; isEnabled = enabled
+    }
+    @objc private func clicked() { run() }
+}
+
+/// The games' dice: seeded for the self-check, which plays a fixed game (SplitMix64).
+struct Dice: RandomNumberGenerator {
+    private var state: UInt64
+    init(_ seed: UInt64 = 0) { state = seed == 0 ? UInt64.random(in: 1 ... UInt64.max) : seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+/// 가위바위보 in its own window (user, 2026-12-07): the stake is built by pressing amounts, each press adding to it
+/// (500 twice is 1,000). The pet's hand runs through rock, paper and scissors and stops on what it threw; the stars
+/// change when it stops. Wins in a row on the same stake pay more (AnimalShop.betChange); another stake starts the run
+/// again (Windows: AnimalBetWindow).
+final class AnimalBetWindow: NSWindow {
+    private weak var room: AnimalRoomWindow?
+    private let list = FlippedView()
+    private(set) var stake = 0, streak = 0
+    private var thrown = 0, against = 0
+    let board: BetBoard
+    private static let width: CGFloat = 480, boardHeight: CGFloat = 258, height: CGFloat = 436
+
+    init(room: AnimalRoomWindow, pet: Animal) {
+        self.room = room
+        board = BetBoard(pet)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: Self.height), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        title = "가위바위보 · 공부 친구"; isReleasedWhenClosed = false; backgroundColor = Planner.paper; level = .floating
+        let root = FlippedView(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.height)); contentView = root
+        board.frame = NSRect(x: 0, y: 0, width: Self.width, height: Self.boardHeight); root.addSubview(board)
+        list.frame = NSRect(x: 0, y: Self.boardHeight, width: Self.width, height: Self.height - Self.boardHeight); root.addSubview(list)
+        board.landed = { [weak self] in self?.land() }
+        build(); center()
+    }
+
+    private var stars: Int { room?.stars ?? 0 }
+    /// The stake, and with another one the run of wins from the start: the higher pay is for staying on a stake.
+    private func put(_ amount: Int) {
+        if amount != stake { streak = 0 }
+        stake = amount; rebuild()
+    }
+    func add(_ amount: Int) {
+        guard !board.rolling, amount > 0, stake + amount <= stars else { return }
+        put(stake + amount)
+    }
+    func throwHand(_ mine: Int, _ theirs: Int) {
+        guard !board.rolling, stake >= 2, stake <= stars else { return }
+        thrown = mine; against = theirs; board.roll(mine, theirs); rebuild()
+    }
+    private func land() {
+        if let told = room?.bet(stake, thrown, against, streak: streak) {
+            streak = told.result == 1 ? streak + 1 : told.result == 2 ? 0 : streak // a draw keeps the run
+            board.tell(told.result, told.change, run: streak)
+        } else { board.clear() }
+        if stake > stars { stake = 0; streak = 0 } // what is left can't cover it any more
+        rebuild()
+    }
+    /// A hand already thrown is played out: closing the window doesn't take a throw back.
+    override func close() {
+        if board.rolling { board.skip(60) }
+        super.close()
+    }
+
+    /// Built anew a moment later: the button that was pressed is one of those replaced.
+    private var queued = false
+    private func rebuild() {
+        if queued { return }
+        queued = true
+        DispatchQueue.main.async { [weak self] in guard let self else { return }; self.queued = false; self.build() }
+    }
+    func build() {
+        list.subviews.forEach { $0.removeFromSuperview() }
+        let stars = self.stars, busy = board.rolling
+        var x: CGFloat = 14, y: CGFloat = 6
+        func put(_ view: NSView, gap: CGFloat = 0, drop: CGFloat = 0) {
+            view.setFrameOrigin(NSPoint(x: x, y: y + drop)); list.addSubview(view); x += view.frame.width + gap
+        }
+        func line(_ height: CGFloat) { x = 14; y += height }
+        func quiet(_ text: String) {
+            let words = NSTextField(labelWithString: text); words.font = .systemFont(ofSize: 12); words.textColor = Sprites.color(0x827060); words.sizeToFit(); put(words)
+        }
+        let head = NSTextField(labelWithAttributedString: PetText.starred("건 별 \(AnimalShop.star) \(PetText.grouped(stake))      내 별 \(AnimalShop.star) \(PetText.grouped(stars))", font: .boldSystemFont(ofSize: 15), color: PetWindow.ink))
+        head.sizeToFit(); put(head); line(28)
+        for amount in [10, 50, 100, 500, 1000] {
+            let chip = ClosureButton("+" + PetText.grouped(amount)) { [unowned self] in self.add(amount) }
+            chip.isEnabled = !busy && stake + amount <= stars; put(chip)
+        }
+        let all = ClosureButton("전부") { [unowned self] in self.put(self.stars) }
+        all.isEnabled = !busy && stars >= 2 && stake != stars; put(all)
+        let none = ClosureButton("지우기") { [unowned self] in self.put(0) }
+        none.isEnabled = !busy && stake > 0; put(none)
+        line(36)
+        let run = streak > 0 ? String(streak) + "연승 중  ·  " : ""
+        let win = "이기면 +" + PetText.grouped(AnimalShop.betChange(stake, 1, streak: streak)) + " (" + AnimalShop.betTimes(streak) + "배)"
+        quiet(stake >= 2 ? run + win + "  ·  비기면 그대로  ·  지면 −" + PetText.grouped(stake)
+            : "금액을 누를 때마다 건 별에 더해져요 (2개부터 걸 수 있어요)")
+        line(24)
+        for (hand, title) in [(2, "✌ 가위"), (0, "✊ 바위"), (1, "✋ 보")] {
+            let throwIt = ClosureButton(title) { [unowned self] in self.throwHand(hand, Int.random(in: 0..<3)) }
+            throwIt.isEnabled = !busy && stake >= 2
+            throwIt.setFrameSize(NSSize(width: 100, height: throwIt.frame.height)); put(throwIt, gap: 4)
+        }
+        line(40)
+        quiet("첫 승 1.5배 → 2연승 2배 → 3연승부터 3배 (건 별을 바꾸면 처음부터)")
+        line(20)
+        quiet("비기면 그대로 · 지면 그 판에 건 별만 잃어요 (앞에서 딴 별은 그대로)")
+    }
+}
+
+/// The bet's table: my hand on the left, the pet's on the right, as the chunky pixel hands of old games (AnimalArt.hand).
+final class BetBoard: NSView {
+    /// The pet's hand has stopped.
+    var landed: () -> Void = {}
+    static let rollSeconds = 1.4
+    static let flips = 16 // hands the pet's side shows on the way, fast at first and slowing
+    private let who: String
+    private var timer: Timer?
+    private let started = Date()
+    private var skipped = 0.0, rollAt = -1.0
+    private var mine = 0, theirs = 0, result = -1, change = 0, run = 0, stopped = false
+    private var t: Double { Date().timeIntervalSince(started) + skipped }
+    var rolling: Bool { rollAt >= 0 && !stopped }
+    override var isFlipped: Bool { true }
+
+    init(_ pet: Animal) {
+        who = pet.name.isEmpty ? pet.art.title : pet.name
+        super.init(frame: .zero)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    deinit { timer?.invalidate() } // a closed window keeps its board: without this each bet window would leave a timer running
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        timer?.invalidate(); timer = nil
+        guard window != nil else { return }
+        let tick = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.step(); if self?.window?.isVisible == true { self?.needsDisplay = true } }
+        RunLoop.main.add(tick, forMode: .common); timer = tick
+    }
+
+    func roll(_ mine: Int, _ theirs: Int) { self.mine = mine; self.theirs = theirs; rollAt = t; stopped = false; result = -1; needsDisplay = true }
+    /// How the throw ended; run: my wins in a row with it.
+    func tell(_ result: Int, _ change: Int, run: Int = 0) { self.result = result; self.change = change; self.run = run; needsDisplay = true }
+    func clear() { rollAt = -1; stopped = false; result = -1; needsDisplay = true }
+    /// The self-check's clock; a window closing on a thrown hand runs it out too.
+    func skip(_ seconds: Double) { skipped += seconds; step(); needsDisplay = true }
+    private func step() { if rolling && t - rollAt >= Self.rollSeconds { stopped = true; landed() } }
+    /// The pet's hand p of the way through the roll: every one a step from the last, the last one what it threw (Windows: Shown).
+    static func shown(_ theirs: Int, _ p: Double) -> Int {
+        let turned = Int(Double(flips) * (1 - (1 - p) * (1 - p)))
+        return ((theirs - (flips - turned)) % 3 + 3) % 3
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let w = bounds.width, h = bounds.height, now = t
+        let card = NSRect(x: 12, y: 12, width: w - 24, height: h - 16)
+        let back = NSBezierPath(roundedRect: card, xRadius: 12, yRadius: 12)
+        Sprites.color(0xFFF8E8).setFill(); back.fill()
+        PetText.edge.setStroke(); back.lineWidth = 1; back.stroke()
+
+        let art = AnimalArt.hand(0)
+        let rows = CGFloat(art.count), cols = CGFloat(art[0].count)
+        let scale = max(2, min(card.height * 0.56 / rows, w * 0.30 / cols).rounded(.down))
+        let size = rows * scale, wide = cols * scale
+        var left = mine, right = theirs
+        var bobL: CGFloat = 0, bobR: CGFloat = 0, p = 0.0
+        if rollAt < 0 { // waiting: both sides turn slowly
+            let idle = Int(now / 0.55)
+            left = idle % 3; right = (idle + 2) % 3
+        } else if !stopped {
+            p = min(1, (now - rollAt) / Self.rollSeconds)
+            right = Self.shown(theirs, p)
+            bobL = -CGFloat(abs(sin(.pi * 3 * p))) * scale * 2; bobR = bobL // 가위 ! 바위 ! 보 !
+        } else {
+            let since = now - rollAt - Self.rollSeconds
+            let hop: CGFloat = since < 0.45 ? -CGFloat(sin(.pi * since / 0.45)) * scale * 3 : 0 // the winner's hand hops
+            if result == 1 { bobL = hop } else if result == 2 { bobR = hop } else { bobL = hop / 2; bobR = hop / 2 }
+        }
+        let top = (card.minY + card.height * 0.55 - size / 2).rounded(.down)
+        let lx = (w * 0.27 - wide / 2).rounded(.down), rx = (w * 0.73 - wide / 2).rounded(.down)
+        Sprites.drawPlain([Sprites.Layer(AnimalArt.hand(left), 0, 0)], left: lx, top: top + bobL.rounded(.towardZero), scale: scale)
+        Sprites.drawPlain([Sprites.Layer(AnimalArt.hand(right, flipped: true), 0, 0)], left: rx, top: top + bobR.rounded(.towardZero), scale: scale)
+
+        let bold = NSFont.boldSystemFont(ofSize: 13), ink = PetWindow.ink
+        let below = top + size + 4, half = card.width / 2
+        drawLine("나", font: bold, color: ink, in: NSRect(x: card.minX, y: below, width: half, height: 22))
+        drawLine(who, font: bold, color: ink, in: NSRect(x: card.minX + half, y: below, width: half, height: 22))
+        drawLine("VS", font: .boldSystemFont(ofSize: 16), color: Sprites.color(0xC2AE96), in: NSRect(x: card.minX, y: top, width: card.width, height: size))
+
+        // What is going on, over the hands: the call while it rolls, then how it ended in its colour.
+        var said = "걸 별을 정하고 손을 골라 주세요"
+        if rollAt >= 0 && !stopped { said = p < 1.0 / 3 ? "가위 !" : p < 2.0 / 3 ? "가위 ! 바위 !" : "가위 ! 바위 ! 보 !" }
+        else if rollAt >= 0 {
+            let how = result == 2 ? "졌어요…" : run >= 2 ? String(run) + "연승 !" : "이겼어요 !"
+            let sign = change > 0 ? "+" : "−"
+            said = result < 0 ? "" : result == 0 ? "비겼어요. 건 별은 그대로 !" : how + "  " + AnimalShop.star + " " + sign + PetText.grouped(abs(change))
+        }
+        if said.isEmpty { return }
+        let words = PetText.starred(said, font: .boldSystemFont(ofSize: 15), color: ink)
+        let tw = words.size().width
+        let pill = NSRect(x: (w - tw) / 2 - 14, y: card.minY + 10, width: tw + 28, height: 30)
+        if stopped && result >= 0 {
+            let fill = result == 1 ? 0xE8F2EC : result == 2 ? 0xFFEEF3 : 0xFFF7DC
+            let rim = result == 1 ? PetText.board : Sprites.color(result == 2 ? 0xE85462 : 0xE6C46E)
+            let path = NSBezierPath(roundedRect: pill, xRadius: 15, yRadius: 15)
+            Sprites.color(fill).setFill(); path.fill()
+            rim.setStroke(); path.lineWidth = 1.5; path.stroke()
+        }
+        words.draw(at: NSPoint(x: pill.minX + 14, y: pill.minY + (pill.height - words.size().height) / 2))
+    }
+}
+
+/// The pet room's three ticket games on one board (2026-12-07): catching treats, the box shuffle, matching pairs
+/// (Windows: AnimalGame).
+final class AnimalGame: NSView {
+    /// The stars it earned (before the day's cap), a moment after it ends.
+    var done: (Int) -> Void = { _ in }
+    var title: String { kind == "catch" ? "🍪 간식 받아먹기" : kind == "shell" ? "📦 박스 야바위" : "🃏 짝 맞추기" }
+    var help: String {
+        kind == "catch" ? "마우스로 펫을 움직여서 떨어지는 간식을 받아 주세요 (20초)"
+            : kind == "shell" ? "펫이 숨은 상자를 눈으로 따라가다가, 멈추면 그 상자를 눌러 주세요" : "카드를 두 장씩 뒤집어 같은 그림을 찾아 주세요"
+    }
+
+    private let kind: String
+    private let animal: Animal
+    private var dice: Dice
+    private var timer: Timer?
+    private var tracking: NSTrackingArea?
+    private let started = Date()
+    private var skipped = 0.0, overAt = -1.0
+    private var stars = 0, told = false
+    private var t: Double { Date().timeIntervalSince(started) + skipped }
+    override var isFlipped: Bool { true }
+
+    // 받아먹기
+    private static let catchSeconds = 20.0, fallSeconds = 1.9
+    private var falling: [(x: CGFloat, born: Double, treat: Int)] = []
+    private var nextDrop = 0.6, caughtAt = -9.0
+    private(set) var caught = 0
+    private var petX: CGFloat = -1, mouseX: CGFloat = -1
+    // 야바위: box b starts in place b, the pet hides under `home`, and the swaps are of places
+    private static let hideSeconds = 1.4, swapSeconds = 0.42
+    private var swaps: [(a: Int, b: Int)] = []
+    private var home = 0, picked = -1
+    // 짝 맞추기
+    private var cards: [(slot: String, id: Int)] = []
+    private var matched = [Bool](repeating: false, count: 12)
+    private var first = -1, second = -1, tries = 0, secondAt = 0.0
+
+    init(_ kind: String, _ animal: Animal, seed: UInt64 = 0) {
+        self.kind = kind
+        var bare = animal; bare.bed = 0; bare.house = 0 // on the board it plays without its cushion and house
+        self.animal = bare
+        dice = Dice(seed)
+        super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 236))
+        home = Int.random(in: 0..<3, using: &dice)
+        for _ in 0..<7 {
+            let a = Int.random(in: 0..<3, using: &dice)
+            swaps.append((a, (a + 1 + Int.random(in: 0..<2, using: &dice)) % 3))
+        }
+        let faces = AnimalArt.items.filter { ["hat", "neck", "bowl", "toy"].contains($0.slot) }.shuffled(using: &dice).prefix(6).map { (slot: $0.slot, id: $0.id) }
+        cards = (faces + faces).shuffled(using: &dice)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    deinit { timer?.invalidate() }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        timer?.invalidate(); timer = nil
+        guard window != nil else { return }
+        let tick = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.step(); self?.needsDisplay = true }
+        RunLoop.main.add(tick, forMode: .common); timer = tick
+    }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeAlways, .inVisibleRect], owner: self, userInfo: nil)
+        addTrackingArea(area); tracking = area
+    }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+
+    /// The self-check's clock and hands.
+    func skip(_ seconds: Double) { skipped += seconds; step(); needsDisplay = true }
+    func aim(_ x: CGFloat) { mouseX = x; petX = x }
+    var over: Bool { overAt >= 0 }
+
+    private func finish(_ earned: Int) { stars = earned; overAt = t }
+    private func step() {
+        let now = t
+        if overAt >= 0 { if now - overAt > 1.8 && !told { told = true; done(stars) }; return }
+        if kind == "pairs" { if second >= 0 && now - secondAt > 0.8 { first = -1; second = -1 }; return }
+        guard kind == "catch", bounds.width > 0 else { return }
+        let w = bounds.width, h = bounds.height, size = h * 0.62, head = h - size * 0.55
+        if petX < 0 { petX = w / 2 }
+        if mouseX >= 0 { petX += (max(size * 0.3, min(w - size * 0.3, mouseX)) - petX) * 0.35 }
+        while now < Self.catchSeconds && now >= nextDrop {
+            let x = 24 + CGFloat.random(in: 0..<1, using: &dice) * (w - 48)
+            falling.append((x, nextDrop, AnimalArt.treats[Int.random(in: 0..<AnimalArt.treats.count, using: &dice)].id))
+            nextDrop += 0.5
+        }
+        for i in falling.indices.reversed() {
+            let y = CGFloat((now - falling[i].born) / Self.fallSeconds) * h
+            if y > head - size * 0.14 && y < head + size * 0.18 && abs(falling[i].x - petX) < size * 0.30 { falling.remove(at: i); caught += 1; caughtAt = now }
+            else if y > h + 20 { falling.remove(at: i) }
+        }
+        if now >= Self.catchSeconds && falling.isEmpty { finish(AnimalShop.catchStars(caught)) }
+    }
+
+    /// Where each box is after `count` swaps.
+    private func places(_ count: Int) -> [Int] {
+        var at = [0, 1, 2]
+        for i in 0..<count { for b in 0..<3 { at[b] = at[b] == swaps[i].a ? swaps[i].b : at[b] == swaps[i].b ? swaps[i].a : at[b] } }
+        return at
+    }
+    private func boxX(_ place: Int) -> CGFloat { bounds.width * (0.22 + 0.28 * CGFloat(place)) }
+    private var boxSize: CGFloat { bounds.height * 0.56 }
+    func card(_ i: Int) -> NSRect {
+        let pad: CGFloat = 8, top: CGFloat = 32
+        let ch = (bounds.height - top - pad * 3) / 3, cw = ch * 1.15
+        let left = (bounds.width - cw * 4 - pad * 3) / 2
+        return NSRect(x: left + CGFloat(i % 4) * (cw + pad), y: top + CGFloat(i / 4) * (ch + pad), width: cw, height: ch)
+    }
+
+    override func mouseMoved(with event: NSEvent) { mouseX = convert(event.locationInWindow, from: nil).x }
+    override func mouseDragged(with event: NSEvent) { mouseX = convert(event.locationInWindow, from: nil).x }
+    override func mouseDown(with event: NSEvent) { press(convert(event.locationInWindow, from: nil)) }
+    func press(_ at: NSPoint) {
+        let now = t
+        if overAt >= 0 { return }
+        if kind == "shell" && now >= Self.hideSeconds + Double(swaps.count) * Self.swapSeconds {
+            let after = places(swaps.count)
+            for b in 0..<3 where abs(at.x - boxX(after[b])) < boxSize / 2 { picked = b; finish(b == home ? AnimalShop.shellStars : 0) }
+        } else if kind == "pairs" && second < 0 {
+            guard let i = cards.indices.first(where: { card($0).contains(at) }), !matched[i], i != first else { return }
+            if first < 0 { first = i; needsDisplay = true; return }
+            tries += 1
+            if cards[first] == cards[i] {
+                matched[first] = true; matched[i] = true; first = -1
+                if matched.allSatisfy({ $0 }) { finish(AnimalShop.pairStars(tries)) }
+            } else { second = i; secondAt = now }
+        }
+        needsDisplay = true
+    }
+
+    private static func ease(_ v: Double) -> CGFloat { let p = max(0, min(1, v)); return CGFloat(p * p * (3 - 2 * p)) }
+    private func ground(_ y: CGFloat) {
+        let line = NSBezierPath(); line.lineWidth = 2; Sprites.color(0xE2C8A6).setStroke()
+        line.move(to: NSPoint(x: 10, y: y)); line.line(to: NSPoint(x: bounds.width - 10, y: y)); line.stroke()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let w = bounds.width, h = bounds.height, now = t
+        let back = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
+        Sprites.color(0xFFF8E8).setFill(); back.fill()
+        PetText.edge.setStroke(); back.lineWidth = 1; back.stroke()
+        var hud = ""
+        if kind == "catch" {
+            let size = h * 0.62, x = petX < 0 ? w / 2 : petX
+            ground(h - 12)
+            AnimalPortrait.draw(animal, mood: now - caughtAt < 0.6 ? "happy" : "idle", t: now, since: now - caughtAt,
+                                box: NSRect(x: x - size / 2, y: h - size - 2, width: size, height: size), bowlOut: false, twinkle: false)
+            let r: CGFloat = 15
+            for drop in falling {
+                AnimalPortrait.drawIcon("treat", drop.treat, box: NSRect(x: drop.x - r, y: CGFloat((now - drop.born) / Self.fallSeconds) * h - r, width: r * 2, height: r * 2))
+            }
+            hud = "남은 시간 \(max(0, Int((Self.catchSeconds - now).rounded(.up))))초 · 받은 간식 \(caught)개 (\(AnimalShop.star) \(AnimalShop.catchStars(caught)))"
+        } else if kind == "shell" {
+            let s = boxSize, floorY = h * 0.9
+            let count = max(0, min(swaps.count, Int(((now - Self.hideSeconds) / Self.swapSeconds).rounded(.down))))
+            let at = places(count)
+            let moving = now >= Self.hideSeconds && count < swaps.count
+            let p = moving ? (now - Self.hideSeconds) / Self.swapSeconds - Double(count) : 0
+            let shown: CGFloat = overAt >= 0 ? Self.ease((now - overAt) / 0.35) : 0
+            ground(floorY)
+            for b in 0..<3 {
+                var x = boxX(at[b]), up: CGFloat = 0
+                if moving && (at[b] == swaps[count].a || at[b] == swaps[count].b) {
+                    let to = at[b] == swaps[count].a ? swaps[count].b : swaps[count].a
+                    x += (boxX(to) - x) * Self.ease(p)
+                    up = (at[b] == swaps[count].a ? 1 : -1) * CGFloat(sin(.pi * p)) * s * 0.14
+                }
+                if b == home && now < Self.hideSeconds { up = s * 0.9 * (1 - Self.ease(now / (Self.hideSeconds - 0.3))) } // the box comes down over the pet
+                if shown > 0 { up = s * 0.72 * shown }
+                if b == home && (now < Self.hideSeconds || shown > 0) {
+                    AnimalPortrait.draw(animal, mood: shown > 0 && picked == home ? "happy" : "idle", t: now, since: shown > 0 ? now - overAt : 99,
+                                        box: NSRect(x: x - s * 0.36, y: floorY - s * 0.70, width: s * 0.72, height: s * 0.72), bowlOut: false, twinkle: false)
+                }
+                AnimalPortrait.drawIcon("house", 1, box: NSRect(x: x - s / 2, y: floorY - s - up + 2, width: s, height: s))
+                if b == picked {
+                    let ring = NSBezierPath(ovalIn: NSRect(x: x - 7, y: floorY + 3, width: 14, height: 8)); ring.lineWidth = 3
+                    (b == home ? PetText.board : Sprites.color(0xE85462)).setStroke(); ring.stroke()
+                }
+            }
+            hud = now < Self.hideSeconds ? "잘 봐 ! 상자에 숨는다" : moving ? "섞는 중…" : overAt < 0 ? "어느 상자일까요 ? 눌러 보세요" : picked == home ? "찾았다 !" : "아쉬워요, 여기 있었어요"
+        } else {
+            for i in cards.indices {
+                let r = card(i), open = matched[i] || i == first || i == second
+                let path = NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7)
+                (matched[i] ? Sprites.color(0xE8F2EC) : open ? NSColor.white : PetText.board).setFill(); path.fill()
+                PetText.edge.setStroke(); path.lineWidth = 1.2; path.stroke()
+                if open { AnimalPortrait.drawIcon(cards[i].slot, cards[i].id, box: r.insetBy(dx: 5, dy: 4)) }
+                else { drawLine("?", font: .boldSystemFont(ofSize: 18), color: NSColor.white.withAlphaComponent(0.6), in: r) }
+            }
+            hud = "뒤집은 횟수 \(tries)번 (\(AnimalShop.star) \(AnimalShop.pairStars(max(tries, 6))))"
+        }
+        PetText.starred(hud, font: .boldSystemFont(ofSize: 13), color: PetWindow.ink).draw(at: NSPoint(x: 12, y: 8))
+        if overAt < 0 { return }
+        // How it ended, top right where no game draws.
+        let end = PetText.starred(stars > 0 ? "\(AnimalShop.star) \(stars) !" : "아쉬워요 !", font: .boldSystemFont(ofSize: 16), color: PetWindow.ink)
+        let tw = end.size().width
+        let pill = NSRect(x: w - tw - 34, y: 5, width: tw + 22, height: 28)
+        let path = NSBezierPath(roundedRect: pill, xRadius: 14, yRadius: 14)
+        Sprites.color(0xFFF7DC).setFill(); path.fill()
+        Sprites.color(0xE6C46E).setStroke(); path.lineWidth = 1.4; path.stroke()
+        end.draw(at: NSPoint(x: pill.minX + 11, y: pill.minY + (pill.height - end.size().height) / 2))
     }
 }
 

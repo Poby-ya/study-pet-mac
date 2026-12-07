@@ -1147,8 +1147,8 @@ enum SelfTest {
               && AnimalArt.layers(Animal(kind: rabbit), "walkB").first?.y == -3, "pet: a rabbit hops as it walks")
         let names = ["sit", "blink", "actA", "actB", "happy", "lie", "sleepA", "sleepB", "walkA", "walkB", "eatA", "eatB"]
         check(AnimalArt.kinds.allSatisfy { k in names.allSatisfy { k.frames[$0] != nil && k.head[$0] != nil && k.neck[$0] != nil } }, "pet: every kind has every frame and its anchors")
-        check(AnimalArt.kinds.count == 9 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalArt.kinds[0].designs.count == 5 && AnimalPortrait.kinds.count == 9, "pet: nine kinds (five cat coats incl. odd-eye), all drawn up close")
-        check(AnimalArt.items.count >= 80 && AnimalArt.treats.count >= 12 && AnimalArt.treats.allSatisfy { !$0.lines.isEmpty && !$0.reaction.isEmpty }, "pet: expanded wardrobe and twelve expressive treats")
+        check(AnimalArt.kinds.count == 9 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalArt.kinds[0].designs.count == 6 && AnimalPortrait.kinds.count == 9, "pet: nine kinds (six cat coats incl. odd-eye and the rare one), all drawn up close")
+        check(AnimalArt.items.count >= 103 && AnimalArt.treats.count >= 12 && AnimalArt.treats.allSatisfy { !$0.lines.isEmpty && !$0.reaction.isEmpty }, "pet: expanded wardrobe (103+ items) and twelve expressive treats")
         check(AnimalArt.items.filter { $0.slot == "house" }.allSatisfy { $0.grid.isEmpty } && AnimalArt.items.contains { $0.slot == "house" }, "pet: houses, up close only")
 
         // Hunger: full under 8 hours, fine to a day, hungry after.
@@ -1190,6 +1190,59 @@ enum SelfTest {
         try? AnimalShop.startNow(1_765_000_000); try? AnimalShop.startNow(1_766_000_000)
         let begun = AnimalShop.start()
         check(begun.since == 1_765_000_000 && begun.spentBefore == 1200 && AnimalShop.balance(30) == 30, "pet: the stars start once, counting what was already bought as spent")
+
+        // Stars beyond study (2026-12-07): play gives, a lost bet takes, and the day's cap holds (Windows: AnimalSelfTest).
+        check(AnimalShop.balance(1000, ["hat5"], [:], extra: 40) == 440 && AnimalShop.balance(100, ["hat5"], [:], extra: -300) == 0, "play: the balance counts what play gave and bets took, never below zero")
+        for key in ["animalExtra", "animalPlay", "animalOwn", "animalTreats", "animalSince"] { try? Settings.set(key, "") }
+        let gave = [20, 20, 5].map { (try? AnimalShop.bonus($0)) ?? -1 }
+        var extra = AnimalShop.extra()
+        check(gave == [20, 10, 0] && extra.plus == 30 && extra.minus == 0 && AnimalShop.play().earned == 30, "play: at most 30 stars a day")
+        try? AnimalShop.earn(7); try? AnimalShop.lose(12)
+        extra = AnimalShop.extra()
+        check(extra.plus == 37 && extra.minus == 12 && AnimalShop.balance(100) == 125, "play: a bet's win and loss are outside the cap")
+        check([29, 65, 600].map(AnimalShop.playsLeft) == [0, 2, 3], "play: a ticket for every 30 minutes today, three a day")
+        try? AnimalShop.usePlay()
+        let marks = [0, 1].map { _ in (try? AnimalShop.mark(AnimalShop.said)) ?? false }
+        check([65, 600].map(AnimalShop.playsLeft) == [1, 2] && marks == [true, false] && (AnimalShop.play().flags & AnimalShop.said) != 0, "play: a used ticket and today's flags are kept")
+        try? Settings.set("animalPlay", "20200101:30:3:31")
+        let fresh = AnimalShop.play()
+        check(fresh.earned == 0 && fresh.used == 0 && fresh.flags == 0 && AnimalShop.playsLeft(90) == 3, "play: another day starts fresh")
+        check([0, 39, 40, 69, 70, 79, 80, 84, 85, 99].map(AnimalShop.drawPrize) == [5, 5, 10, 10, 20, 20, 30, 30, 0, 0], "play: the daily draw's prizes")
+        check([2, 29, 99].map(AnimalShop.catchStars) == [0, 9, 10] && [6, 8, 11, 40].map(AnimalShop.pairStars) == [10, 10, 7, 5], "play: what catching and matching pay")
+        check([[0, 2], [1, 0], [2, 1], [2, 0], [1, 1]].map { AnimalShop.rps($0[0], $0[1]) } == [1, 1, 1, 2, 0], "play: rock beats scissors, paper rock, scissors paper")
+        check([[1, 0], [1, 1], [1, 2], [1, 9], [0, 2], [2, 2]].map { AnimalShop.betChange(50, $0[0], streak: $0[1]) } == [25, 50, 100, 100, 0, -50] && AnimalShop.betChange(3, 1) == 1,
+              "play: a win gives back 1.5 times, 2 times after a win, 3 times after two; a draw gives the stake back, a loss nothing")
+        // Fair over a run: a stake played until its first loss (k wins first, half as likely each time) wins what that loss takes.
+        var fairWin = 0.0, runWon = 0.0
+        for k in 0..<60 { fairWin += runWon / pow(2, Double(k + 1)); runWon += Double(AnimalShop.betChange(1000, 1, streak: k)) }
+        check(abs(fairWin - 1000) < 0.001, "play: the bet neither makes stars nor eats them over time (\(fairWin))")
+        check([0, 1, 2].allSatisfy { BetBoard.shown($0, 1) == $0 } && BetBoard.shown(1, 0.999) == 0, "play: the pet's hand stops on what it threw, a step on from the one before")
+        // The lucky box: something of 300 or 600 not owned yet, for 200 whatever it was.
+        try? Settings.set("animalExtra", "")
+        let pool = AnimalShop.boxPool()
+        if let lucky = pool.first(where: { $0.price == 600 }) {
+            try? AnimalShop.openBox(lucky)
+            check(pool.allSatisfy { $0.price <= 600 && $0.slot != "coat" && $0.slot != "spot" } && AnimalShop.owns(lucky.slot, lucky.id) && AnimalShop.balance(1000) == 800 && AnimalShop.boxPool().count == pool.count - 1,
+                  "shop: the lucky box costs 200 and never gives the same thing twice")
+        } else { check(false, "shop: the lucky box holds something of 600") }
+        // The room's look is its own setting: not in the pet's code, not in what a friend's room gets.
+        try? Settings.set("animal", a.code); try? Settings.set("animalRoom", "")
+        if let bare = AnimalShop.mine() {
+            let dressed = bare.with("wall", 6).with("floor", 2).with("win", 4).with("toy", 5).with("tag", 1)
+            try? AnimalShop.write(dressed)
+            let sent = String(data: (try? JSONSerialization.data(withJSONObject: dressed.data())) ?? Data(), encoding: .utf8) ?? "wall"
+            check(Settings.get("animalRoom") == "6,2,4,5,1" && Settings.get("animal") == a.code && AnimalShop.mine()?.room == [6, 2, 4, 5, 1] && dressed.wear("toy") == 5 && !sent.contains("wall"),
+                  "room: its look is kept beside the pet, never sent to a room")
+        } else { check(false, "room: my pet is read back with its room") }
+        try? Settings.set("animalRoom", "99,2,x")
+        check(AnimalShop.room() == [0, 2, 0, 0, 0], "room: an unknown wallpaper is the default one")
+        for key in ["animal", "animalRoom", "animalExtra", "animalPlay", "animalOwn"] { try? Settings.set(key, "") }
+        // A rare coat for each kind (its last, bought as coat<kind + 1>) and the second pet's place.
+        check(AnimalArt.kinds.enumerated().allSatisfy { i, k in
+            let coat = AnimalArt.item("coat", i + 1)
+            return k.designs.filter(\.rare).count == 1 && k.designs.last?.rare == true && coat?.title == k.designs.last?.title && coat?.price == 1200
+        } && AnimalArt.item("spot", 1)?.price == 3000, "shop: a rare coat for every kind and a second pet's place")
+        check((0..<3).allSatisfy { AnimalArt.hand($0).count == 26 && AnimalArt.hand($0, flipped: true).allSatisfy { $0.count == 24 } }, "play: three pixel hands, mirrored for the pet's side")
         try? Settings.set("animalSince", savedSince)
 
         // Pictures: the desk with pets dressed up, hungry, the egg, away; the pet room's tabs; a friend's pet.
@@ -1272,6 +1325,73 @@ enum SelfTest {
         let stroked = AnimalViewWindow(owner: "민지", liveLeft.with("bed", 1).with("bowl", 2))
         stroked.stage.stroke(NSPoint(x: stroked.stage.bounds.width * 2 / 3, y: stroked.stage.bounds.height * 2 / 5), age: 0.1)
         shoot(stroked, "pet-friend-stroke.png")
+
+        // 2026-12-07: the 놀이 tab's parts, a bet in its own window, each game's board, the room dressed up, a rare coat
+        // looked at and the second pet resting (Windows: AnimalSelfTest).
+        for key in ["animalPlay", "animalExtra", "animal2"] { try? Settings.set(key, "") }
+        let playRoom = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
+        shoot(playRoom, "pet-room-play.png")
+        for part in ["draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
+        // 가위바위보 in its own window: amounts add up as they are pressed, and the stars change when the pet's hand stops.
+        if let betting = AnimalShop.mine() {
+            let bet = AnimalBetWindow(room: playRoom, pet: betting)
+            func table(_ name: String) { bet.build(); shoot(bet, name) }
+            func won() -> [Int] { let e = AnimalShop.extra(); return [e.plus, e.minus] }
+            bet.add(500); bet.add(500); bet.add(10_000_000)
+            check(bet.stake == 1000, "play: 500 pressed twice puts 1,000 on the table, and never more than I have (\(bet.stake))")
+            table("pet-room-bet-start.png")
+            bet.throwHand(0, 2); bet.board.skip(0.7)
+            check(bet.board.rolling && won() == [0, 0], "play: nothing changes while the hands are still turning (\(won()))")
+            table("pet-room-bet-roll.png")
+            bet.board.skip(2); table("pet-room-bet.png")                             // rock beats scissors: +500 at 1.5 times
+            bet.throwHand(0, 2); bet.board.skip(2); table("pet-room-bet-streak.png") // again: +1,000 at 2 times
+            bet.throwHand(1, 1); bet.board.skip(2); table("pet-room-bet-draw.png")   // a draw: nothing, and the run stays
+            bet.throwHand(2, 1); bet.board.skip(2)                                   // a third win: +2,000 at 3 times
+            check(bet.streak == 3 && won() == [3500, 0], "play: wins in a row pay 1.5, 2 and 3 times, and a draw keeps the run (\(bet.streak), \(won()))")
+            bet.add(10)
+            check(bet.streak == 0 && bet.stake == 1010, "play: another stake starts the run again")
+            bet.throwHand(0, 1); bet.board.skip(0.5); bet.close() // paper beats rock, and closing the window doesn't take the throw back
+            check(won() == [3500, 1010], "play: a lost bet takes the stake, even with the window closed on it (\(won()))")
+        } else { check(false, "play: my pet is there to bet with") }
+        for kind in ["catch", "shell", "pairs"] {
+            let window = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
+            window.startGame(kind, seed: 7); window.build()
+            guard let board = window.playing, board.superview != nil, board.bounds.width > 280 else { check(false, "play: the \(kind) board is on the tab"); continue }
+            func press(_ i: Int) { let r = board.card(i); board.press(NSPoint(x: r.midX, y: r.midY)) }
+            if kind == "catch" { board.aim(board.bounds.width / 2); board.skip(6.2) }
+            else if kind == "shell" { board.skip(2.35) }
+            else { for i in [0, 5, 1] { press(i) } }
+            shoot(window, "pet-room-game-\(kind).png")
+            // To its end: the board reports once, and the window gives the stars and takes the board away.
+            if kind == "shell" { board.skip(10); board.press(NSPoint(x: board.bounds.width * 0.5, y: board.bounds.height * 0.6)) }
+            if kind == "pairs" {
+                for _ in 0..<40 { for i in 0..<12 { for j in (i + 1)..<12 where !board.over { press(i); press(j); board.skip(1) } } }
+            }
+            board.skip(30); board.skip(3)
+            check(board.over && window.playing == nil, "play: the \(kind) game ends and leaves the tab")
+        }
+        let played = AnimalShop.play()
+        check(played.used == 3 && AnimalShop.playsLeft(95) == 0 && played.earned <= AnimalShop.dailyCap, "play: three games used the day's three tickets (\(Settings.get("animalPlay")))")
+        try? Settings.set("animalOwn", Settings.get("animalOwn") + ",wall6,floor2,win4,toy5,tag1,spot1")
+        for (look, kind, name) in [("6,2,4,5,1", "wall", "pet-room-decor.png"), ("1,1,1,4,2", "tag", "pet-room-decor-2.png"), ("3,3,2,2,4", "toy", "pet-room-decor-3.png")] {
+            try? Settings.set("animalRoom", look)
+            let decor = AnimalRoomWindow(minutes: { 9000 })
+            decor.show(kind); shoot(decor, name)
+        }
+        try? Settings.set("animalRoom", ""); try? Settings.set("animal2", liveLeft.code)
+        let rareRoom = AnimalRoomWindow(minutes: { 9000 }, start: "pets")
+        rareRoom.trying = ("coat", 1); rareRoom.build()
+        shoot(rareRoom, "pet-room-rare.png")
+        // Each kind's rare coat, at the desk and up close.
+        save(render(NSSize(width: 9 * 150, height: 280)) {
+            Sprites.color(0xB07A48).setFill(); NSBezierPath(rect: NSRect(x: 0, y: 0, width: 9 * 150, height: 280)).fill()
+            for k in 0..<AnimalArt.kinds.count {
+                let shown = Animal(kind: k, design: AnimalArt.kinds[k].designs.count - 1, fedAt: liveUnix)
+                AnimalArt.drawDesk(shown, "sit", left: CGFloat(k * 150 + 7), top: 8, scale: 8)
+                AnimalPortrait.draw(shown, mood: "idle", t: 1.5, since: 99, box: NSRect(x: k * 150, y: 122, width: 150, height: 150), twinkle: false)
+            }
+        }, out, "pet-rare-coats.png")
+        for key in ["animal2", "animalPlay", "animalExtra", "animalRoom"] { try? Settings.set(key, "") }
         try? Settings.set("animal", "")
         shoot(AnimalRoomWindow(minutes: { 0 }), "pet-room-adopt.png")
         try? Settings.set("animalOwn", ""); try? Settings.set("animalTreats", "")

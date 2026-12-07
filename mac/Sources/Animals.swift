@@ -10,6 +10,10 @@ struct Animal {
     var hat = 0, neck = 0, bed = 0, bowl = 0 // 0: none. What it wears up close (the pet room, a friend's 펫 크게 보기)
     var desk = [0, 0, 0, 0] // and at the desk, slot by slot (user, 2026-12-05: some like the mini bare, or dressed differently)
     var house = 0           // up close only, behind it (user, 2026-12-06): the desk keeps its cushion
+    /// The pet room's own look (2026-12-07): wall, floor, window, toy, name tag. The room's, not the pet's: kept in
+    /// "animalRoom" beside the pet, on my screens only. It is never part of code or data(), so no friend's room rules see it.
+    var room = [0, 0, 0, 0, 0]
+    static let decorSlots = ["wall", "floor", "win", "toy", "tag"]
 
     static let slots = ["hat", "neck", "bed", "bowl"]
     /// What the pet room dresses up close: the desk's slots and the house.
@@ -17,11 +21,12 @@ struct Animal {
     static let nameLength = 8
     func wear(_ slot: String, desk forDesk: Bool = false) -> Int {
         if forDesk { return Self.slots.firstIndex(of: slot).map { desk[$0] } ?? 0 }
-        switch slot { case "hat": return hat; case "neck": return neck; case "bed": return bed; case "bowl": return bowl; case "house": return house; default: return 0 }
+        switch slot { case "hat": return hat; case "neck": return neck; case "bed": return bed; case "bowl": return bowl; case "house": return house; default: return Self.decorSlots.firstIndex(of: slot).map { room[$0] } ?? 0 }
     }
     func with(_ slot: String, _ id: Int, desk forDesk: Bool = false) -> Animal {
         var copy = self
         if forDesk { if let i = Self.slots.firstIndex(of: slot) { copy.desk[i] = id }; return copy }
+        if let r = Self.decorSlots.firstIndex(of: slot) { copy.room[r] = id; return copy }
         switch slot { case "hat": copy.hat = id; case "neck": copy.neck = id; case "bed": copy.bed = id; case "bowl": copy.bowl = id; case "house": copy.house = id; default: break }
         return copy
     }
@@ -186,7 +191,7 @@ struct Animal {
 
 /// The pets' art from Shared/customization.json ("pets"): pixel frames for the desk, smooth drawings up close.
 enum AnimalArt {
-    struct Design { let title: String; let colors: [Character: Character]; let spots: [(x: Int, y: Int, c: Character)] }
+    struct Design { let rare: Bool; let title: String; let colors: [Character: Character]; let spots: [(x: Int, y: Int, c: Character)] }
     struct Kind {
         let key: String, title: String, sound: String
         let frames: [String: [String]]
@@ -194,7 +199,7 @@ enum AnimalArt {
         let gait: [String: (x: Int, y: Int)] // a walking frame's [right, up]
         let designs: [Design]
     }
-    struct Item { let slot: String, id: Int, title: String, price: Int, grid: [String], dx: Int, dy: Int, sparkle: Bool, front: Bool }
+    struct Item { let slot: String, id: Int, title: String, price: Int, grid: [String], dx: Int, dy: Int, sparkle: Bool, front: Bool, style: [String: String] }
     struct Treat {
         let id: Int, title: String, price: Int, grid: [String], desc: String, reaction: String, fx: String
         let favorites: [String], lines: [String], favLine: String
@@ -213,7 +218,7 @@ enum AnimalArt {
         var colors: [Character: Character] = [:]
         for (key, value) in d["colors"] as? [String: String] ?? [:] { if let k = key.first, let v = value.first { colors[k] = v } }
         let spots: [(x: Int, y: Int, c: Character)] = (d["spots"] as? [[Any]] ?? []).map { s in (x: AnimalArt.int(s[0]), y: AnimalArt.int(s[1]), c: (s[2] as? String)?.first ?? "@") }
-        return Design(title: d["title"] as? String ?? "", colors: colors, spots: spots)
+        return Design(rare: d["rare"] != nil, title: d["title"] as? String ?? "", colors: colors, spots: spots)
     }
     private static func kindOf(_ k: [String: Any]) -> Kind {
         Kind(key: k["key"] as! String, title: k["title"] as! String, sound: k["sound"] as! String,
@@ -224,7 +229,8 @@ enum AnimalArt {
     }
     private static func itemOf(_ i: [String: Any]) -> Item {
         Item(slot: i["slot"] as! String, id: AnimalArt.int(i["id"]), title: i["title"] as! String, price: AnimalArt.int(i["price"]), grid: i["grid"] as! [String],
-             dx: AnimalArt.int(i["dx"]), dy: AnimalArt.int(i["dy"]), sparkle: i["sparkle"] as? Bool ?? false, front: i["front"] as? Bool ?? false)
+             dx: AnimalArt.int(i["dx"]), dy: AnimalArt.int(i["dy"]), sparkle: i["sparkle"] as? Bool ?? false, front: i["front"] as? Bool ?? false,
+             style: i["style"] as? [String: String] ?? [:])
     }
     private static func treatOf(_ t: [String: Any]) -> Treat {
         Treat(id: AnimalArt.int(t["id"]), title: t["title"] as? String ?? "", price: AnimalArt.int(t["price"]),
@@ -246,6 +252,10 @@ enum AnimalArt {
         let dx = q == 0 || q == 2 ? 1 : q == 1 || q == 3 ? -1 : 0
         return [Layer(egg, (width - egg[0].count) / 2 + dx, height - egg.count)]
     }
+    /// 가위바위보's hands, 0 rock, 1 paper, 2 scissors; flipped for the one on the right, which faces mine.
+    private static let hands = node["hands"] as! [[String]]
+    private static let handsFlipped = hands.map { $0.map { String($0.reversed()) } }
+    static func hand(_ which: Int, flipped: Bool = false) -> [String] { (flipped ? handsFlipped : hands)[which] }
     private static let twinkles = node["twinkle"] as! [[String]]
     static func item(_ slot: String, _ id: Int) -> Item? { items.first { $0.slot == slot && $0.id == id } }
 
@@ -356,10 +366,107 @@ enum AnimalShop {
             + treats.reduce(0) { sum, t in sum + t.value.bought * (AnimalArt.treat(t.key)?.price ?? 0) }
     }
     /// Shortened records can leave less than was spent: it shows as 0, and nothing bought is taken back.
-    static func balance(_ minutes: Int, _ owned: [String], _ treats: [Int: (bought: Int, eaten: Int)], spentBefore: Int = 0) -> Int {
-        max(0, minutes - max(0, spent(owned, treats) - spentBefore))
+    /// extra: what play gave less what a lost bet took (extra()).
+    static func balance(_ minutes: Int, _ owned: [String], _ treats: [Int: (bought: Int, eaten: Int)], spentBefore: Int = 0, extra: Int = 0) -> Int {
+        max(0, minutes + extra - max(0, spent(owned, treats) - spentBefore))
     }
-    static func balance(_ minutes: Int) -> Int { balance(minutes, Array(owned()), treats(), spentBefore: start().spentBefore) }
+    static func balance(_ minutes: Int) -> Int {
+        let e = extra()
+        return balance(minutes, Array(owned()), treats(), spentBefore: start().spentBefore, extra: e.plus - e.minus)
+    }
+
+    // ---- Stars beyond study (2026-12-07): the daily draw, games, homework, a bet, the lucky box (Windows: AnimalShop) ----
+    /// "plus:minus", both only ever growing: what play has given and what lost bets took. The balance stays computed
+    /// (minutes + plus − minus − spent), so linked devices still can't disagree about it.
+    static func extra() -> (plus: Int, minus: Int) {
+        let p = Settings.get("animalExtra").split(separator: ":", omittingEmptySubsequences: false)
+        guard p.count == 2, let plus = Int(p[0]), let minus = Int(p[1]) else { return (0, 0) }
+        return (max(0, plus), max(0, minus))
+    }
+    private static func extraWith(_ plus: Int, _ minus: Int) -> (String, String) {
+        let e = extra()
+        return ("animalExtra", String(e.plus + plus) + ":" + String(e.minus + minus))
+    }
+    static func earn(_ stars: Int) throws { try Settings.setMany(extraWith(stars, 0)) }
+    static func lose(_ stars: Int) throws { try Settings.setMany(extraWith(0, stars)) }
+
+    /// User, 2026-12-07: a play for every 30 minutes studied today, three a day, and at most ★30 a day from play.
+    static let dailyCap = 30, dailyPlays = 3, playEvery = 30, drawAfter = 30, homeworkStars = 10, homeworkStudy = 120
+    static let drew = 1, said = 2, paidStudy = 4, paidSaid = 8, paidFed = 16
+    /// Today's play: "yyyyMMdd:stars given:plays used:flags". Another day's is a fresh one.
+    static func play() -> (day: String, earned: Int, used: Int, flags: Int) {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd"
+        let day = f.string(from: Date())
+        let p = Settings.get("animalPlay").split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        guard p.count == 4, p[0] == day, let earned = Int(p[1]), let used = Int(p[2]), let flags = Int(p[3]) else { return (day, 0, 0, 0) }
+        return (day, earned, used, flags)
+    }
+    private static func playWith(earned: Int = 0, used: Int = 0, flags: Int = 0) -> (String, String) {
+        let p = play()
+        return ("animalPlay", [p.day, String(p.earned + earned), String(p.used + used), String(p.flags | flags)].joined(separator: ":"))
+    }
+    /// Stars from play, as many as today's cap still allows; returns what was really given.
+    @discardableResult static func bonus(_ stars: Int, flags: Int = 0) throws -> Int {
+        let give = max(0, min(stars, dailyCap - play().earned))
+        try Settings.setMany(playWith(earned: give, flags: flags), extraWith(give, 0))
+        return give
+    }
+    /// Whether it was news.
+    @discardableResult static func mark(_ flags: Int) throws -> Bool {
+        if (play().flags & flags) == flags { return false }
+        try Settings.setMany(playWith(flags: flags))
+        return true
+    }
+    static func playsLeft(_ todayMinutes: Int) -> Int { max(0, min(dailyPlays, todayMinutes / playEvery) - play().used) }
+    static func usePlay() throws { try Settings.setMany(playWith(used: 1)) }
+
+    // What each game pays (Windows matches).
+    /// The daily draw from a roll of 0–99: ★5, 10, 20, 30, or 0 for a treat instead.
+    static func drawPrize(_ roll: Int) -> Int { roll < 40 ? 5 : roll < 70 ? 10 : roll < 80 ? 20 : roll < 85 ? 30 : 0 }
+    static func catchStars(_ caught: Int) -> Int { min(10, caught / 3) }
+    /// Six pairs: ten stars up to eight tries, one less for each try more, never under five.
+    static func pairStars(_ tries: Int) -> Int { max(5, min(10, 18 - tries)) }
+    static let shellStars = 10
+    /// 0 rock, 1 paper, 2 scissors → 0 a draw, 1 I win, 2 I lose.
+    static func rps(_ mine: Int, _ theirs: Int) -> Int { (mine - theirs + 3) % 3 }
+    /// What a bet does to my stars (user, 2026-12-07: "추천하는 대로"): a win gives back 1.5 times the stake, 2 times
+    /// when it follows a win, 3 times after two or more (streak: wins in a row before this throw, on the same stake);
+    /// a draw gives the stake back and a loss takes it. Fair over a run: a stake played until its first loss wins, on
+    /// average, exactly what that loss takes. Windows matches.
+    static func betChange(_ stake: Int, _ result: Int, streak: Int = 0) -> Int {
+        if result == 2 { return -stake }
+        if result != 1 { return 0 }
+        return streak <= 0 ? stake / 2 : streak == 1 ? stake : stake * 2
+    }
+    static func betTimes(_ streak: Int) -> String { streak <= 0 ? "1.5" : streak == 1 ? "2" : "3" }
+
+    static let boxPrice = 200
+    /// 뽑기 상자: something not owned yet among the 300s and 600s.
+    static func boxPool() -> [AnimalArt.Item] {
+        let own = owned()
+        return AnimalArt.items.filter { $0.price <= 600 && $0.slot != "coat" && $0.slot != "spot" && !own.contains($0.slot + String($0.id)) }
+    }
+    /// It is owned at its own price and the difference given back, so the box costs boxPrice whatever came out.
+    static func openBox(_ won: AnimalArt.Item) throws {
+        var list = Settings.get("animalOwn").split(separator: ",").map(String.init)
+        if !list.contains(won.slot + String(won.id)) { list.append(won.slot + String(won.id)) }
+        try Settings.setMany(("animalOwn", list.joined(separator: ",")), extraWith(won.price - boxPrice, 0))
+    }
+
+    /// The pet room's wall, floor, window, toy and name tag ("animalRoom"); what this version can't draw is none.
+    static func room() -> [Int] {
+        let saved = Settings.get("animalRoom").split(separator: ",", omittingEmptySubsequences: false).map { Int($0) ?? 0 }
+        return Animal.decorSlots.enumerated().map { i, slot in i < saved.count && AnimalArt.item(slot, saved[i]) != nil ? saved[i] : 0 }
+    }
+    /// My pet as the pet room knows it: with the room's look.
+    static func mine() -> Animal? {
+        guard var a = Animal.parse(Settings.get("animal")) else { return nil }
+        a.room = room()
+        return a
+    }
+    static func write(_ a: Animal) throws {
+        try Settings.setMany(("animal", a.code), ("animalRoom", a.room.map(String.init).joined(separator: ",")))
+    }
 
     /// The stars count from the first run of v0.10 (user, 2026-12-06: "포인트는 이제부터 시작"), not from every
     /// record: "unix seconds:stars spent by then" (what was bought before keeps, and costs nothing now). Linked
