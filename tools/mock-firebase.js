@@ -49,7 +49,8 @@ function notify(keys) {
 }
 
 http.createServer((req, res) => {
-  const keys = new URL(req.url, 'http://local').pathname.replace(/\.json$/, '').split('/').filter(Boolean);
+  const url = new URL(req.url, 'http://local');
+  const keys = url.pathname.replace(/\.json$/, '').split('/').filter(Boolean);
   if (req.method === 'GET' && (req.headers.accept || '').includes('text/event-stream')) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     const listener = { keys, res };
@@ -76,6 +77,7 @@ http.createServer((req, res) => {
       notify(keys);
     }
     console.log(req.method, '/' + keys.join('/'));
+    if (url.searchParams.get('print') === 'silent') { res.writeHead(204); return res.end(); }
     res.end(JSON.stringify(value));
   });
 }).listen(port, '127.0.0.1', () => console.log(`mock firebase on http://127.0.0.1:${port}`));

@@ -4,7 +4,22 @@ import CryptoKit
 final class DeviceSync {
     let invite: Invite
     let auth: Auth
-    var data: [String: Any] = DeviceSync.empty()
+    // The timer reads on the main thread while a pull can replace the account on another.
+    private let snapshotLock = NSLock()
+    private var snapshot = (record: DeviceSync.empty(), closedMilliseconds: Int64(0))
+    var data: [String: Any] {
+        get { snapshotLock.lock(); defer { snapshotLock.unlock() }; return snapshot.record }
+        set {
+            let active = Self.obj(newValue, "active")
+            let session = Self.str(active, "id")
+            let closed = active.isEmpty ? 0 : Self.obj(newValue, "segments").values.reduce(Int64(0)) { total, value in
+                guard let row = value as? [String:Any], Self.str(row, "session") == session else { return total }
+                return total + (Self.num(row, "end") - Self.num(row, "start"))
+            }
+            snapshotLock.lock(); defer { snapshotLock.unlock() }
+            snapshot = (newValue, closed)
+        }
+    }
     var pending: [[String: Any]] = []
     private let cache: URL
     var device = ""
@@ -43,6 +58,8 @@ final class DeviceSync {
     private func commit(_ operation: [String:Any]) async throws -> [String:Any] {
         for attempt in 0...4 {
             let read = try await request("users/"+account,tag:"read")
+            if Self.obj(read.value, "operations")[Self.str(operation, "id")] != nil { return read.value }
+            if Self.str(operation, "type") == "import", Self.obj(read.value, "imports")[Self.str(operation, "importId")] != nil { return read.value }
             let next = try Self.transition(read.value,operation)
             do { _ = try await request("users/"+account,"PUT",next,tag:read.tag); return next }
             catch let error as NSError where error.domain == "StudyPet.Sync" && error.code == 412 && attempt < 4 { }
@@ -72,21 +89,26 @@ final class DeviceSync {
         }
     }
     func importRecords(_ profile: [String:Any]) async throws {
-        var segments: [String:Any] = [:]
-        for row in try Records.load() {
-            let start = Int64(row.start.timeIntervalSince1970 * 1000), end = Int64(row.end.timeIntervalSince1970 * 1000)
-            segments[Self.hash("\(start),\(end),\(row.subject)")] = ["start":start,"end":end,"subject":row.subject]
+        if Self.obj(data, "imports")["legacy"] == nil {
+            var segments: [String:Any] = [:]
+            for row in try Records.load() {
+                let start = Int64(row.start.timeIntervalSince1970 * 1000), end = Int64(row.end.timeIntervalSince1970 * 1000)
+                segments[Self.hash("\(start),\(end),\(row.subject)")] = ["start":start,"end":end,"subject":row.subject]
+            }
+            try await change("import",fields:["importId":"legacy","segments":segments])
         }
-        try await change("import",fields:["importId":"legacy","segments":segments])
         if Self.obj(data,"profile").isEmpty { try await change("profile",fields:["profile":profile]) }
         else if account == (await auth.uid) {let missing=SocialProfile.missing(Self.obj(data,"profile"),profile);if !missing.isEmpty {try await change("profile",fields:["profile":missing])}}
     }
     var database: String {invite.database}
     var defaultRoomCode: String {invite.code}
     var elapsed: Double {
+        snapshotLock.lock()
+        let current = snapshot
+        snapshotLock.unlock()
+        let active = Self.obj(current.record, "active")
         guard !active.isEmpty else { return 0 }
-        let closed = Self.obj(data,"segments").values.compactMap { $0 as? [String:Any] }.filter { Self.str($0,"session") == Self.str(active,"id") }.reduce(Int64(0)) { $0 + Self.num($1,"end") - Self.num($1,"start") }
-        return Double(closed + (Self.str(active,"state") == "studying" ? max(0,Self.now-Self.num(active,"start")) : 0))/1000
+        return Double(current.closedMilliseconds + (Self.str(active,"state") == "studying" ? max(0,Self.now-Self.num(active,"start")) : 0))/1000
     }
     /// The cloud's key for a finished stretch as the records file shows it (to the second), or "".
     func keyOf(_ s: Segment) -> String {

@@ -424,7 +424,8 @@ final class Room: @unchecked Sendable {
 
     /// One request; the body of the reply, or an error saying what went wrong.
     static func call(_ method: String, _ url: String, _ body: Data?) async throws -> String {
-        guard let target = URL(string: url) else { throw RoomError("주소가 올바르지 않아요: " + url) }
+        let address = method == "GET" ? url : url + (url.contains("?") ? "&" : "?") + "print=silent"
+        guard let target = URL(string: address) else { throw RoomError("주소가 올바르지 않아요: " + url) }
         var request = URLRequest(url: target, timeoutInterval: 15)
         request.httpMethod = method
         if let body {
@@ -452,8 +453,7 @@ final class Room: @unchecked Sendable {
             do {
                 let token = try await self.token()
                 let url = self.invite.url(path, token)
-                // Firebase sends what was written back unless told not to; status writes never read it.
-                _ = try await Room.call(method, url + (url.contains("?") ? "&" : "?") + "print=silent", data)
+                _ = try await Room.call(method, url, data)
                 if !quiet { self.report("") }
             } catch {
                 failed?()

@@ -137,39 +137,39 @@ struct Animal {
 
     // ---- Context-aware pet lines (up close & desk feedback, matching Animals.cs) ------------
     private static let hungryLines = [
-        "{sound}… 꼬르륵 배에서 소리 나!",
-        "밥그릇이 텅 비었어… 밥 주라 ♡",
-        "배고파서 기운이 없어… {sound}…",
+        "배고파아… 밥 줘…",
+        "꼬르륵… 밥 언제 와?",
+        "{sound}… 기운이 없어…",
     ]
     private static let fullLines = [
-        "배 통통~ 든든해서 너무 행복해 ♪",
-        "{sound}! 배부르니까 응원할 힘이 불끈 나!",
-        "{sound}! 오늘도 옆에서 꼭 지켜볼게 ♡",
-        "나 불렀어? 쉬엄쉬엄 물도 마셔 가며 해!",
-        "에헤헤 놀아 줘서 기분 최고야 ♪",
+        "배 빵빵해 ! 헤헤",
+        "{sound} ! 잘 먹었습니다 !",
+        "배부르니까 졸려…",
+        "밥 먹었으니까 놀자 !",
+        "{sound} ! 기분 좋아 !",
     ]
     private static let idleLines = [
-        "{sound}! 오늘 공부도 내가 응원할게 ♡",
-        "나 불렀어? 옆에서 같이 열공 중이지 ♪",
-        "심심했어! 쓰다듬어 주면 힘날 것 같아 ♡",
-        "{sound}~ 목표 시간까지 우리 화이팅!",
-        "잠깐 기지개 한 번 쭉 펴고 할까? ♪",
+        "{sound} ! 불렀어?",
+        "오늘도 같이 공부하자 !",
+        "나 여기 있어 !",
+        "{sound} ! 쓰다듬어 줘 !",
+        "심심해… 놀아 줘 !",
     ]
     private static let patLines = [
-        "골골골… 손길이 너무 따뜻해 ♡",
-        "{sound}~ 거기 쓰다듬어 주는 거 제일 좋아!",
-        "노곤노곤… 마음이 사르르 녹는다 ♪",
-        "에헤헤 계속 만져 줘~ ♡",
+        "헤헤, 좋아 !",
+        "{sound} ! 더 해 줘, 더 !",
+        "기분 좋아…",
+        "거기 거기 !",
     ]
     private static let trickLines = [
-        "짜잔! 내 특기 점프 어때?! ★",
-        "{sound}!! 백점짜리 개인기지?! ♪",
-        "신난다!! 한 번 더 보여 줄까?! ★",
+        "짠 ! 나 잘했지?",
+        "{sound} ! 봤어? 봤어?",
+        "한 번 더 할까?",
     ]
     private static let mealLines = [
-        "냠냠! 무료 밥도 이렇게 맛있다니 최고야! ♡",
-        "{sound}! 든든하게 먹었으니 다시 집중하자 ♪",
-        "잘 먹었습니다! 배가 포근포근해 ♡",
+        "냠냠, 잘 먹었습니다 !",
+        "{sound} ! 맛있다 !",
+        "다 먹었어 ! 배 빵빵 !",
     ]
     private func withSound(_ text: String) -> String { text.replacingOccurrences(of: "{sound}", with: sound) }
     func pokeLine(_ now: Int64, _ turn: Int) -> String {
@@ -200,7 +200,7 @@ enum AnimalArt {
         let favorites: [String], lines: [String], favLine: String
         func isFavorite(_ kind: Int) -> Bool { kind >= 0 && kind < AnimalArt.kinds.count && favorites.contains(AnimalArt.kinds[kind].key) }
         func line(for a: Animal, turn: Int) -> String {
-            let raw = isFavorite(a.kind) && turn % 2 == 0 && !favLine.isEmpty ? favLine : (lines.isEmpty ? "{sound}!! 맛있어 ♡" : lines[abs(turn) % lines.count])
+            let raw = isFavorite(a.kind) && turn % 2 == 0 && !favLine.isEmpty ? favLine : (lines.isEmpty ? "{sound} ! 맛있다 !" : lines[abs(turn) % lines.count])
             return raw.replacingOccurrences(of: "{sound}", with: a.sound)
         }
     }

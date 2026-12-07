@@ -68,8 +68,12 @@ enum Records {
         let backup = folder.appendingPathComponent("sessions-before-sync.csv")
         if files.fileExists(atPath: sessionsURL.path) && !files.fileExists(atPath: backup.path) { try files.copyItem(at:sessionsURL,to:backup) }
         let text = "\u{FEFF}start,end,subject\r\n" + segments.filter { $0.end > $0.start }.sorted { $0.start < $1.start }.map(format).joined(separator:"\r\n") + "\r\n"
-        try text.write(to:sessionsURL,atomically:true,encoding:.utf8)
-        try hidden.joined(separator:"\n").write(to:hiddenURL,atomically:true,encoding:.utf8)
+        func writeIfChanged(_ text: String, to url: URL) throws {
+            let bytes = Data(text.utf8)
+            if (try? Data(contentsOf: url)) != bytes { try bytes.write(to: url, options: .atomic) }
+        }
+        try writeIfChanged(text, to: sessionsURL)
+        try writeIfChanged(hidden.joined(separator:"\n"), to: hiddenURL)
     }
 
     static func commit(_ segment: Segment) throws {
@@ -268,10 +272,15 @@ enum Settings {
     static func set(_ key: String, _ value: String) throws { try setMany((key, value)) }
 
     static func setMany(_ changes: (String, String)...) throws {
+        try setMany(changes: changes)
+    }
+
+    static func setMany(changes: [(String, String)]) throws {
         lock.lock()
         defer { lock.unlock() }
         var next = values
         for (key, value) in changes { next[key] = value }
+        if next == values, FileManager.default.fileExists(atPath: Records.settingsURL.path) { return }
         try FileManager.default.createDirectory(at: Records.folder, withIntermediateDirectories: true)
         try next.map { $0.key + "=" + $0.value + "\n" }.joined().write(to: Records.settingsURL, atomically: true, encoding: .utf8)
         values = next
