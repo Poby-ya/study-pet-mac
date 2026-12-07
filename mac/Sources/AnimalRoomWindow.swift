@@ -1380,7 +1380,7 @@ final class AnimalBetWindow: NSWindow {
         quiet(stake >= 2 ? run + win + "  ·  비기면 그대로  ·  지면 −" + PetText.grouped(stake)
             : "금액을 누를 때마다 건 별에 더해져요 (2개부터 걸 수 있어요)")
         line(24)
-        for (hand, title) in [(2, "✌ 가위"), (0, "✊ 바위"), (1, "✋ 보")] {
+        for (hand, title) in [(2, "✌\u{FE0F} 가위"), (0, "✊ 바위"), (1, "✋ 보")] { // FE0F: without it ✌ is a small text glyph beside the other two
             let throwIt = ClosureButton(title) { [unowned self] in self.throwHand(hand, Int.random(in: 0..<3)) }
             throwIt.isEnabled = !busy && stake >= 2
             throwIt.setFrameSize(NSSize(width: 100, height: throwIt.frame.height)); put(throwIt, gap: 4)
