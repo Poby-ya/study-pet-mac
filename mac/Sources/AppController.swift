@@ -1193,6 +1193,12 @@ final class AppController: NSObject, NSMenuDelegate {
         let friendLook = members.first(where: { $0.id == poke.from && !$0.style.isEmpty })?.look ?? poke.look
         let muted = Date() < quietUntil
         let hushed = muted && !pet.isVisible && !pet.minimized // a visit would bring the desk up on screen
+        // A reaction to a note I wrote: a line over my desk and sparkles on theirs, no visit, nothing to thank.
+        if FriendInteractions.isReaction(poke.message) {
+            pet.showFeedback("\(poke.name) : 내 쪽지에 \(FriendInteractions.reaction(poke.message))")
+            if side >= 0 { pet.celebrate(side) }
+            return
+        }
         // A note goes in the inbox and waits over my desk as 쪽지가 왔어요 ! until clicked open; it isn't a call to study.
         if FriendInteractions.isNote(poke.message) {
             var notes = inbox

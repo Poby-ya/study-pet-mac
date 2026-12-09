@@ -109,7 +109,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             return p
         }
         switch group {
-        case "character": return [slot("hair"), base("hc"), slot("top"), base("tc"), base("bt"), base("sl"), slot("hat"), slot("head"), slot("ear"), slot("neck"), slot("badge"), base("rb")]
+        case "character": return [slot("hair"), base("hc"), slot("top"), base("tc"), base("bt"), base("sl"), slot("hat"), slot("glasses"), slot("dye"), slot("head"), slot("ear"), slot("neck"), slot("badge"), base("rb")]
         case "desk": return [slot("desk"), slot("lamp"), slot("prop"), base("bg")]
         default: return [slot("theme"), slot("clock"), slot("wall"), slot("window"), slot("floor"), slot("hangingPlant"), slot("lights")]
         }

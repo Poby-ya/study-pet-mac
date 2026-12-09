@@ -81,7 +81,7 @@ enum SelfTest {
     private static func checkCustomization(_ out: URL) {
         let basic=Look(girl:true,2,1,1,2,4,0).withExtras("00000000"),legacy=Customization.legacy(Look(girl:true,2,1,1,2,4,0).withExtras("00000000"))
         let entries=Customization.categories.flatMap { s in s.art.map { (s,$0) } }
-        check(entries.count==86,"customization: exactly 86 approved designs (77 + six wall pieces and three themes in v0.7)")
+        check(entries.count==104,"customization: exactly 104 approved designs (86 + glasses 4, dye 5, seasonal tops 5, lamps 2, themes 2 in v0.13)")
         let calendar=Calendar(identifier:.gregorian),date=calendar.date(from:DateComponents(year:2026,month:11,day:5,hour:20,minute:10))!
         var fixtures: [[String:Any]]=[]
         func flatten(_ layers: [Sprites.Layer]) -> [String] {var rows=Array(repeating:Array(repeating:Character("."),count:64),count:64);for l in layers {for (y,line) in l.grid.enumerated(){for (x,c) in line.enumerated() where c != "." {let xx=x+l.x,yy=y+l.y;if xx>=0 && xx<64 && yy>=0 && yy<64 {rows[yy][xx]=c}}}};return rows.map{String($0)}}
@@ -552,6 +552,12 @@ enum SelfTest {
         check(LengthLimit.clip("가나다라마바사아자차카타파하가나다", 16) == "가나다라마바사아자차카타파하가나" && LengthLimit.clip("짧은 쪽지", 16) == "짧은 쪽지", "note: the box stops at the limit")
         check(written.utf16.count <= 20 && FriendInteractions.noteLength + FriendInteractions.noteMark.utf16.count == 20 && FriendInteractions.isNote(written) && FriendInteractions.isNote("민지 : " + written) && FriendInteractions.isNote("민지에게\n" + written) && FriendInteractions.isNote("내일 봐 !")
               && !FriendInteractions.isNote("파이팅 !") && !FriendInteractions.isNote(FriendInteractions.noteArrived) && FriendInteractions.noteText(written) == "내일은 꼭 같이 공부하자 !" && FriendInteractions.retort(written, couple: false).isEmpty, "note: written by hand after its mark within 20 characters; v0.7.0's fixed notes still count")
+        check(FriendInteractions.reaction("반응: ♥") == "♥" && FriendInteractions.isReaction("반응: 최고 !") && !FriendInteractions.isReaction("반응: 안녕") && !FriendInteractions.isNote("반응: ㅋㅋㅋ"), "note: a Windows friend's reaction (♥ / 최고 ! / ㅋㅋㅋ) is read as a reaction, not a note")
+        do {
+            let plain = Customization.legacy(Look(girl:true,2,1,1,2,4,0).withExtras("00000000")), dyed = Customization.legacy(Look(girl:true,2,1,1,2,4,0).withExtras("00000000"))
+            dyed.slots["dye"] = Customization.Choice(enabled: true, value: 1)
+            check(dyed.dye == "#ff8fb1" && plain.dye == nil, "customization: a point dye recolours the hair's shine")
+        }
         check(PetWindow.noteFont(20).fontName != NSFont.systemFont(ofSize: 20).fontName, "note: the handwriting font is bundled and loads")
         // Thrown or carried, from the words alone: the same answers as Windows (sums of UTF-16 units).
         check(["내일 봐 !", "오늘도 수고했어 !", "내일은 같이 하자 !", "먼저 갈게, 파이팅 !", "기다리고 있을게 !"].map { FriendInteractions.throwsNote(FriendInteractions.noteMark + $0) } == [false, false, true, true, false]

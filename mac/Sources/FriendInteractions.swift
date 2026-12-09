@@ -75,6 +75,11 @@ final class FriendInteractions {
     static func snackArt(_ text: String) -> String { snacks.firstIndex { text.contains($0) }.map { snackArts[$0] } ?? "" }
     static func isSnack(_ text: String) -> Bool { !snackArt(text).isEmpty }
     /// As sent, or with "name : " or "name에게\n" in front.
+    /// A reaction to a note (Windows v0.13 sends these from the post-it): "반응: ♥".
+    static let reactionMark = "반응: "
+    static let reactions = ["♥", "최고 !", "ㅋㅋㅋ"]
+    static func reaction(_ text: String) -> String { text.hasPrefix(reactionMark) && reactions.contains(String(text.dropFirst(reactionMark.count))) ? String(text.dropFirst(reactionMark.count)) : "" }
+    static func isReaction(_ text: String) -> Bool { !reaction(text).isEmpty }
     static func isNote(_ text: String) -> Bool { text.hasPrefix(noteMark) || text.contains(" : " + noteMark) || text.contains("\n" + noteMark) || notes.contains { text.contains($0) } }
     static func isWhatStudy(_ text: String) -> Bool { text.contains(whatStudy) }
     /// Some notes are folded up and thrown instead of carried over (user, 2026-11-15): chosen from the words

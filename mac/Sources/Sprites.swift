@@ -554,17 +554,17 @@ enum Sprites {
 
     /// Each lamp's beam: the two ends of its opening at the top, and where its edges land on row 27.
     /// Tilted heads throw it toward the book; round shades spread it straight down and wide.
-    private static let lampBeams = [(10, 15, 17, 22, 42), (11, 14, 17, 24, 40), (4, 11, 18, -4, 35), (4, 11, 18, -4, 35), (4, 11, 16, -4, 36), (5, 13, 14, 4, 34), (3, 10, 17, -2, 32), (11, 14, 16, 24, 40)]
+    private static let lampBeams = [(10, 15, 17, 22, 42), (11, 14, 17, 24, 40), (4, 11, 18, -4, 35), (4, 11, 18, -4, 35), (4, 11, 16, -4, 36), (5, 13, 14, 4, 34), (3, 10, 17, -2, 32), (11, 14, 16, 24, 40), (4, 11, 18, -4, 35), (3, 10, 17, -2, 32)]
 
     /// The cone of light, drawn before the pet so it never washes over them: it shows on the wall
     /// beside them, and drawLampPool picks it up on the book and the desk top.
     static func drawLampGlow(left: CGFloat, top: CGFloat, scale: CGFloat, lamp: Int = 0, night: Bool = false) {
-        let which = max(0, min(7, lamp))
+        let which = max(0, min(lampBeams.count - 1, lamp))
         func strip(_ y: Int, _ from: Int, _ to: Int) {
             NSRect(x: left + CGFloat(from) * scale, y: top + CGFloat(y) * scale, width: CGFloat(to - from + 1) * scale, height: scale).fill(using: .sourceOver)
         }
         func warm(_ alpha: Int) { NSColor(srgbRed: 1, green: 216.0 / 255, blue: 96.0 / 255, alpha: CGFloat(alpha) / 255).setFill() }
-        if which == 6 { // A lantern lights everything around it, like the garland's bulbs.
+        if [6, 8, 9].contains(which) { // A lantern (and the moon, the candle) lights everything around it, like the garland's bulbs.
             for (r, alpha) in night ? [(19, 42), (13, 84), (7, 130)] : [(11, 40), (6, 76)] {
                 warm(alpha)
                 for y in (20 - r)...min(29, 20 + r) {
@@ -938,10 +938,11 @@ enum Sprites {
         var paints = palette
         paints["s"] = skinSet[look.skin]
         paints["h"] = hair[0]
-        paints["H"] = hair[1]
-        paints["A"] = dress[0]
-        paints["a"] = dress[1]
-        paints["C"] = dress[2]
+        paints["H"] = look.customization?.dye.map { color($0) } ?? hair[1]
+        let tint = look.customization?.topTint?.map { color($0) }
+        paints["A"] = tint?[0] ?? dress[0]
+        paints["a"] = tint?[1] ?? dress[1]
+        paints["C"] = tint?[2] ?? dress[2]
         paints["J"] = bottomColorSet[look.bottom % 4]
         paints["R"] = ribbonSet[look.ribbon]
         for layer in layers { drawGrid(layer.grid, paints, left: left + CGFloat(layer.x) * scale, top: top + CGFloat(layer.y) * scale, scale: scale) }

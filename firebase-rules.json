@@ -165,7 +165,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 7"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 9"
                 },
                 "$other": {
                   ".validate": false
@@ -285,7 +285,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 14"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 19"
                 },
                 "$other": {
                   ".validate": false
@@ -310,6 +310,30 @@
                 },
                 "value": {
                   ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 3"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "glasses": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "dye": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 5"
                 },
                 "$other": {
                   ".validate": false
