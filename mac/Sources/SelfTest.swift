@@ -211,9 +211,38 @@ enum SelfTest {
             let poses: [Sprites.Pose] = [.writeA,.writeB,.readA,.readB,.bookmark,.turnPage,.restHands,.foldArms,.spinA,.idea,.dozeA,.cheer]
             for (i,pose) in poses.enumerated() { Sprites.draw(pose,Look(girl: true,1,0,2,2,0,0),left: CGFloat(i%6*156),top: CGFloat(i/6*126),scale: 3,decor: Sprites.Decor(laptop: true,seed: 7)) }
         }, out, "laptop.png")
-        let appearance = AppearanceWindow(Look(girl: true,2,0,3,2,0,1))
+        // Buying looks (2026-12-09): the same prices and rules as Windows.
+        check(LookShop.price("hat0") == 0 && LookShop.price("hat5") == 300 && LookShop.price("desk2") == 600 && LookShop.price("theme1") == 600
+              && LookShop.price("tc3") == 100 && LookShop.price("hair9") == 100 && LookShop.price("clock1") == 300, "looks: prices")
+        let allLooks = Customization.categories.flatMap { c in (1..<c.count).map { c.key + String($0) } } + LookShop.parts.flatMap { p in (1..<p.count).map { p.key + String($0) } }
+        check(allLooks.joined(separator: ",").count <= 1024, "looks: everything bought fits a synced profile value")
+        let merged = Set(LookShop.merge("~hat3,tc2", "~desk1,hat3").split(separator: ",").map(String.init))
+        check(merged == ["tc2", "hat3", "~desk1"] && LookShop.spent("hat3,~desk1,desk1,hat3") == 900, "looks: merging keeps both lists, bought wins over given")
+        let savedLooks = (Settings.get("lookOwn"), Settings.get("lookGranted"))
+        try? Settings.setMany(("lookOwn", ""), ("lookGranted", ""))
+        let rich = 100000, before = AnimalShop.balance(rich)
+        let appearance = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), minutes: rich)
+        check(LookShop.owned().contains("tc2") && LookShop.spent() == 0 && AnimalShop.balance(rich) == before, "looks: what is worn is given free")
         if let content = appearance.contentView { content.layoutSubtreeIfNeeded(); save(capture(content),out,"appearance.png") }
+        appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of: "모자") ?? 0)
+        if let hat = appearance.testCells.first(where: { $0.note == AnimalShop.star + "300" }) { hat.run() }
+        check(appearance.testApply.title == AnimalShop.star + "300에 사서 입히기" && appearance.testApply.isEnabled && appearance.testCells.filter(\.trying).count == 1, "looks: trying on shows the price to pay")
+        if let content = appearance.contentView { save(capture(content),out,"appearance-try.png") }
+        appearance.testApplyNow()
+        check(LookShop.spent() == 300 && AnimalShop.balance(rich) == before - 300 && appearance.testSelected.customization?.on("hat") == true, "looks: buying takes the stars and wears it")
+        check(LookShop.buy(LookShop.worn(appearance.testSelected.customization!, appearance.testSelected), minutes: rich) && LookShop.spent() == 300, "looks: what is owned is never paid twice")
+        appearance.testGroup("desk"); if let content = appearance.contentView { save(capture(content),out,"appearance-desk.png") }
+        appearance.testGroup("classroom"); if let content = appearance.contentView { save(capture(content),out,"appearance-classroom.png") }
         appearance.orderOut(nil)
+        try? Settings.set("lookGranted", "")
+        let poor = AppearanceWindow(Look(girl: false,1,1,1,1,1,0), minutes: -AnimalShop.balance(0) - 1000)
+        poor.testGroup("desk")
+        if let desk = poor.testCells.first(where: { $0.note == AnimalShop.star + "600" }) { desk.run() }
+        check(!poor.testApply.isEnabled && poor.testStatus.contains("모자라요"), "looks: without the stars nothing unowned can be applied")
+        poor.testReset()
+        check(poor.testApply.title == "적용" && poor.testApply.isEnabled, "looks: back to the old clothes can be applied")
+        poor.orderOut(nil)
+        try? Settings.setMany(("lookOwn", savedLooks.0), ("lookGranted", savedLooks.1))
     }
 
     static func run(outDir: String?, invite: String?) -> Int32 {

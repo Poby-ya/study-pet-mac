@@ -666,7 +666,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// One button rolls a complete new look.
     @objc private func switchLook() {
-        guard let selected = AppearanceWindow.choose(pet.look) else { return }
+        guard let selected = AppearanceWindow.choose(pet.look, minutes: studiedMinutes) else { return }
         pet.look = selected
         profileDirty = deviceSync != nil; profileEdit += 1; syncNow()
         statusItem.button?.image = Sprites.face(pet.look, dot: waitingPoke != nil, studying: studyingCount)
