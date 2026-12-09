@@ -293,20 +293,30 @@ final class AppController: NSObject, NSMenuDelegate {
         watch(workspace, NSWorkspace.sessionDidBecomeActiveNotification) { $0.inactiveSession = false }
         watch(distributed, Notification.Name("com.apple.screenIsLocked")) { $0.sessionLocked = true }
         watch(distributed, Notification.Name("com.apple.screenIsUnlocked")) { $0.sessionLocked = false }
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.updateViewing() }
+        // Every 5 s with slack (battery, 2026-12-09): the 5-minute rule doesn't need the second.
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in self?.updateViewing() }
+        timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
         viewingTimer = timer
         updateViewing()
     }
 
+    /// The screen counts as in use with input in the last 5 minutes, or while the app in front keeps the display awake
+    /// (a video, a call). 2026-12-09: any process's display assertion used to count, so a muted background tab, a call
+    /// app or Amphetamine showed a friend "화면 보는 중" long after they had left; Windows only excuses full screen.
+    static func screenInUse(inputAge: TimeInterval, displayHeldByFront: Bool) -> Bool { inputAge < 300 || displayHeldByFront }
+    private static let displayAssertions: Set<String> = ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"]
+
     private func displayIsHeldAwake(_ now: Date) -> Bool {
         if now.timeIntervalSince(displayCheckedAt) >= 5 {
             displayCheckedAt = now
-            var assertions: Unmanaged<CFDictionary>?
             heldDisplay = false
-            if IOPMCopyAssertionsStatus(&assertions) == kIOReturnSuccess,
-               let values = assertions?.takeRetainedValue() as? [String: NSNumber] {
-                heldDisplay = (values["PreventUserIdleDisplaySleep"]?.intValue ?? 0) > 0
+            var byProcess: Unmanaged<CFDictionary>?
+            if let front = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+               IOPMCopyAssertionsByProcess(&byProcess) == kIOReturnSuccess,
+               let all = byProcess?.takeRetainedValue() as NSDictionary?,
+               let held = all[NSNumber(value: front)] as? [[String: Any]] {
+                heldDisplay = held.contains { ($0["AssertType"] as? String).map(Self.displayAssertions.contains) ?? false }
             }
         }
         return heldDisplay
@@ -315,8 +325,9 @@ final class AppController: NSObject, NSMenuDelegate {
     private func updateViewing() {
         guard let room else { return }
         let now = Date()
+        let inputAge = Self.viewingInput.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
         let available = !quitting && !sleepingSystem && !sleepingScreen && !sessionLocked && !inactiveSession &&
-            (Self.viewingInput.contains { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) < 300 } || displayIsHeldAwake(now))
+            Self.screenInUse(inputAge: inputAge, displayHeldByFront: inputAge >= 300 && displayIsHeldAwake(now))
         if viewingRoom === room && viewing == available && (!available || now.timeIntervalSince(viewingSent) < 120) { return }
         // Auth saves the device UID, independently of the linked account that appears in the room.
         let device = auth == nil ? localId : Settings.get("uid")
@@ -485,10 +496,14 @@ final class AppController: NSObject, NSMenuDelegate {
         profileDirty = deviceSync != nil; profileEdit += 1; syncNow()
         publish()
     }
-    private func showAnimalRoom(_ tab: String = "dress") {
+    private func showAnimalRoom(_ tab: String = "home") {
         updateProps()
         NSApp.activate(ignoringOtherApps: true)
-        if let open = animalRoom, open.isVisible || open.isMiniaturized { open.deminiaturize(nil); open.makeKeyAndOrderFront(nil); return }
+        if let open = animalRoom, open.isVisible || open.isMiniaturized {
+            open.openPage(tab)
+            open.deminiaturize(nil); open.makeKeyAndOrderFront(nil)
+            return
+        }
         let window = AnimalRoomWindow(minutes: { [unowned self] in self.studiedMinutes }, start: tab,
                                       today: { [unowned self] in self.updateProps(); return self.todayMinutes })
         window.changed = { [unowned self] in self.animalChanged() }
@@ -672,6 +687,7 @@ final class AppController: NSObject, NSMenuDelegate {
         if let saved = Invite.parse(Settings.get("room")) { invite = saved } else if Settings.get("cloudSync") == "1", let configured = try? DeviceLinkWindow.defaultInvite() { invite = configured } else { return }
         auth = invite.key.isEmpty ? nil : Auth(apiKey: invite.key)
         myId = auth != nil ? (Settings.get("linkedUid").isEmpty ? Settings.get("uid") : Settings.get("linkedUid")) : localId
+        AnimalShop.unlimited = AnimalShop.isOwner(myId)
         if let auth, Settings.get("cloudSync") == "1" { deviceSync = DeviceSync(invite:invite,auth:auth); syncCheck = Timer.scheduledTimer(withTimeInterval:10,repeats:true) { [weak self] _ in self?.skipSyncedSleep(); self?.syncNow() }; syncNow() }
         if Settings.get("pending") == "1" {
             let check = Timer(timeInterval: 10, target: self, selector: #selector(checkPending), userInfo: nil, repeats: true)
@@ -1019,7 +1035,10 @@ final class AppController: NSObject, NSMenuDelegate {
         for action in friendActions(mate) { menu.addItem(action) }
         if mate.animal != nil { let view = item("펫 크게 보기", #selector(viewFriendAnimal(_:))); view.representedObject = mate.id; menu.addItem(view) }
         menu.addItem(.separator())
-        let change = NSMenuItem(title: "자리 바꾸기", action: nil, keyEquivalent: ""); change.submenu = seatChoices(cell)
+        // 자리 비우기 on its own, outside 자리 바꾸기 (user, 2026-12-09); the classroom window keeps it in the list.
+        let seats = seatChoices(cell)
+        if let clear = seats.item(withTitle: "자리 비우기") { seats.removeItem(clear); menu.addItem(clear) }
+        let change = NSMenuItem(title: "자리 바꾸기", action: nil, keyEquivalent: ""); change.submenu = seats
         menu.addItem(change)
         menu.addItem(item("교실 배치…", #selector(showClassroom)))
         return menu
@@ -1089,14 +1108,14 @@ final class AppController: NSObject, NSMenuDelegate {
         writeNote(to: mate)
     }
     private func writeNote(to mate: Member) {
-        let text = Room.cleanName(ask("\(mate.name)에게 남길 쪽지를 적어 주세요. (\(FriendInteractions.noteLength)자까지)\n친구 책상에 포스트잇으로 보여요.", title: "쪽지 남기기", value: ""), max: FriendInteractions.noteLength)
+        let text = Room.cleanName(ask("\(mate.name)에게 남길 쪽지를 적어 주세요. (\(FriendInteractions.noteLength)자까지)\n친구 책상에 포스트잇으로 보여요.", title: "쪽지 남기기", value: "", maxLength: FriendInteractions.noteLength), max: FriendInteractions.noteLength)
         if !text.isEmpty { pokeMember(mate, FriendInteractions.noteMark + text, typed: true) }
     }
 
     /// 부르기: a call to a friend who isn't here, written by hand; it peeks up on their screen as it is.
     @objc private func callMember(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let mate = members.first(where: { $0.id == id }) else { return }
-        let text = Room.cleanName(ask("\(mate.name)에게 보낼 말을 적어 주세요. (\(FriendInteractions.callLength)자까지)\n친구 화면 아래에 빼꼼 나타나요.", title: "부르기", value: ""), max: FriendInteractions.callLength)
+        let text = Room.cleanName(ask("\(mate.name)에게 보낼 말을 적어 주세요. (\(FriendInteractions.callLength)자까지)\n친구 화면 아래에 빼꼼 나타나요.", title: "부르기", value: "", maxLength: FriendInteractions.callLength), max: FriendInteractions.callLength)
         if !text.isEmpty { pokeMember(mate, text, typed: true) }
     }
 
@@ -1694,8 +1713,11 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     /// A one-line question; "" when cancelled.
-    private func ask(_ prompt: String, title: String, value: String) -> String {
+    /// `maxLength`: typing and pasting stop there (2026-12-09: a longer note used to go out cut short), 0 for none.
+    private func ask(_ prompt: String, title: String, value: String, maxLength: Int = 0) -> String {
         let (alert, field) = Self.askAlert(prompt, title: title, value: value)
+        let limit = LengthLimit(maxLength) // held here: the field's delegate is weak and the alert runs modally below
+        if maxLength > 0 { field.delegate = limit }
         NSApp.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) : ""
     }
@@ -1713,6 +1735,20 @@ final class AppController: NSObject, NSMenuDelegate {
         alert.window.initialFirstResponder = field
         return (alert, field)
     }
+}
+
+/// Keeps a text field to `max` characters as it is typed, but not while a Korean syllable is still being composed.
+final class LengthLimit: NSObject, NSTextFieldDelegate {
+    let max: Int
+    init(_ max: Int) { self.max = max }
+    static func clip(_ text: String, _ max: Int) -> String { text.count > max ? String(text.prefix(max)) : text }
+    func controlTextDidChange(_ note: Notification) {
+        guard let field = note.object as? NSTextField, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        let clipped = Self.clip(field.stringValue, max)
+        if clipped != field.stringValue { field.stringValue = clipped }
+    }
+    // A syllable composed past the limit is clipped once it is done.
+    func controlTextDidEndEditing(_ note: Notification) { controlTextDidChange(note) }
 }
 
 /// ⌃⌥S and ⌃⌥X anywhere, through Carbon's hot keys (no accessibility permission needed).

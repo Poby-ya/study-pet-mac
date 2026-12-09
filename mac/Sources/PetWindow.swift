@@ -734,6 +734,7 @@ final class PetWindow: NSPanel {
         var effects: [(x: CGFloat, row: Int, moment: Int, phase: Double)] = []
 
         // Row by row, back first: the front row's heads come just under the back row's desk tops (2026-12-06).
+        planMeetings()
         for row in 0..<rowsShown {
             rowShift = shift(row)
             let mine = row == myRow
@@ -781,7 +782,8 @@ final class PetWindow: NSPanel {
                 if !seat.here && !gone { drawDepartureProps(seat.look, laptop: seat.laptop, x: x, tick: leavingTicks[i] >= 0 ? leavingTicks[i] : 26, hung: seat.standby) }
                 if !seat.here && !gone && seat.note && (leavingTicks[i] < 0 || leavingTicks[i] >= 18) { Sprites.drawArt("PostIt", left: x + 45 * scale, top: floorY + 23 * scale, scale: scale) }
                 if let animal = seat.animal {
-                    if seat.here && leavingTicks[i] < 0 && arriving < 0 { drawAnimal(animal, deskX: x, seed: seed, mode: seat.dozing ? 1 : 0, who: i) } // it waits while they visit me
+                    if meeting[i] != nil {} // drawn in front of the row's desks, below
+                    else if seat.here && leavingTicks[i] < 0 && arriving < 0 { drawAnimal(animal, deskX: x, seed: seed, mode: seat.dozing ? 1 : 0, who: i) } // it waits while they visit me
                     else if !gone { drawAnimalSpot(animal, deskX: x) }
                 }
                 if lit { lamps.append(x) }
@@ -804,7 +806,8 @@ final class PetWindow: NSPanel {
                 else if arrivalTick >= 0 { drawDepartureProps(look, laptop: laptop, x: myX, tick: Departure.arrival(arrivalTick), sign: false) }
                 else if mood == .away { drawDepartureProps(look, laptop: laptop, x: myX, tick: 26, sign: !outgoing) } // my app is on: my bag stays on its hook
                 if let own = myAnimal {
-                    if myAnimalHere { drawAnimal(own, deskX: myX, seed: Self.nameSeed(myName()), mode: mood == .dozing ? 1 : 0, who: Self.minePet) }
+                    if meeting[Self.minePet] != nil {} // drawn in front of the row's desks, below
+                    else if myAnimalHere { drawAnimal(own, deskX: myX, seed: Self.nameSeed(myName()), mode: mood == .dozing ? 1 : 0, who: Self.minePet) }
                     else if mood == .away || mood == .leaving || arrivalTick >= 0 { drawAnimalSpot(own, deskX: myX) }
                 } else if eggShown && myAnimalHere {
                     AnimalArt.drawBackdrop(left: myX + CGFloat(AnimalArt.deskX) * scale, top: floorY + CGFloat(AnimalArt.deskY) * scale, scale: scale)
@@ -817,6 +820,14 @@ final class PetWindow: NSPanel {
                 if fromRight { let t = NSAffineTransform(); t.translateX(by: outX + 58 * scale, yBy: 0); t.scaleX(by: -1, yBy: 1); t.concat() }
                 Sprites.draw(layers: Sprites.reachLayers(look, down: frameCount % 2 == 0, touch: FriendInteractions.touch(outgoingText)), look, left: fromRight ? 0 : outX, top: floorY, scale: scale)
                 NSGraphicsContext.restoreGraphicsState()
+            }
+            // Pets meeting a neighbour walk in front of the next desk, so they are drawn after all of the row's desks.
+            for (who, m) in meeting where m.row == row { drawAnimal(m.pet, deskX: m.deskX, seed: m.seed, mode: 0, who: who) }
+            for (_, m) in meeting where m.row == row && m.heart {
+                guard let other = meeting[m.partner] else { continue }
+                let hy = m.pet.atDesk.art.head[m.frame]?.y ?? 2
+                let cx = (m.deskX + other.deskX) / 2 + CGFloat(AnimalArt.deskX + (m.dx + other.dx) / 2 + AnimalArt.width / 2) * scale
+                if Int64((unixNow * 4).rounded(.down)) % 4 != 3 { Sprites.drawHeart(left: cx - 3 * scale, top: floorY + CGFloat(AnimalArt.deskY + hy - 9) * scale, scale: scale) }
             }
             // Pets go out with their owners and come back in with them, in front of the row's desks.
             for i in inRow {
@@ -877,7 +888,7 @@ final class PetWindow: NSPanel {
             drawBubble((unreadNotes == 1 ? FriendInteractions.noteArrived : "쪽지 \(unreadNotes)장이 도착했어요 !!") + "\n눌러서 확인", cx: myX + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: frameCount / 3 % 2 == 0 ? PetWindow.visitYellow : .white, below: below(stackRow))
             bellHit = lastBubble
         }
-        // 구미 and 포비: hearts while one visits the other, and now and then from each other's desk.
+        // 능이 and 포비: hearts while one visits the other, and now and then from each other's desk.
         rowShift = shift(myRow)
         if visitTick >= Travel.arrive && visitTick <= Travel.leave && FriendInteractions.isLove(visitText) { drawHearts(myX, visitTick - Travel.arrive, column: visitRight ? 44 : 16) }
         if outgoingTick >= Travel.arrive && outgoingTick <= Travel.leave && FriendInteractions.isLove(outgoingText) && outgoingSeat >= 0 { rowShift = shift(rowOf(outgoingSeat)); drawHearts(cellX(outgoingSeat), outgoingTick - Travel.arrive, column: outSide < 0 ? 44 : 16) }
@@ -1379,10 +1390,38 @@ final class PetWindow: NSPanel {
         let t = unixNow
         var pet = a.atDesk
         var pose = Animal.pose(t, seed: seed, mode: mode, sinceFed: t - Double(pet.fedAt), sincePat: t - pattedAt[who], hungry: pet.hunger(Int64(t)) == 2, focus: focus)
+        if let met = meeting[who] { pose = (met.frame, met.dx, met.left) }
         if t - trickAt[who] >= 0 && t - trickAt[who] < 2 && !pose.frame.hasPrefix("eat") { pose.frame = Int64((t * 4).rounded(.down)) % 2 == 0 ? "actA" : "actB"; pose.left = false }
         let eating = pose.frame.hasPrefix("eat")
         if pose.dx != 0 || pose.frame.hasPrefix("walk") { pet = pet.with("bed", 0) }
         return (pet, pose.frame, pose.dx, pose.left, eating || pose.frame == "lie", eating, focus || !pet.sparkles ? 0 : Animal.twinkle(t, seed: seed))
+    }
+    /// This frame's meetings between neighbouring pets (Animal.meet): who → where it walks, and its partner (Windows: PlanMeetings).
+    private var meeting: [Int: (dx: Int, frame: String, left: Bool, heart: Bool, partner: Int, row: Int, deskX: CGFloat, seed: Int, pet: Animal)] = [:]
+    private func planMeetings() {
+        meeting = [:]
+        if focus { return }
+        let t = unixNow
+        var free: [(who: Int, row: Int, column: Int, deskX: CGFloat, seed: Int, pet: Animal)] = []
+        func consider(_ who: Int, _ cell: Int, _ seed: Int, _ a: Animal) {
+            let desk = a.atDesk, hungry = desk.hunger(Int64(t)) == 2
+            let frame = Animal.pose(t, seed: seed, mode: 0, sinceFed: t - Double(desk.fedAt), sincePat: t - pattedAt[who], hungry: hungry, focus: false).frame
+            if !hungry && !frame.hasPrefix("eat") && t - trickAt[who] >= 2 { free.append((who, rowOf(cell), cellColumn[cell], cellX(cell), seed, a)) }
+        }
+        for i in 0..<Self.maxCells {
+            if let seat = seatNow[i], seat.here, !seat.dozing, let a = seat.animal, cellColumn[i] >= 0, leavingTicks[i] < 0, arrivingTicks[i] < 0, !(visitTick >= 0 && visitSeat == i) {
+                consider(i, i, Self.seatSeed(seat), a)
+            }
+        }
+        if let own = myAnimal, myAnimalHere, mood != .dozing, outgoingTick < 0 { consider(Self.minePet, myCell, Self.nameSeed(myName()), own) }
+        for l in free {
+            for r in free where l.row == r.row && r.column == l.column + 1 {
+                let m = Animal.meet(t, pair: l.column)
+                if m.frame.isEmpty { continue }
+                meeting[l.who] = (m.leftDx, m.frame, m.back, m.kind == 0 && !m.frame.hasPrefix("walk"), r.who, l.row, l.deskX, l.seed, l.pet)
+                meeting[r.who] = (m.rightDx, m.frame, !m.back, false, l.who, r.row, r.deskX, r.seed, r.pet)
+            }
+        }
     }
     private func drawAnimal(_ a: Animal, deskX: CGFloat, seed: Int, mode: Int, who: Int) {
         let pose = animalPose(a, seed: seed, mode: mode, who: who)

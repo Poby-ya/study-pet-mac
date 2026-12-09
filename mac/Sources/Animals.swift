@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 
 /// My desk pet (2026-12-05), as settings, the room and the pet room know it (Windows: Animals.cs).
 /// Not the desk window (PetWindow, the app's old "pet"): in code this one is the Animal.
@@ -134,6 +135,21 @@ struct Animal {
         return (0, false, false)
     }
     /// The dearest things twinkle now and then: 0 not now, else the twinkle's frame (1 big, 2 small).
+    /// Neighbouring desk pets meet now and then (user, 2026-12-09; my screen only, never in focus mode). Pair p (the left
+    /// pet's column) starts every 150 s, 50 s after pair p − 1: 3 s toward each other (left +27, right −12), 2.5 s
+    /// greeting, 3 s back. Kind 0 nose to nose with a heart, 1 both hop. Frame "" outside a meeting (Windows: Meet).
+    static let meetEvery = 150.0, meetWalk = 3.0, meetGreet = 2.5
+    static func meet(_ t: Double, pair: Int) -> (leftDx: Int, rightDx: Int, frame: String, kind: Int, back: Bool) {
+        let at = t + Double(pair) * 50, cycle = (at / meetEvery).rounded(.down), u = at - cycle * meetEvery
+        let kind = (Int(cycle) % 2 + 2) % 2, q = Int64((t * 4).rounded(.down))
+        let reach: Double, frame: String
+        var back = false
+        if u < meetWalk { reach = u / meetWalk; frame = q % 2 == 0 ? "walkA" : "walkB" }
+        else if u < meetWalk + meetGreet { reach = 1; frame = kind == 0 ? (q / 2 % 2 == 0 ? "actA" : "actB") : "happy" }
+        else if u < meetWalk * 2 + meetGreet { reach = (meetWalk * 2 + meetGreet - u) / meetWalk; frame = q % 2 == 0 ? "walkA" : "walkB"; back = true }
+        else { return (0, 0, "", 0, false) }
+        return (Int((reach * 27 + 0.5).rounded(.down)), -Int((reach * 12 + 0.5).rounded(.down)), frame, kind, back)
+    }
     static func twinkle(_ t: Double, seed: Int) -> Int {
         let q = Int64((t * 4).rounded(.down))
         return (Double(q) / 4 + Double(seed) * 0.9).truncatingRemainder(dividingBy: 6) < 0.5 ? (q % 2 == 0 ? 1 : 2) : 0
@@ -370,7 +386,16 @@ enum AnimalShop {
     static func balance(_ minutes: Int, _ owned: [String], _ treats: [Int: (bought: Int, eaten: Int)], spentBefore: Int = 0, extra: Int = 0) -> Int {
         max(0, minutes + extra - max(0, spent(owned, treats) - spentBefore))
     }
+    /// 포비's own account has stars without end (user, 2026-12-09). Only the uid's SHA-256 is here: this repository is
+    /// public. Set by AppController whenever my room id is known; bets then neither add nor take. Windows matches.
+    static let ownerHash = "a7e74f1733c47c6c6d4f095582fa86a48d0ccca4eb54e94f95a74c8e37461f5e"
+    static let unlimitedStars = 9_999_999
+    static var unlimited = false
+    static func isOwner(_ uid: String) -> Bool {
+        !uid.isEmpty && SHA256.hash(data: Data(uid.utf8)).map { String(format: "%02x", $0) }.joined() == ownerHash
+    }
     static func balance(_ minutes: Int) -> Int {
+        if unlimited { return unlimitedStars }
         let e = extra()
         return balance(minutes, Array(owned()), treats(), spentBefore: start().spentBefore, extra: e.plus - e.minus)
     }
@@ -387,8 +412,8 @@ enum AnimalShop {
         let e = extra()
         return ("animalExtra", String(e.plus + plus) + ":" + String(e.minus + minus))
     }
-    static func earn(_ stars: Int) throws { try Settings.setMany(extraWith(stars, 0)) }
-    static func lose(_ stars: Int) throws { try Settings.setMany(extraWith(0, stars)) }
+    static func earn(_ stars: Int) throws { if !unlimited { try Settings.setMany(extraWith(stars, 0)) } }
+    static func lose(_ stars: Int) throws { if !unlimited { try Settings.setMany(extraWith(0, stars)) } }
 
     /// User, 2026-12-07: a play for every 30 minutes studied today, three a day, and at most ★30 a day from play.
     static let dailyCap = 30, dailyPlays = 3, playEvery = 30, drawAfter = 30, homeworkStars = 10, homeworkStudy = 120
@@ -429,16 +454,14 @@ enum AnimalShop {
     static let shellStars = 10
     /// 0 rock, 1 paper, 2 scissors → 0 a draw, 1 I win, 2 I lose.
     static func rps(_ mine: Int, _ theirs: Int) -> Int { (mine - theirs + 3) % 3 }
-    /// What a bet does to my stars (user, 2026-12-07: "추천하는 대로"): a win gives back 1.5 times the stake, 2 times
-    /// when it follows a win, 3 times after two or more (streak: wins in a row before this throw, on the same stake);
-    /// a draw gives the stake back and a loss takes it. Fair over a run: a stake played until its first loss wins, on
-    /// average, exactly what that loss takes. Windows matches.
-    static func betChange(_ stake: Int, _ result: Int, streak: Int = 0) -> Int {
-        if result == 2 { return -stake }
-        if result != 1 { return 0 }
-        return streak <= 0 ? stake / 2 : streak == 1 ? stake : stake * 2
+    /// 가위바위보 GO / STOP (user, 2026-12-09: "재미가 더 중요", 지면 몰수): a win doubles the pot, a draw adds a tenth of it
+    /// (at least 1) and keeps the ladder, a loss takes it. Five wins in a row (×32) is the jackpot. Capped far beyond any
+    /// balance. Windows matches.
+    static func betPot(_ pot: Int, _ result: Int) -> Int {
+        min(1_000_000_000, result == 1 ? pot * 2 : result == 0 ? pot + max(1, pot / 10) : 0)
     }
-    static func betTimes(_ streak: Int) -> String { streak <= 0 ? "1.5" : streak == 1 ? "2" : "3" }
+    static let betJackpot = 5
+    static func betTimes(_ wins: Int) -> String { "×" + String(1 << wins) }
 
     static let boxPrice = 200
     /// 뽑기 상자: something not owned yet among the 300s and 600s.

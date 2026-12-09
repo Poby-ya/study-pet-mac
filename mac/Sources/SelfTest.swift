@@ -146,9 +146,9 @@ enum SelfTest {
               && FriendInteractions.calls == ["같이 공부하자 !", "나랑 같이 공부할래 ?", "쉬엄쉬엄 같이 공부하자 !", "오늘 하루도 같이 공부하자 !", "어디 있어 ? 같이 공부하자 !", "여기 있나~ 같이 공부하자 !", "똑똑 ! 같이 공부할 사람 ~", "그만 놀고 같이 공부하자 !", "노는 거 다 보여 ! 같이 공부하자", "얼른 와 ! 같이 공부하자 !", "놀 만큼 놀았잖아 ! 같이 공부하자", "쉬는 시간 끝 ! 같이 공부하자 !", "딱 30분만 같이 공부하자 !", "자리 맡아 놨어 ! 같이 공부하자"]
               && FriendInteractions.calls.allSatisfy { $0.count <= 20 && $0.contains("같이 공부") && !FriendInteractions.thankable($0) && FriendInteractions.wakeLevel($0) == 0 && FriendInteractions.touch($0) == 0 && !FriendInteractions.noFlames($0) && FriendInteractions.retort($0, couple: false).isEmpty },
               "friend: calls to someone not studying vary, never twice in a row, the same list as Windows, and every version reads them as an invitation")
-        let sweet = FriendInteractions(); var gumi = Member(id: "g", name: "구미", subject: "", state: "studying", minutes: 0, updated: 1); gumi.version = "0.5.1"
+        let sweet = FriendInteractions(); var gumi = Member(id: "g", name: "능이", subject: "", state: "studying", minutes: 0, updated: 1); gumi.version = "0.5.1"
         let said = (0..<200).map { _ in sweet.message(gumi, here: true, current: "0.5.1", me: "포비") }
-        check(said.allSatisfy(FriendInteractions.noFlames) && said.allSatisfy { $0.count <= 20 } && said.contains { FriendInteractions.touch($0) == 2 } && said.contains(where: FriendInteractions.isPat) && said.contains(where: FriendInteractions.isTreat) && FriendInteractions.touch("구미 : 머리 쓰담쓰담") == 1 && FriendInteractions.treatDrink("구미 : 커피 사 왔어 !") == .icedCoffee, "couple: 구미 and 포비 get their own interactions, within the message limit")
+        check(said.allSatisfy(FriendInteractions.noFlames) && said.allSatisfy { $0.count <= 20 } && said.contains { FriendInteractions.touch($0) == 2 } && said.contains(where: FriendInteractions.isPat) && said.contains(where: FriendInteractions.isTreat) && FriendInteractions.touch("능이 : 머리 쓰담쓰담") == 1 && FriendInteractions.treatDrink("능이 : 커피 사 왔어 !") == .icedCoffee, "couple: 능이 and 포비 get their own interactions, within the message limit")
         check(FriendInteractions.retort("파이팅 !", couple: false) == "너도 얼른 내 옆에 앉아 !" && FriendInteractions.retort("일어나 !", couple: false).isEmpty && FriendInteractions.retort("같이 공부하자 !", couple: false).isEmpty && FriendInteractions.retort(FriendInteractions.updateNotice, couple: false).isEmpty && FriendInteractions.retort("커피 사 왔어 !", couple: false).hasPrefix("고마워"), "retort: a cheer from someone not studying gets an answer, the same one on both platforms")
         let plain = FriendInteractions(); let others = (0..<200).map { _ in plain.message(gumi, here: true, current: "0.5.1", me: "민지") }
         check(!others.contains(where: FriendInteractions.isLove) && others.contains(where: FriendInteractions.isTreat) && others.allSatisfy { $0.count <= 20 }, "couple: others get no love lines, but anyone can bring a drink")
@@ -386,7 +386,7 @@ enum SelfTest {
         check(syncedTick==820 && Routine.momentPose(7,4) == .yawn,"sync: repeated studying updates preserve animation until the yawn plays")
         let quietPoses: [Sprites.Pose] = [.writeA, .writeB, .writeC, .writeD, .writePause, .readA, .readB, .pageLift, .turnPage, .pageSettle]
         check((0..<1920).allSatisfy { quietPoses.contains(Routine.focusPose($0)) && quietPoses.contains(Routine.focusPose($0, seed: 7)) },"focus: only writing, reading and turning a page")
-        check(PetWindow.cheeredSeat(10, 0, "민지에게\n파이팅 !") == 0 && PetWindow.cheeredSeat(2, 0, "민지에게\n파이팅 !") == -1 && PetWindow.cheeredSeat(10, 2, "민지에게\n일어나 !") == -1 && PetWindow.cheeredSeat(-1, 2, "") == -1 && PetWindow.cheeredSeat(10, 2, "구미에게\n사랑해 !") == 2, "cheer: a friend's eyes light up only once my pet has arrived with a cheer")
+        check(PetWindow.cheeredSeat(10, 0, "민지에게\n파이팅 !") == 0 && PetWindow.cheeredSeat(2, 0, "민지에게\n파이팅 !") == -1 && PetWindow.cheeredSeat(10, 2, "민지에게\n일어나 !") == -1 && PetWindow.cheeredSeat(-1, 2, "") == -1 && PetWindow.cheeredSeat(10, 2, "능이에게\n사랑해 !") == 2, "cheer: a friend's eyes light up only once my pet has arrived with a cheer")
         check(Sprites.windowFrames == 4, "window: the dense lattice and arched frames stay removed")
         let colon = Customization.digital(Array(repeating: String(repeating: "1", count: 31), count: 18), Date())
         check(Array(colon[7])[15] == "Y" && Array(colon[9])[15] == "Y" && Array(colon[8])[15] == "1", "clock: the digital face shows its colon")
@@ -514,6 +514,13 @@ enum SelfTest {
         save(render(pet.canvasSize) { pet.paint() }, out, "wake-alarm.png")
         // A note written by hand, the same words as Windows, stuck up over my desk in pen (last: it stays up).
         let written = FriendInteractions.noteMark + "내일은 꼭 같이 공부하자 !"
+        do {
+            let m0 = Animal.meet(1504, pair: 0), mb = Animal.meet(1507, pair: 0)
+            check(m0.leftDx == 27 && m0.rightDx == -12 && !m0.frame.isEmpty && !m0.frame.hasPrefix("walk") && Animal.meet(1504, pair: 1).frame.isEmpty
+                  && mb.back && mb.leftDx > 0 && mb.leftDx < 27 && Animal.meet(1509, pair: 0).frame.isEmpty, "pets: neighbours meet now and then, one pair at a time")
+        }
+        check(!AppController.screenInUse(inputAge: 400, displayHeldByFront: false) && AppController.screenInUse(inputAge: 400, displayHeldByFront: true) && AppController.screenInUse(inputAge: 10, displayHeldByFront: false), "viewing: idle 5 minutes is away unless the app in front keeps the screen awake")
+        check(LengthLimit.clip("가나다라마바사아자차카타파하가나다", 16) == "가나다라마바사아자차카타파하가나" && LengthLimit.clip("짧은 쪽지", 16) == "짧은 쪽지", "note: the box stops at the limit")
         check(written.utf16.count <= 20 && FriendInteractions.noteLength + FriendInteractions.noteMark.utf16.count == 20 && FriendInteractions.isNote(written) && FriendInteractions.isNote("민지 : " + written) && FriendInteractions.isNote("민지에게\n" + written) && FriendInteractions.isNote("내일 봐 !")
               && !FriendInteractions.isNote("파이팅 !") && !FriendInteractions.isNote(FriendInteractions.noteArrived) && FriendInteractions.noteText(written) == "내일은 꼭 같이 공부하자 !" && FriendInteractions.retort(written, couple: false).isEmpty, "note: written by hand after its mark within 20 characters; v0.7.0's fixed notes still count")
         check(PetWindow.noteFont(20).fontName != NSFont.systemFont(ofSize: 20).fontName, "note: the handwriting font is bundled and loads")
@@ -1210,13 +1217,17 @@ enum SelfTest {
         check([0, 39, 40, 69, 70, 79, 80, 84, 85, 99].map(AnimalShop.drawPrize) == [5, 5, 10, 10, 20, 20, 30, 30, 0, 0], "play: the daily draw's prizes")
         check([2, 29, 99].map(AnimalShop.catchStars) == [0, 9, 10] && [6, 8, 11, 40].map(AnimalShop.pairStars) == [10, 10, 7, 5], "play: what catching and matching pay")
         check([[0, 2], [1, 0], [2, 1], [2, 0], [1, 1]].map { AnimalShop.rps($0[0], $0[1]) } == [1, 1, 1, 2, 0], "play: rock beats scissors, paper rock, scissors paper")
-        check([[1, 0], [1, 1], [1, 2], [1, 9], [0, 2], [2, 2]].map { AnimalShop.betChange(50, $0[0], streak: $0[1]) } == [25, 50, 100, 100, 0, -50] && AnimalShop.betChange(3, 1) == 1,
-              "play: a win gives back 1.5 times, 2 times after a win, 3 times after two; a draw gives the stake back, a loss nothing")
-        // Fair over a run: a stake played until its first loss (k wins first, half as likely each time) wins what that loss takes.
-        var fairWin = 0.0, runWon = 0.0
-        for k in 0..<60 { fairWin += runWon / pow(2, Double(k + 1)); runWon += Double(AnimalShop.betChange(1000, 1, streak: k)) }
-        check(abs(fairWin - 1000) < 0.001, "play: the bet neither makes stars nor eats them over time (\(fairWin))")
-        check([0, 1, 2].allSatisfy { BetBoard.shown($0, 1) == $0 } && BetBoard.shown(1, 0.999) == 0, "play: the pet's hand stops on what it threw, a step on from the one before")
+        check(AnimalShop.betPot(1000, 1) == 2000 && AnimalShop.betPot(2000, 0) == 2200 && AnimalShop.betPot(5, 0) == 6 && AnimalShop.betPot(2200, 2) == 0
+              && AnimalShop.betTimes(3) == "×8" && (0..<AnimalShop.betJackpot).reduce(100) { p, _ in AnimalShop.betPot(p, 1) } == 3200
+              && AnimalShop.betPot(900_000_000, 1) == 1_000_000_000,
+              "bet: a win doubles the pot, a draw adds a tenth (at least 1), a loss takes it; five wins are ×32")
+        check(BetBoard.shown(2, 0.5) == 0 && BetBoard.shown(2, 0.7) == 2, "play: both fists through 가위 ! 바위 !, both hands open on 보 !")
+        // 포비's own account (2026-12-09): stars without end, and bets neither add nor take.
+        try? Settings.set("animalExtra", "")
+        AnimalShop.unlimited = true; try? AnimalShop.earn(100); try? AnimalShop.lose(30)
+        check(AnimalShop.balance(0) == AnimalShop.unlimitedStars && AnimalShop.extra().plus == 0 && AnimalShop.extra().minus == 0 && !AnimalShop.isOwner("someone") && !AnimalShop.isOwner(""),
+              "stars: the owner's account has stars without end, nothing else does")
+        AnimalShop.unlimited = false
         // The lucky box: something of 300 or 600 not owned yet, for 200 whatever it was.
         try? Settings.set("animalExtra", "")
         let pool = AnimalShop.boxPool()
@@ -1294,7 +1305,7 @@ enum SelfTest {
         var liveMine = mine; liveMine.fedAt = liveUnix - 3600
         var liveLeft = left; liveLeft.fedAt = liveUnix - 5400
         try? Settings.set("animal", liveMine.code); try? Settings.set("animalOwn", "hat1,hat3,hat15,hat22,neck2,neck4,neck12,neck18,bed3,bed9,bowl3,bowl8,house3,house6"); try? Settings.set("animalTreats", "1:3:1,4:2:0,12:1:0")
-        for tab in ["dress", "food", "pets"] {
+        for tab in ["home", "dress", "food", "pets"] {
             let window = AnimalRoomWindow(minutes: { 5000 }, start: tab)
             if tab == "food" { window.trying = ("treat", 4); window.build() }
             shoot(window, "pet-room-\(tab).png")
@@ -1302,10 +1313,19 @@ enum SelfTest {
         let reacted = AnimalRoomWindow(minutes: { 5000 }, start: "food")
         if let salmon = AnimalArt.treat(4) { reacted.stage.celebrateTreat(salmon) }
         shoot(reacted, "pet-room-treat-react.png")
-        let trying = AnimalRoomWindow(minutes: { 5000 })
+        let trying = AnimalRoomWindow(minutes: { 5000 }, start: "dress")
         trying.trying = ("hat", 5); trying.build()
         shoot(trying, "pet-room-try.png")
-        let desk = AnimalRoomWindow(minutes: { 5000 })
+        let fitted = AnimalRoomWindow(minutes: { 20000 }, start: "dress")
+        let beforePreview = fitted.stars
+        fitted.trying = ("hat", 5); fitted.build()
+        fitted.openPage("home"); fitted.build()
+        fitted.openPage("dress"); fitted.build()
+        check(fitted.stage.animal?.hat == 5 && fitted.stars == beforePreview, "pet room: the shelf restores a preview without spending stars")
+        shoot(fitted, "pet-room-fitting.png")
+        fitted.trying = nil; fitted.build()
+        check(fitted.stage.animal?.hat == liveMine.hat && fitted.stars == beforePreview, "pet room: cancellation restores the equipped hat")
+        let desk = AnimalRoomWindow(minutes: { 5000 }, start: "dress")
         desk.deskOutfit = true; desk.build()
         shoot(desk, "pet-room-dress-desk.png")
         // A click up close: a hop, hearts from where it was clicked, and its voice.
@@ -1313,7 +1333,7 @@ enum SelfTest {
         poked.stage.poke(NSPoint(x: poked.stage.bounds.midX, y: poked.stage.bounds.midY), age: 0.35)
         shoot(poked, "pet-room-poke.png")
         try? Settings.set("animal", liveMine.with("house", 3).code)
-        let houses = AnimalRoomWindow(minutes: { 5000 })
+        let houses = AnimalRoomWindow(minutes: { 5000 }, start: "dress")
         houses.show("house")
         shoot(houses, "pet-room-house.png")
         let picker = AnimalRoomWindow(minutes: { 5000 }, start: "pets")
@@ -1332,7 +1352,7 @@ enum SelfTest {
         let playRoom = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
         shoot(playRoom, "pet-room-play.png")
         for part in ["draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
-        // 가위바위보 in its own window: amounts add up as they are pressed, and the stars change when the pet's hand stops.
+        // 가위바위보 GO / STOP: amounts add up as they are pressed; stars change only when a pot is taken or lost.
         if let betting = AnimalShop.mine() {
             let bet = AnimalBetWindow(room: playRoom, pet: betting)
             func table(_ name: String) { bet.build(); shoot(bet, name) }
@@ -1343,15 +1363,21 @@ enum SelfTest {
             bet.throwHand(0, 2); bet.board.skip(0.7)
             check(bet.board.rolling && won() == [0, 0], "play: nothing changes while the hands are still turning (\(won()))")
             table("pet-room-bet-roll.png")
-            bet.board.skip(2); table("pet-room-bet.png")                             // rock beats scissors: +500 at 1.5 times
-            bet.throwHand(0, 2); bet.board.skip(2); table("pet-room-bet-streak.png") // again: +1,000 at 2 times
-            bet.throwHand(1, 1); bet.board.skip(2); table("pet-room-bet-draw.png")   // a draw: nothing, and the run stays
-            bet.throwHand(2, 1); bet.board.skip(2)                                   // a third win: +2,000 at 3 times
-            check(bet.streak == 3 && won() == [3500, 0], "play: wins in a row pay 1.5, 2 and 3 times, and a draw keeps the run (\(bet.streak), \(won()))")
-            bet.add(10)
-            check(bet.streak == 0 && bet.stake == 1010, "play: another stake starts the run again")
-            bet.throwHand(0, 1); bet.board.skip(0.5); bet.close() // paper beats rock, and closing the window doesn't take the throw back
-            check(won() == [3500, 1010], "play: a lost bet takes the stake, even with the window closed on it (\(won()))")
+            bet.board.skip(0.8); bet.board.skip(0.1); table("pet-room-bet-win.png") // rock beats scissors: the pot is 2,000
+            check(bet.deciding && bet.pot == 2000 && bet.wins == 1 && won() == [0, 0], "play: a win doubles the pot and waits for GO or STOP (\(bet.pot))")
+            bet.go(); bet.throwHand(1, 1); bet.board.skip(1.5); table("pet-room-bet-draw.png")
+            check(bet.pot == 2200 && bet.wins == 1, "play: a draw adds a tenth and keeps the ladder (\(bet.pot))")
+            bet.stop()
+            check(!bet.deciding && bet.pot == 0 && won() == [1200, 0], "play: STOP takes the pot less the stake (\(won()))")
+            bet.board.skip(0.5); table("pet-room-bet.png")
+            bet.throwHand(0, 2); bet.board.skip(2); bet.go()
+            bet.throwHand(0, 1); bet.board.skip(1.5); table("pet-room-bet-lose.png")
+            check(bet.pot == 0 && won() == [1200, 1000], "play: a loss takes only the stake, not the pot it had grown to (\(won()))")
+            for _ in 0..<AnimalShop.betJackpot { bet.throwHand(0, 2); bet.board.skip(2); bet.go() }
+            check(bet.pot == 0 && won() == [1200 + 31_000, 1000], "play: five wins are the jackpot, taken at once (\(won()))")
+            bet.board.skip(0.6); table("pet-room-bet-jackpot.png")
+            bet.throwHand(0, 2); bet.board.skip(0.5); bet.close() // rock beats scissors, and closing the window takes the pot
+            check(won() == [1200 + 31_000 + 1000, 1000], "play: closing the window on a thrown hand plays it out and takes the pot (\(won()))")
         } else { check(false, "play: my pet is there to bet with") }
         for kind in ["catch", "shell", "pairs"] {
             let window = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
@@ -1362,6 +1388,16 @@ enum SelfTest {
             else if kind == "shell" { board.skip(2.35) }
             else { for i in [0, 5, 1] { press(i) } }
             shoot(window, "pet-room-game-\(kind).png")
+            if kind == "catch" {
+                let used = AnimalShop.play().used
+                window.openPage("food"); window.build()
+                check(board.superview == nil && !window.stage.isHidden, "play: a food shortcut pauses the current board")
+                window.setContentSize(NSSize(width: 656, height: 500))
+                window.openPage("play"); window.build()
+                check(window.playing === board && window.stage.isHidden && AnimalShop.play().used == used && window.contentView!.bounds.contains(board.frame),
+                      "play: the same board resumes without a ticket and fits a short screen")
+                shoot(window, "pet-room-game-compact.png")
+            }
             // To its end: the board reports once, and the window gives the stars and takes the board away.
             if kind == "shell" { board.skip(10); board.press(NSPoint(x: board.bounds.width * 0.5, y: board.bounds.height * 0.6)) }
             if kind == "pairs" {
@@ -1375,7 +1411,7 @@ enum SelfTest {
         try? Settings.set("animalOwn", Settings.get("animalOwn") + ",wall6,floor2,win4,toy5,tag1,spot1")
         for (look, kind, name) in [("6,2,4,5,1", "wall", "pet-room-decor.png"), ("1,1,1,4,2", "tag", "pet-room-decor-2.png"), ("3,3,2,2,4", "toy", "pet-room-decor-3.png")] {
             try? Settings.set("animalRoom", look)
-            let decor = AnimalRoomWindow(minutes: { 9000 })
+            let decor = AnimalRoomWindow(minutes: { 9000 }, start: "dress")
             decor.show(kind); shoot(decor, name)
         }
         try? Settings.set("animalRoom", ""); try? Settings.set("animal2", liveLeft.code)
