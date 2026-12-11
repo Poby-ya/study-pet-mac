@@ -227,9 +227,14 @@ enum SelfTest {
         check(LookShop.owned().contains("tc2") && LookShop.spent() == 0 && AnimalShop.balance(rich) == before, "looks: what is worn is given free")
         if let content = appearance.contentView { content.layoutSubtreeIfNeeded(); save(capture(content),out,"appearance.png") }
         appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"표시") ?? 0)
-        appearance.testCells.first { $0.caption == "구름 말풍선" }?.run()
         check(appearance.testCells.contains { $0.caption == "꽃 명패" && $0.image != nil }, "looks: the display cards render their own styles")
-        if let content = appearance.contentView { save(capture(content),out,"appearance-display-styles.png") }
+        for (caption, file) in [("구름 말풍선","appearance-bubbles.png"),("꽃 명패","appearance-nameplates.png")] {
+            appearance.testCells.first { $0.caption == caption }?.run()
+            if let cell = appearance.testCells.first(where: { $0.caption == caption }), let content = appearance.contentView {
+                cell.scrollToVisible(cell.bounds)
+                save(capture(content),out,file)
+            }
+        }
         appearance.testReset()
         appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"상의 색") ?? 0)
         check(appearance.testCells.count == 26 && appearance.testCells.first(where:{$0.caption == "딸기우유"})?.worn == true,

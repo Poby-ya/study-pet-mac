@@ -312,7 +312,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         defer { (custom, values, ribbon) = keep }
         let slot = String((o.key ?? sectionKey ?? "").prefix { !$0.isNumber })
         if slot == "plate" || slot == "bubble" { return displaySample(NSSize(width:96,height:64),slot:slot) }
-        if slot != "theme", group == "classroom" || group == "desk", let worn = custom.worn(slot) {
+        if slot != "theme", group == "classroom" || group == "desk" || slot == "aura", let worn = custom.worn(slot) {
             let look = read()
             let grid = slot == "cup" ? Sprites.drinkArt(look,.mug) : Customization.grid(worn)
             let cell = max(1, floor(min(90 / CGFloat(grid[0].count),58 / CGFloat(grid.count))))
