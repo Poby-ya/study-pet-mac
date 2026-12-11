@@ -675,8 +675,11 @@ final class AnimalCell: NSView {
     var doubleClicked: (() -> Void)?
     private var hovered = false
     private var tracking: NSTrackingArea?
+    private var titleFont: NSFont { PixelTheme.font() }
+    private var detailFont: NSFont { PixelTheme.smallFont(12) }
+    var textWidthNeeded: CGFloat { ceil(max(textWidth(caption, titleFont), textWidth(note, detailFont))) + 16 }
     override var isFlipped: Bool { true }
-    init() { super.init(frame: NSRect(x: 0, y: 0, width: 90, height: 106)) }
+    init() { super.init(frame: NSRect(x: 0, y: 0, width: 90, height: 116)) }
     required init?(coder: NSCoder) { fatalError("not used") }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -691,7 +694,6 @@ final class AnimalCell: NSView {
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     override func draw(_ dirtyRect: NSRect) {
-        let pink = Sprites.color(0xE86A8A)
         PixelTheme.card(bounds,picked:selected,trying:trying,hovered:hovered)
         if favorite {
             let tag = NSRect(x: 5, y: 5, width: 34, height: 16)
@@ -700,7 +702,7 @@ final class AnimalCell: NSView {
         } else if sparkle {
             PetText.star(at: NSPoint(x: 12, y: 12), radius: 5)
         }
-        let icon = NSRect(x: 8, y: 8, width: bounds.width - 16, height: bounds.height - 46)
+        let icon = NSRect(x: 8, y: 8, width: bounds.width - 16, height: bounds.height - 56)
         if let pet {
             AnimalPortrait.draw(pet, mood: "idle", t: 1.5, since: 99, box: NSRect(x: icon.minX + (icon.width - icon.height) / 2, y: icon.minY, width: icon.height, height: icon.height), bowlOut: false, twinkle: false)
         } else if slot == "wall" || slot == "floor" {
@@ -730,12 +732,16 @@ final class AnimalCell: NSView {
             mark.line(to: NSPoint(x: dot.minX + d * 0.74, y: dot.minY + d * 0.34))
             NSColor.white.setStroke(); mark.stroke()
         }
-        let middle = NSMutableParagraphStyle(); middle.alignment = .center; middle.lineBreakMode = .byTruncatingTail
-        (caption as NSString).draw(in: NSRect(x: 2, y: bounds.height - 38, width: bounds.width - 4, height: 18),
-                                   withAttributes: [.font: PixelTheme.smallFont(), .foregroundColor: dim ? Sprites.color(0x9E9286) : PetWindow.ink, .paragraphStyle: middle])
-        let noteFont = PixelTheme.smallFont(10)
-        let line = PetText.starred(note, font: noteFont, color: trying ? pink : selected ? PetText.board : dim ? Sprites.color(0xB8745C) : Sprites.color(0x8E681E))
-        line.draw(at: NSPoint(x: (bounds.width - line.size().width) / 2, y: bounds.height - line.size().height - 6))
+        let muted = Sprites.color(0x756859)
+        let captionBox = NSRect(x: 6, y: bounds.height - 44, width: bounds.width - 12, height: 19)
+        let noteBox = NSRect(x: 6, y: bounds.height - 24, width: bounds.width - 12, height: 16)
+        drawLine(caption, font: titleFont, color: dim ? muted : PetWindow.ink, in: captionBox)
+        let price = note.hasPrefix(AnimalShop.star)
+        let detailInk = trying ? Sprites.color(0x9C3354) : selected ? PetText.board : price ? Sprites.color(0x825518) : muted
+        if price {
+            let line = PetText.starred(note, font: detailFont, color: detailInk)
+            line.draw(at: NSPoint(x: (noteBox.midX - line.size().width / 2).rounded(), y: (noteBox.midY - line.size().height / 2).rounded()))
+        } else { drawLine(note, font: detailFont, color: detailInk, in: noteBox) }
     }
 }
 
@@ -887,9 +893,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private var limit: CGFloat { scroll.contentSize.width - margin }
     private func place(_ v: NSView) {
         if let cell = v as? AnimalCell {
-            let title = (cell.caption as NSString).size(withAttributes:[.font:PixelTheme.smallFont()]).width
-            let detail = (cell.note as NSString).size(withAttributes:[.font:PixelTheme.smallFont(10)]).width
-            cell.setFrameSize(NSSize(width:max(90,ceil(max(title,detail))+16),height:cell.frame.height))
+            cell.setFrameSize(NSSize(width:max(90,cell.textWidthNeeded),height:cell.frame.height))
         }
         if cursor.x > margin && cursor.x + v.frame.width > limit { newRow() }
         v.setFrameOrigin(cursor); (placingInHeader ? pinned : body).addSubview(v)
@@ -1081,7 +1085,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let worn = a.wear(slot), s = slot
         let none = AnimalCell(); none.slot = s; none.id = 0
         none.caption = s == "bowl" ? "기본 그릇" : s == "house" ? "집 없음" : ["wall", "floor", "tag"].contains(s) ? "기본" : decor ? "없음" : "벗기"
-        none.selected = worn == 0; none.tick = worn == 0; none.note = worn == 0 ? (decor ? "✓ 쓰는 중" : "✓ 착용 중") : ""
+        none.selected = worn == 0; none.tick = worn == 0; none.note = worn == 0 ? (decor ? "쓰는 중" : "착용 중") : ""
         none.clicked = { [unowned self] in self.wear(s, 0) }
         place(none)
         let rank = { (i: AnimalArt.Item) -> Int in owned.contains(s + String(i.id)) ? 0 : i.price }
@@ -1091,7 +1095,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             let have = owned.contains(s + String(item.id)), on = trying?.slot == s && trying?.id == item.id
             let cell = AnimalCell(); cell.slot = s; cell.id = item.id; cell.caption = item.title
             cell.selected = worn == item.id; cell.tick = worn == item.id; cell.trying = on; cell.sparkle = item.sparkle
-            cell.note = worn == item.id ? (decor ? "✓ 쓰는 중" : "✓ 착용 중") : on ? (decor ? "놓아 보는 중" : "입어 보는 중") : have ? "보유함" : "\(AnimalShop.star) \(PetText.grouped(item.price))"
+            cell.note = worn == item.id ? (decor ? "쓰는 중" : "착용 중") : on ? (decor ? "놓아 보는 중" : "입어 보는 중") : have ? "보유함" : "\(AnimalShop.star) \(PetText.grouped(item.price))"
             cell.clicked = { [unowned self] in if have { self.wear(s, item.id) } else { self.trying = on ? nil : (s, item.id) } }
             place(cell)
         }
