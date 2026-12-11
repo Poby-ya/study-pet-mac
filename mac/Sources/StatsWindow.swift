@@ -56,6 +56,7 @@ final class StatsWindow: NSWindow {
         header.autoresizingMask = [.width, .maxYMargin]
         content.addSubview(header)
 
+        tabs.font = PixelTheme.smallFont(12)
         tabs.frame = NSRect(x: 8, y: 84, width: 764, height: 448)
         tabs.autoresizingMask = [.width, .height]
 
@@ -124,9 +125,9 @@ final class StatsWindow: NSWindow {
             let remove = RowButton(title: "지우기", target: self, action: #selector(remove(_:))); remove.segment = s
             remove.frame = NSRect(x: 638, y: y + 2, width: 70, height: 24); list.addSubview(remove)
         }
-        let export = NSButton(title:"CSV 내보내기…",target:self,action:#selector(exportCsv))
+        let export = PixelButton(title:"CSV 내보내기…",target:self,action:#selector(exportCsv))
         export.frame = NSRect(x:8,y:41,width:118,height:28); view.addSubview(export)
-        let folder = NSButton(title:"폴더 열기",target:self,action:#selector(openRecordsFolder))
+        let folder = PixelButton(title:"폴더 열기",target:self,action:#selector(openRecordsFolder))
         folder.frame = NSRect(x:131,y:41,width:92,height:28); view.addSubview(folder)
         let scroll = NSScrollView(frame: NSRect(x: 8, y: 75, width: 724, height: 319))
         scroll.documentView = list; scroll.hasVerticalScroller = true; scroll.drawsBackground = false
@@ -223,7 +224,7 @@ final class StatsWindow: NSWindow {
 }
 
 /// A button that remembers which stretch its row is.
-final class RowButton: NSButton {
+final class RowButton: PixelButton {
     var segment: Segment?
     convenience init(title: String, target: AnyObject, action: Selector) {
         self.init(frame: .zero); self.title = title; self.target = target; self.action = action; bezelStyle = .rounded; controlSize = .small

@@ -13,8 +13,8 @@ struct Animal {
     var house = 0           // up close only, behind it (user, 2026-12-06): the desk keeps its cushion
     /// The pet room's own look (2026-12-07): wall, floor, window, toy, name tag. The room's, not the pet's: kept in
     /// "animalRoom" beside the pet, on my screens only. It is never part of code or data(), so no friend's room rules see it.
-    var room = [0, 0, 0, 0, 0]
-    static let decorSlots = ["wall", "floor", "win", "toy", "tag"]
+    var room = Array(repeating: 0, count: Animal.decorSlots.count)
+    static let decorSlots = ["wall", "floor", "win", "toy", "tag", "furn"]
 
     static let slots = ["hat", "neck", "bed", "bowl"]
     /// What the pet room dresses up close: the desk's slots and the house.
@@ -141,7 +141,7 @@ struct Animal {
     static let meetEvery = 150.0, meetWalk = 3.0, meetGreet = 2.5
     static func meet(_ t: Double, pair: Int) -> (leftDx: Int, rightDx: Int, frame: String, kind: Int, back: Bool) {
         let at = t + Double(pair) * 50, cycle = (at / meetEvery).rounded(.down), u = at - cycle * meetEvery
-        let kind = (Int(cycle) % 2 + 2) % 2, q = Int64((t * 4).rounded(.down))
+        let kind = (Int(cycle) % 6 + 6) % 6, q = Int64((t * 4).rounded(.down))
         let reach: Double, frame: String
         var back = false
         if u < meetWalk { reach = u / meetWalk; frame = q % 2 == 0 ? "walkA" : "walkB" }
@@ -476,19 +476,20 @@ enum AnimalShop {
         try Settings.setMany(("animalOwn", list.joined(separator: ",")), extraWith(won.price - boxPrice, 0))
     }
 
-    /// The pet room's wall, floor, window, toy and name tag ("animalRoom"); what this version can't draw is none.
+    /// The pet room's wall, floor, window, toy, name tag and furniture ("animalRoom"; v0.13 and older read the first five);
+    /// what this version can't draw is none.
     static func room() -> [Int] {
         let saved = Settings.get("animalRoom").split(separator: ",", omittingEmptySubsequences: false).map { Int($0) ?? 0 }
         return Animal.decorSlots.enumerated().map { i, slot in i < saved.count && AnimalArt.item(slot, saved[i]) != nil ? saved[i] : 0 }
     }
     /// My pet as the pet room knows it: with the room's look.
-    static func mine() -> Animal? {
-        guard var a = Animal.parse(Settings.get("animal")) else { return nil }
+    static func mine(_ key: String = "animal") -> Animal? {
+        guard var a = Animal.parse(Settings.get(key)) else { return nil }
         a.room = room()
         return a
     }
-    static func write(_ a: Animal) throws {
-        try Settings.setMany(("animal", a.code), ("animalRoom", a.room.map(String.init).joined(separator: ",")))
+    static func write(_ a: Animal, key: String = "animal") throws {
+        try Settings.setMany((key, a.code), ("animalRoom", a.room.map(String.init).joined(separator: ",")))
     }
 
     /// The stars count from the first run of v0.10 (user, 2026-12-06: "포인트는 이제부터 시작"), not from every
@@ -725,10 +726,19 @@ enum AnimalPortrait {
         case "pat":
             face = "pat"; mouth = "idle"
             let purr = 0.5 + 0.5 * sin(t * 4.8)
+            update("pawL") { $0.dy = CGFloat(-4*purr) }; update("pawR") { $0.dy = CGFloat(-4*(1-purr)) }
             update("head") { $0.dy += CGFloat(3.5 + 1.2 * purr); $0.rot += look.x * 6 + CGFloat(3.5 * sin(t * 3.2)) }
             update("earL") { $0.rot = -11 }; update("earR") { $0.rot = 11 }
             update("tail") { $0.rot = CGFloat(20 * sin(t * 3.4)) }
             update("body") { $0.sx = CGFloat(1 + 0.028 * purr); $0.sy = CGFloat(1 - 0.032 * purr) }
+        case "wave", "pawsUp":
+            face = "happy"; mouth = "open"
+            let lift = CGFloat(sin(.pi * min(1,max(0,since/2)))), wave = mood == "wave"
+            for id in wave ? ["pawR","wingR"] : ["pawL","pawR","wingL","wingR"] {
+                update(id) { $0.dy = -17*lift; $0.rot = (id.hasSuffix("L") ? -1 : 1)*lift*(wave ? CGFloat(25+18*sin(t*13)) : 18) }
+            }
+            update("head") { $0.rot += lift*(wave ? 8 : CGFloat(4*sin(t*9))) }
+            update("body") { $0.sy += lift*0.06 }
         case "trick":
             face = "happy"; mouth = "open"
             let tc = max(0, min(2.0, since))
@@ -925,16 +935,17 @@ enum AnimalPortrait {
     }
 
     /// One thing to wear or a treat on its own, fitted into `box`, for the shop's and wardrobe's cells.
-    static func drawIcon(_ slot: String, _ id: Int, box: CGRect) {
+    /// `stand`: sits on the box's bottom edge (furniture on the floor; flipped views, as the pet room is) instead of in its middle.
+    static func drawIcon(_ slot: String, _ id: Int, box: CGRect, stand: Bool = false) {
         let shapes: [Shape]? = slot == "treat" ? treatShapes[id] : id == 0 && slot == "bowl" ? itemShapes["bowl"]?[0] : itemShapes[slot]?[id]
         guard let shapes, !shapes.isEmpty, let c = NSGraphicsContext.current?.cgContext else { return }
         let bounds = shapes.map { pathOf($0.d).boundingBoxOfPath }.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -4, dy: -4)
         let scale = min(box.width / bounds.width, box.height / bounds.height)
         c.saveGState()
         c.setShouldAntialias(true)
-        c.translateBy(x: box.midX, y: box.midY)
+        c.translateBy(x: box.midX, y: stand ? box.maxY : box.midY)
         c.scaleBy(x: scale, y: scale)
-        c.translateBy(x: -bounds.midX, y: -bounds.midY)
+        c.translateBy(x: -bounds.midX, y: -(stand ? bounds.maxY : bounds.midY))
         drawShapes(c, shapes, nil)
         c.restoreGState()
     }

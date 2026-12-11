@@ -30,15 +30,15 @@ final class DeviceLinkWindow: NSWindow {
         let rows = (try? Records.load()) ?? []
         let count = NSTextField(wrappingLabelWithString:"이 기기 기록 \(rows.count)개 · 처음 연결할 때 가져오고 원본은 백업해요.\n새 기기에서 코드를 입력한 뒤 이 기기에서 승인하세요.")
         count.frame = NSRect(x:16,y:96,width:422,height:52); source.contentView?.addSubview(count)
-        let create = NSButton(title:"연결 코드 만들기",target:self,action:#selector(createCode))
+        let create = PixelButton(title:"연결 코드 만들기",target:self,action:#selector(createCode))
         create.frame = NSRect(x:14,y:57,width:146,height:32); source.contentView?.addSubview(create)
         issued.font = .monospacedSystemFont(ofSize:17,weight:.semibold); issued.isSelectable = true
         issued.frame = NSRect(x:18,y:17,width:148,height:25); source.contentView?.addSubview(issued)
-        let copy = NSButton(title:"복사",target:self,action:#selector(copyCode))
+        let copy = PixelButton(title:"복사",target:self,action:#selector(copyCode))
         copy.frame = NSRect(x:168,y:14,width:64,height:28); copy.isHidden = true; source.contentView?.addSubview(copy); copyButton = copy
         expiry.frame = NSRect(x:248,y:17,width:80,height:25); source.contentView?.addSubview(expiry)
         code.frame = NSRect(x:16,y:50,width:280,height:28); code.placeholderString = "다른 기기에서 받은 코드 10자리"; target.contentView?.addSubview(code)
-        let use = NSButton(title:"연결 요청",target:self,action:#selector(useCode))
+        let use = PixelButton(title:"연결 요청",target:self,action:#selector(useCode))
         use.frame = NSRect(x:14,y:12,width:100,height:30); target.contentView?.addSubview(use)
         status.frame = NSRect(x:24,y:14,width:450,height:51); contentView?.addSubview(status); center()
     }

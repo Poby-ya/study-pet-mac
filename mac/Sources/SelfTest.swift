@@ -81,15 +81,16 @@ enum SelfTest {
     private static func checkCustomization(_ out: URL) {
         let basic=Look(girl:true,2,1,1,2,4,0).withExtras("00000000"),legacy=Customization.legacy(Look(girl:true,2,1,1,2,4,0).withExtras("00000000"))
         let entries=Customization.categories.flatMap { s in s.art.map { (s,$0) } }
-        check(entries.count==104,"customization: exactly 104 approved designs (86 + glasses 4, dye 5, seasonal tops 5, lamps 2, themes 2 in v0.13)")
+        check(entries.count==258,"customization: exactly 258 wardrobe and room designs")
         let calendar=Calendar(identifier:.gregorian),date=calendar.date(from:DateComponents(year:2026,month:11,day:5,hour:20,minute:10))!
         var fixtures: [[String:Any]]=[]
         func flatten(_ layers: [Sprites.Layer]) -> [String] {var rows=Array(repeating:Array(repeating:Character("."),count:64),count:64);for l in layers {for (y,line) in l.grid.enumerated(){for (x,c) in line.enumerated() where c != "." {let xx=x+l.x,yy=y+l.y;if xx>=0 && xx<64 && yy>=0 && yy<64 {rows[yy][xx]=c}}}};return rows.map{String($0)}}
+        let classroom = PetWindow(); classroom.clock = { date }
         let image=render(NSSize(width:1100,height:CGFloat((entries.count+4)/5*240))) {
             Sprites.color(0xF6EEDF).setFill();NSRect(x:0,y:0,width:1100,height:CGFloat((entries.count+4)/5*240)).fill()
             for (i,entry) in entries.enumerated() {let s=entry.0,art=entry.1,c=legacy.copy();c.slots[s.key]!.enabled=true;c.slots[s.key]!.value=art["id"] as! Int;let look=c.legacyLook(basic),grid=art["grid"] as! [String];check(grid.allSatisfy{$0.count==grid[0].count && $0.allSatisfy{Sprites.isKnownColor($0)}},"customization: rectangular known pixels "+s.key)
                 let x=CGFloat(i%5*220),y=CGFloat(i/5*240)
-                if s.group == "classroom" {c.drawRoom(look,NSRect(x:x+20,y:y+4,width:175,height:120),date)}else{Sprites.draw(.writeA,look,left:x+10,top:y+10,scale:4,decor:Sprites.Decor(drink:.mug,seed:7,lit:true,clock:date))}
+                if s.group == "classroom" {classroom.drawClassroomPreview(look, in: NSRect(x:x+20,y:y+4,width:175,height:120))}else{Sprites.draw(.writeA,look,left:x+10,top:y+10,scale:4,decor:Sprites.Decor(drink:.mug,seed:7,lit:true,clock:date))}
                 (art["title"] as! String).draw(in:NSRect(x:x+8,y:y+196,width:208,height:42),withAttributes:[.font:NSFont.systemFont(ofSize:12),.foregroundColor:NSColor.black])
                 for (name,pose) in [("WriteA",Sprites.Pose.writeA),("DozeA",.dozeA),("WaveA",.waveA),("Empty",.empty)] {for laptop in [false,true] {let d=Sprites.Decor(laptop:laptop,seed:7,away:pose == .empty,clock:date);fixtures.append(["style":look.code,"extras":look.extra,"customization":c.data(),"pose":name,"decor":["drink":0,"laptop":laptop,"seed":7,"lit":false,"away":pose == .empty,"clock":"2026-11-05T20:10:00"],"pixels":flatten(Sprites.compose(pose,look,decor:d))])}}
             }
@@ -214,16 +215,24 @@ enum SelfTest {
         // Buying looks (2026-12-09): the same prices and rules as Windows.
         check(LookShop.price("hat0") == 0 && LookShop.price("hat5") == 300 && LookShop.price("desk2") == 600 && LookShop.price("theme1") == 600
               && LookShop.price("tc3") == 100 && LookShop.price("hair9") == 100 && LookShop.price("clock1") == 300, "looks: prices")
-        let allLooks = Customization.categories.flatMap { c in (1..<c.count).map { c.key + String($0) } } + LookShop.parts.flatMap { p in (1..<p.count).map { p.key + String($0) } }
-        check(allLooks.joined(separator: ",").count <= 1024, "looks: everything bought fits a synced profile value")
+        let allLooks = Customization.categories.flatMap { c in c.values.dropFirst().map { c.key + String($0) } } + LookShop.parts.flatMap { p in (1..<p.count).map { p.key + String($0) } }
+        check(allLooks.joined(separator: ",").count <= 4096, "looks: everything bought fits a synced profile value")
         let merged = Set(LookShop.merge("~hat3,tc2", "~desk1,hat3").split(separator: ",").map(String.init))
         check(merged == ["tc2", "hat3", "~desk1"] && LookShop.spent("hat3,~desk1,desk1,hat3") == 900, "looks: merging keeps both lists, bought wins over given")
         let savedLooks = (Settings.get("lookOwn"), Settings.get("lookGranted"))
         try? Settings.setMany(("lookOwn", ""), ("lookGranted", ""))
         let rich = 100000, before = AnimalShop.balance(rich)
-        let appearance = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), minutes: rich)
+        let classroom = PetWindow()
+        let appearance = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), classroom: classroom, minutes: rich)
         check(LookShop.owned().contains("tc2") && LookShop.spent() == 0 && AnimalShop.balance(rich) == before, "looks: what is worn is given free")
         if let content = appearance.contentView { content.layoutSubtreeIfNeeded(); save(capture(content),out,"appearance.png") }
+        appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"상의 색") ?? 0)
+        check(appearance.testCells.count == 26 && appearance.testCells.first(where:{$0.caption == "딸기우유"})?.worn == true,
+              "looks: all 26 colours are available, with the original colour selected")
+        appearance.testCells.first(where:{$0.caption == "딥그린"})?.run()
+        check(appearance.testCells.filter{$0.worn}.count == 1 && appearance.testApply.title.hasPrefix(AnimalShop.star + "100"),
+              "looks: an extra fabric replaces the original colour and costs one dye")
+        appearance.testReset()
         appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of: "모자") ?? 0)
         if let hat = appearance.testCells.first(where: { $0.note == AnimalShop.star + "300" }) { hat.run() }
         check(appearance.testApply.title == AnimalShop.star + "300에 사서 입히기" && appearance.testApply.isEnabled && appearance.testCells.filter(\.trying).count == 1, "looks: trying on shows the price to pay")
@@ -235,7 +244,7 @@ enum SelfTest {
         appearance.testGroup("classroom"); if let content = appearance.contentView { save(capture(content),out,"appearance-classroom.png") }
         appearance.orderOut(nil)
         try? Settings.set("lookGranted", "")
-        let poor = AppearanceWindow(Look(girl: false,1,1,1,1,1,0), minutes: -AnimalShop.balance(0) - 1000)
+        let poor = AppearanceWindow(Look(girl: false,1,1,1,1,1,0), classroom: classroom, minutes: -AnimalShop.balance(0) - 1000)
         poor.testGroup("desk")
         if let desk = poor.testCells.first(where: { $0.note == AnimalShop.star + "600" }) { desk.run() }
         check(!poor.testApply.isEnabled && poor.testStatus.contains("모자라요"), "looks: without the stars nothing unowned can be applied")
@@ -251,7 +260,7 @@ enum SelfTest {
         Records.folder = out.appendingPathComponent("data")
         try? FileManager.default.removeItem(at: Records.folder)
 
-        check(HelpWindow.sections().count == 8, "help: eight offline sections are bundled (three added in v0.7)")
+        check(HelpWindow.sections().count == 10, "help: ten offline sections are bundled")
         checkCustomization(out)
         checkRevision(out)
         checkRecords()
@@ -420,6 +429,8 @@ enum SelfTest {
         let colon = Customization.digital(Array(repeating: String(repeating: "1", count: 31), count: 18), Date())
         check(Array(colon[7])[15] == "Y" && Array(colon[9])[15] == "Y" && Array(colon[8])[15] == "1", "clock: the digital face shows its colon")
         for f in 0..<Sprites.windowFrames { check(Sprites.windowGrid(98, 52, sky: 2, season: 1, scene: 0, drift: 0, frame: f).count == 52,"window: every frame style draws") }
+        check(Sprites.windowScenes == 11 && Sprites.sceneSeason(6, 1) == 3 && Sprites.sceneSeason(7, 2) == 0 && Sprites.sceneSeason(8, 2) == 2 && Sprites.sceneWeather(8, day: 0, season: 1, sky: 2) == 1
+              && Sprites.sceneWeather(9, day: 0, season: 1, sky: 0) == 0 && Sprites.sceneCalm(9) && !Sprites.sceneCalm(8), "window: eleven views, and the ones that keep a season, weather or calm sky keep it")
         pet.setMood(.dozing)
         check(Mirror(reflecting:pet).children.first(where:{$0.label=="animating"})?.value as? Bool == true,"idle: a mood change wakes the timer at once")
         check((Mirror(reflecting:pet).children.first(where:{$0.label=="tick"})?.value as? Int)==0,"sync: a real mood change still starts its transition")
@@ -558,7 +569,8 @@ enum SelfTest {
             dyed.slots["dye"] = Customization.Choice(enabled: true, value: 1)
             check(dyed.dye == "#ff8fb1" && plain.dye == nil, "customization: a point dye recolours the hair's shine")
         }
-        check(PetWindow.noteFont(20).fontName != NSFont.systemFont(ofSize: 20).fontName, "note: the handwriting font is bundled and loads")
+        check(PixelTheme.font(12).fontName == "Galmuri11-Bold" && PixelTheme.smallFont(11).fontName == "Galmuri9-Regular","menu and card fonts load from the bundle")
+        check(PetWindow.noteFont(20).fontName == "NanumYeonJiCe", "note: the handwriting font is bundled and loads")
         // Thrown or carried, from the words alone: the same answers as Windows (sums of UTF-16 units).
         check(["내일 봐 !", "오늘도 수고했어 !", "내일은 같이 하자 !", "먼저 갈게, 파이팅 !", "기다리고 있을게 !"].map { FriendInteractions.throwsNote(FriendInteractions.noteMark + $0) } == [false, false, true, true, false]
               && !FriendInteractions.throwsNote("파이팅 !!"), "note: thrown or carried, decided by the words the same as Windows")
@@ -1277,11 +1289,11 @@ enum SelfTest {
             let dressed = bare.with("wall", 6).with("floor", 2).with("win", 4).with("toy", 5).with("tag", 1)
             try? AnimalShop.write(dressed)
             let sent = String(data: (try? JSONSerialization.data(withJSONObject: dressed.data())) ?? Data(), encoding: .utf8) ?? "wall"
-            check(Settings.get("animalRoom") == "6,2,4,5,1" && Settings.get("animal") == a.code && AnimalShop.mine()?.room == [6, 2, 4, 5, 1] && dressed.wear("toy") == 5 && !sent.contains("wall"),
+            check(Settings.get("animalRoom") == "6,2,4,5,1,0" && Settings.get("animal") == a.code && AnimalShop.mine()?.room == [6, 2, 4, 5, 1, 0] && dressed.wear("toy") == 5 && !sent.contains("wall"),
                   "room: its look is kept beside the pet, never sent to a room")
         } else { check(false, "room: my pet is read back with its room") }
         try? Settings.set("animalRoom", "99,2,x")
-        check(AnimalShop.room() == [0, 2, 0, 0, 0], "room: an unknown wallpaper is the default one")
+        check(AnimalShop.room() == [0, 2, 0, 0, 0, 0], "room: an unknown wallpaper is the default one")
         for key in ["animal", "animalRoom", "animalExtra", "animalPlay", "animalOwn"] { try? Settings.set(key, "") }
         // A rare coat for each kind (its last, bought as coat<kind + 1>) and the second pet's place.
         check(AnimalArt.kinds.enumerated().allSatisfy { i, k in
@@ -1443,8 +1455,10 @@ enum SelfTest {
         }
         let played = AnimalShop.play()
         check(played.used == 3 && AnimalShop.playsLeft(95) == 0 && played.earned <= AnimalShop.dailyCap, "play: three games used the day's three tickets (\(Settings.get("animalPlay")))")
-        try? Settings.set("animalOwn", Settings.get("animalOwn") + ",wall6,floor2,win4,toy5,tag1,spot1")
-        for (look, kind, name) in [("6,2,4,5,1", "wall", "pet-room-decor.png"), ("1,1,1,4,2", "tag", "pet-room-decor-2.png"), ("3,3,2,2,4", "toy", "pet-room-decor-3.png")] {
+        try? Settings.set("animalOwn", Settings.get("animalOwn") + ",wall6,floor2,win4,toy5,tag1,spot1,furn4")
+        try? Settings.set("animalRoom", "6,2,4,5,1,4")
+        check(AnimalShop.room().count == 6 && AnimalShop.room()[5] == 4 && Animal.decorSlots[5] == "furn", "room: furniture is the sixth value (v0.13 reads the first five)")
+        for (look, kind, name) in [("6,2,4,5,1,4", "wall", "pet-room-decor.png"), ("1,1,1,4,2,2", "tag", "pet-room-decor-2.png"), ("3,3,2,2,4,3", "toy", "pet-room-decor-3.png")] {
             try? Settings.set("animalRoom", look)
             let decor = AnimalRoomWindow(minutes: { 9000 }, start: "dress")
             decor.show(kind); shoot(decor, name)

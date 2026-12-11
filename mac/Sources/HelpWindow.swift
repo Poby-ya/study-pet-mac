@@ -7,6 +7,7 @@ final class HelpWindow: NSWindow {
         isReleasedWhenClosed = false
         minSize = NSSize(width: 560, height: 360)
         let tabs = NSTabView(frame: NSRect(x: 12, y: 12, width: 796, height: 536))
+        tabs.font = PixelTheme.smallFont(12)
         tabs.autoresizingMask = [.width, .height]
         for (heading, body) in HelpWindow.sections() {
             let scroll = NSScrollView()

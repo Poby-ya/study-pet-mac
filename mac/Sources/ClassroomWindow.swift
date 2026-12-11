@@ -33,7 +33,7 @@ final class ClassroomWindow: NSWindow {
         intro.frame = NSRect(x: pad, y: pad, width: width, height: 20); page.addSubview(intro)
         var x = pad
         for choice in Classroom.layouts {
-            let button = NSButton(title: choice.replacingOccurrences(of: "x", with: " × "), target: self, action: #selector(pickLayout(_:)))
+            let button = PixelButton(title: choice.replacingOccurrences(of: "x", with: " × "), target: self, action: #selector(pickLayout(_:)))
             button.bezelStyle = .rounded; button.identifier = NSUserInterfaceItemIdentifier(choice)
             button.keyEquivalent = choice == layout ? "\r" : "" // the one in use shows as the window's default
             button.setAccessibilityLabel(choice.replacingOccurrences(of: "x", with: " 곱하기 ") + " 배치")
@@ -54,7 +54,7 @@ final class ClassroomWindow: NSWindow {
             let cell = i
             tile.clicked = { [weak self] tile in
                 guard let self else { return }
-                self.choices(cell).popUp(positioning: nil, at: NSPoint(x: 0, y: tile.bounds.height + 2), in: tile)
+                PixelTheme.appMenu(self.choices(cell)).popUp(positioning: nil, at: NSPoint(x: 0, y: tile.bounds.height + 2), in: tile)
                 DispatchQueue.main.async { [weak self] in self?.rebuild() } // after a choice the desks show it
             }
             page.addSubview(tile)

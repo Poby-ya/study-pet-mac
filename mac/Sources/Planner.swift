@@ -92,9 +92,9 @@ final class Planner: NSPanel {
         scroll.documentView = rows
         page.addSubview(scroll)
 
-        let nameFont = NSFont.boldSystemFont(ofSize: 15)
-        let timeFont = NSFont.boldSystemFont(ofSize: 13)
-        let smallFont = NSFont.systemFont(ofSize: 12)
+        let nameFont = PixelTheme.font(15)
+        let timeFont = PixelTheme.font(13)
+        let smallFont = PixelTheme.smallFont(12)
         let most = max(1, ranking.map(\.month).max() ?? 1)
         for (i, item) in ranking.enumerated() {
             let spine = Planner.spines[i % Planner.spines.count]

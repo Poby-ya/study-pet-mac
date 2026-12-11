@@ -14,6 +14,7 @@ final class StudyRooms {
     private var disposed = false
     private(set) var selected: String
     var changed: (([Member]) -> Void)?
+    var chatSignal: ((Room,String,String,String,String,Int64) -> Void)?
     var poked: ((Poke) -> Void)?
     var choices: [(id: String, name: String)] {
         channels.map { (id: $0.key, name: $0.value.name.isEmpty ? "방 · " + String($0.key.suffix(4)) : $0.value.name) }.sorted { $0.name == $1.name ? $0.id < $1.id : $0.name < $1.name }
@@ -81,6 +82,7 @@ final class StudyRooms {
                 self.snapshots[id] = members
                 self.changed?(Self.merge(Array(self.snapshots.values)))
             }
+            channel.chatSignal = { [weak self] r,h,g,s,slot,at in if let self, !self.disposed, self.channels[id] === r { self.chatSignal?(r,h,g,s,slot,at) } }
             channel.poked = { [weak self] poke in if let self, !self.disposed, self.channels[id] != nil { self.poked?(poke) } }
             if let status { channel.publish(status) }
             if !viewingDevice.isEmpty { channel.setViewing(viewingDevice, true) }
@@ -119,7 +121,7 @@ final class StudyRooms {
     func leaveNote(_ to: String, _ value: [String: Any]) { channel(of: to)?.leaveNote(to, value) }
     /// Into the record of the room the friend I sent to sits in.
     func log(to: String, _ line: [String: Any]) { channel(of: to)?.log(line) }
-    private func channel(of to: String) -> Room? {
+    func channel(of to: String) -> Room? {
         snapshots.first(where: { $0.value.contains(where: { $0.id == to }) }).flatMap { channels[$0.key] }
     }
     func leave() { setViewing(viewingDevice, false); channels.values.forEach { $0.leave() } }

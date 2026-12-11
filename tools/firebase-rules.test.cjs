@@ -87,17 +87,18 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertSucceeds(set(ref(guest,customPath),custom));
     await assertFails(set(ref(outsider,customPath),custom));
     await assertFails(set(ref(host,customPath),custom));
-    // Up to the last design in Shared/customization.json (30 hats, 5 desks); test-customization.mjs keeps the two in step.
-    await assertFails(set(ref(guest,customPath+'/slots/hat/value'),30));
-    await assertSucceeds(set(ref(guest,customPath+'/slots/hat/value'),29));
+    const designs = require('../Shared/customization.json').slots;
+    const highest = key => Math.max(...designs.find(s=>s.key===key).variants.map(v=>v.id));
+    await assertFails(set(ref(guest,customPath+'/slots/hat/value'),highest('hat')+1));
+    await assertSucceeds(set(ref(guest,customPath+'/slots/hat/value'),highest('hat')));
     await assertFails(set(ref(guest,customPath+'/slots/hat/value'),1.5));
     await assertFails(set(ref(guest,customPath+'/slots/hat/enabled'),'yes'));
     await assertFails(set(ref(guest,customPath+'/slots/floor'),{enabled:true,value:1}));
     await assertFails(set(ref(guest,customPath+'/slots/hat/locked'),true));
     await assertFails(set(ref(guest,customPath+'/version'),2));
-    await assertSucceeds(set(ref(guest,customPath+'/slots/desk'),{enabled:true,value:4}));
-    await assertFails(set(ref(guest,customPath+'/slots/desk'),{enabled:true,value:5}));
-    assert.equal((await get(ref(host,customPath+'/slots/hat/value'))).val(),29);
+    await assertSucceeds(set(ref(guest,customPath+'/slots/desk'),{enabled:true,value:highest('desk')}));
+    await assertFails(set(ref(guest,customPath+'/slots/desk'),{enabled:true,value:highest('desk')+1}));
+    assert.equal((await get(ref(host,customPath+'/slots/hat/value'))).val(),highest('hat'));
 
     await assertSucceeds(set(ref(guest, `rooms/${first}/versions/guest`), '0.5.1'));
     await assertFails(set(ref(guest, `rooms/${first}/versions/host`), '0.5.1'));

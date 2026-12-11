@@ -59,6 +59,7 @@ final class PetWindow: NSPanel {
         var standby = false
         /// Their desk pet, from rooms/<room>/pets (none from versions before 0.9 or without the rule).
         var animal: Animal? = nil
+        var secondAnimal: Animal? = nil
     }
 
     static let ink = Sprites.color(0x3A2E39)
@@ -136,6 +137,14 @@ final class PetWindow: NSPanel {
     private var visitorHit = NSRect.zero, newsHit = NSRect.zero, noteHit = NSRect.zero, bellHit = NSRect.zero, replyHit = NSRect.zero, nextHit = NSRect.zero
     private var closeNoteHit = NSRect.zero, hoveredNoteButton = NSRect.zero
     /// 답장하기 on an open note: who it's from. The note comes down.
+    var noteReacted: (String, String) -> Void = { _, _ in }
+    private var reactionHits: [NSRect] = []
+    var quickLabels: (Int) -> [String] = { _ in [] }
+    var quickClicked: (Int, Int) -> Void = { _, _ in }
+    private var quickHits: [NSRect] = [], hoveredCell = -1, hoveredQuick = -1
+    private var myLeftAt = -999.0, highFiveAt = -999.0, highFiveSeat = -1
+    private var seatLeftAt = Array(repeating: -999.0, count: PetWindow.maxCells)
+
     var noteReplyClicked: (String) -> Void = { _ in }
     /// 다음 쪽지 on an open note that has a later one after it in the inbox.
     var noteNextClicked: () -> Void = {}
@@ -249,7 +258,7 @@ final class PetWindow: NSPanel {
     var petClicked: () -> Void = {}
     /// The egg at my desk, before I've chosen a pet; and the menu on my pet or its egg.
     var eggClicked: () -> Void = {}
-    var animalMenu: () -> NSMenu? = { nil }
+    var animalMenu: (Bool) -> NSMenu? = { _ in nil }
     var boardClicked: () -> Void = {}
     var canSwitchRoom: () -> Bool = { false }
     /// The visiting friend or their bubble was clicked; the news bubble over my desk.
@@ -258,7 +267,7 @@ final class PetWindow: NSPanel {
     /// A seatmate has been resting ten minutes: their name and how long.
     var worriedAbout: (String, Int) -> Void = { _, _ in }
     /// The menu for a friend's desk (its cell), or nil for the usual one.
-    var seatMenu: (Int) -> NSMenu? = { _ in nil }
+    var seatMenu: (Int, Bool) -> NSMenu? = { _, _ in nil }
     var contextMenu: NSMenu?
 
     var look: Look {
@@ -400,7 +409,17 @@ final class PetWindow: NSPanel {
     }
 
     /// Stand up, wave for about two seconds, fade out, hide.
-    func standUpAndLeave() {departureLook=look;departureLaptop=laptop; visitTick = -1; outgoingTick = -1; setMood(.leaving) }
+    func standUpAndLeave() {
+        departureLook = look; departureLaptop = laptop; visitTick = -1; outgoingTick = -1; setMood(.leaving)
+        myLeftAt = animationSeconds
+        for cell in seatNow.indices { checkHighFive(cell) }
+    }
+    private func checkHighFive(_ cell: Int) {
+        guard !focus, cellColumn[cell] >= 0, rowOf(cell) == myRow, abs(cellColumn[cell] - cellColumn[myCell]) == 1,
+              min(myLeftAt, seatLeftAt[cell]) > -999, abs(myLeftAt - seatLeftAt[cell]) <= 60,
+              animationSeconds - highFiveAt >= 10 else { return }
+        highFiveSeat = cell; highFiveAt = animationSeconds; wake()
+    }
 
     /// A friend comes round behind my desk and taps my pet on the shoulder, saying `text`.
     /// If my pet isn't out, the friend turns up at my empty desk, waves, and leaves again.
@@ -579,8 +598,8 @@ final class PetWindow: NSPanel {
     /// passing by right now, the same on every screen.
     private func skyNow(_ now: Date) -> (weather: Int, kind: Int, phase: Double) {
         let sky = Self.skyAt(now), day = Sprites.dayIndex(now)
-        let weather = windowScene == Sprites.christmasScene ? 0 : Sprites.weather(day, season: seasonNow(now), sky: sky)
-        let event = Sprites.skyEvent(now.timeIntervalSince1970, sky: sky, rainDay: weather == 1)
+        let weather = Sprites.sceneWeather(windowScene, day: day, season: seasonNow(now), sky: sky)
+        let event = Sprites.sceneCalm(windowScene) ? (kind: 0, phase: 0.0) : Sprites.skyEvent(now.timeIntervalSince1970, sky: sky, rainDay: weather == 1)
         return (weather, event.kind, event.phase)
     }
     static let wishes = ["합격하게 해 주세요 !", "오늘 목표 다 하게 해 주세요 !", "시험 잘 보게 해 주세요 !", "내일도 같이 공부하게 해 주세요 !"]
@@ -680,7 +699,7 @@ final class PetWindow: NSPanel {
         // Who is at each desk this frame: friends going and coming back, resting, worrying me after ten minutes.
         for i in 0..<Self.maxCells {
             guard let seat = seatNow[i] else { previousSeats[i] = nil; leavingTicks[i] = -1; arrivingTicks[i] = -1; restSince[i] = -1; continue }
-            if previousSeats[i]?.id != seat.id { leavingTicks[i] = -1; arrivingTicks[i] = -1; departingSeats[i] = nil }
+            if previousSeats[i]?.id != seat.id { seatLeftAt[i] = -999; leavingTicks[i] = -1; arrivingTicks[i] = -1; departingSeats[i] = nil }
             if let away = previousSeats[i], away.id == seat.id && !away.here && seat.here && !focus { arrivingTicks[i] = 0 }
             if !seat.here { arrivingTicks[i] = -1 }
             if !seat.here || !seat.dozing { restSince[i] = -1 } else if restSince[i] < 0 { restSince[i] = animationSeconds }
@@ -690,7 +709,7 @@ final class PetWindow: NSPanel {
                 if mood == .studying && visitTick < 0 && outgoingTick < 0 { lookSide = sideOf(i); lookUntil = moodSeconds * 4 + 8 }
                 worriedAbout(seat.name, Int(restSeconds(i) / 60))
             }
-            if let before = previousSeats[i], before.id == seat.id && before.here && !seat.here && !focus { leavingTicks[i] = 0; departingSeats[i] = before }
+            if let before = previousSeats[i], before.id == seat.id && before.here && !seat.here && !focus { leavingTicks[i] = 0; departingSeats[i] = before; seatLeftAt[i] = animationSeconds; checkHighFive(i) }
             if seat.here { leavingTicks[i] = -1 }
             previousSeats[i] = seat
         }
@@ -776,12 +795,13 @@ final class PetWindow: NSPanel {
                              decor: Sprites.Decor(drink: seat.drink, laptop: seat.laptop, seed: seed, lit: lit, away: !seat.here || arriving >= 0, packed: leavingTicks[i] >= 4 || arriving >= 4, minutes: seat.here ? seat.minutes : -1, studying: seat.here && !seat.dozing), from: seatBlend.from, blend: seatBlend.blend, breath: Routine.breathing(frameCount, seed: seed), blink: Routine.blinking(frameCount, seed: seed))
                 if cheered && outgoingRetort.isEmpty && !FriendInteractions.noFlames(outgoingText) { Sprites.drawFlameEyes(left: x, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
                 if !gone && leavingTicks[i] < 0 && arriving < 0 { effects.append((x, row, seatMoment(seat), Routine.momentPhase(animationSeconds * 4, seed: seed))) }
-                drawNameplate(seat.name, deskX: x)
+                drawNameplate(seat.name, deskX: x, custom: seat.look.customization)
                 if arriving >= 0 { drawDepartureProps(seat.look, laptop: seat.laptop, x: x, tick: arriving, sign: false) }
                 // An empty desk is where leaving ends (26): the sign, and the bag on its hook while their app is on.
                 if !seat.here && !gone { drawDepartureProps(seat.look, laptop: seat.laptop, x: x, tick: leavingTicks[i] >= 0 ? leavingTicks[i] : 26, hung: seat.standby) }
                 if !seat.here && !gone && seat.note && (leavingTicks[i] < 0 || leavingTicks[i] >= 18) { Sprites.drawArt("PostIt", left: x + 45 * scale, top: floorY + 23 * scale, scale: scale) }
                 if let animal = seat.animal {
+                    if let sibling = seat.secondAnimal, seat.here, leavingTicks[i] < 0, arriving < 0, meeting[Self.secondBase + i] == nil { drawAnimal(sibling, deskX: x, seed: seed + 17, mode: seat.dozing ? 1 : 0, who: Self.secondBase + i) }
                     if meeting[i] != nil {} // drawn in front of the row's desks, below
                     else if seat.here && leavingTicks[i] < 0 && arriving < 0 { drawAnimal(animal, deskX: x, seed: seed, mode: seat.dozing ? 1 : 0, who: i) } // it waits while they visit me
                     else if !gone { drawAnimalSpot(animal, deskX: x) }
@@ -801,11 +821,12 @@ final class PetWindow: NSPanel {
                     Sprites.draw(layers: Sprites.reachLayers(visitLook, down: tap, touch: FriendInteractions.touch(visitText)), visitLook, left: visitRight ? 0 : visitorX, top: floorY, scale: scale)
                     NSGraphicsContext.restoreGraphicsState()
                 }
-                drawNameplate(myName(), deskX: myX)
+                drawNameplate(myName(), deskX: myX, custom: look.customization)
                 if mood == .leaving { drawDepartureProps(departureLook ?? look, laptop: departureLook == nil ? laptop : departureLaptop, x: myX, tick: moodSeconds * 4) }
                 else if arrivalTick >= 0 { drawDepartureProps(look, laptop: laptop, x: myX, tick: Departure.arrival(arrivalTick), sign: false) }
                 else if mood == .away { drawDepartureProps(look, laptop: laptop, x: myX, tick: 26, sign: !outgoing) } // my app is on: my bag stays on its hook
                 if let own = myAnimal {
+                    if let sibling = secondAnimal, myAnimalHere, meeting[Self.secondBase + Self.minePet] == nil { drawAnimal(sibling, deskX: myX, seed: Self.nameSeed(myName()) + 17, mode: mood == .dozing ? 1 : 0, who: Self.secondBase + Self.minePet) }
                     if meeting[Self.minePet] != nil {} // drawn in front of the row's desks, below
                     else if myAnimalHere { drawAnimal(own, deskX: myX, seed: Self.nameSeed(myName()), mode: mood == .dozing ? 1 : 0, who: Self.minePet) }
                     else if mood == .away || mood == .leaving || arrivalTick >= 0 { drawAnimalSpot(own, deskX: myX) }
@@ -823,11 +844,20 @@ final class PetWindow: NSPanel {
             }
             // Pets meeting a neighbour walk in front of the next desk, so they are drawn after all of the row's desks.
             for (who, m) in meeting where m.row == row { drawAnimal(m.pet, deskX: m.deskX, seed: m.seed, mode: 0, who: who) }
-            for (_, m) in meeting where m.row == row && m.heart {
+            for (who, m) in meeting where m.row == row && m.heart {
                 guard let other = meeting[m.partner] else { continue }
                 let hy = m.pet.atDesk.art.head[m.frame]?.y ?? 2
-                let cx = (m.deskX + other.deskX) / 2 + CGFloat(AnimalArt.deskX + (m.dx + other.dx) / 2 + AnimalArt.width / 2) * scale
-                if Int64((unixNow * 4).rounded(.down)) % 4 != 3 { Sprites.drawHeart(left: cx - 3 * scale, top: floorY + CGFloat(AnimalArt.deskY + hy - 9) * scale, scale: scale) }
+                let kind = Animal.meet(unixNow,pair:0).kind
+                let a = m.deskX - (who >= Self.secondBase ? 22*scale : 0), b = other.deskX - (m.partner >= Self.secondBase ? 22*scale : 0)
+                let cx = (a + b) / 2 + CGFloat(AnimalArt.deskX + (m.dx + other.dx) / 2 + AnimalArt.width / 2) * scale
+                if kind == 2 || kind == 4 {
+                    let x = cx + CGFloat((sin((unixNow.truncatingRemainder(dividingBy:150)-3) * .pi)*7).rounded())*scale
+                    let y = floorY+CGFloat(AnimalArt.deskY+AnimalArt.width-4)*scale
+                    if kind == 2 {
+                        Sprites.color(0xFF7F50).setFill(); NSRect(x:x-2*scale,y:y-3*scale,width:4*scale,height:4*scale).fill()
+                        Sprites.color(0xFFFACD).setFill(); NSRect(x:x-scale,y:y-3*scale,width:2*scale,height:scale).fill()
+                    } else { NSColor.systemPink.setFill(); for k in 0..<8 { NSRect(x:x+CGFloat(k)*scale,y:y+CGFloat((sin(unixNow*6+Double(k))*2).rounded())*scale,width:scale,height:2*scale).fill() } }
+                } else if kind == 0 && Int64((unixNow * 4).rounded(.down)) % 4 != 3 { Sprites.drawHeart(left: cx - 3 * scale, top: floorY + CGFloat(AnimalArt.deskY + hy - 9) * scale, scale: scale) }
             }
             // Pets go out with their owners and come back in with them, in front of the row's desks.
             for i in inRow {
@@ -846,7 +876,7 @@ final class PetWindow: NSPanel {
 
         // Bubbles over the back row; the front row of two hangs its bubbles under its desks, so none hides a face behind.
         func tip(_ row: Int) -> CGFloat { below(row) ? baseFloor + shift(row) + 42 * scale : baseFloor + shift(row) - 2 }
-        func say(_ text: String, _ cx: CGFloat, _ row: Int, _ maxWidth: CGFloat, _ fill: NSColor) -> CGFloat { drawBubble(text, cx: cx, tipY: tip(row), maxWidth: maxWidth, fill: fill, below: below(row)) }
+        func say(_ text: String, _ cx: CGFloat, _ row: Int, _ maxWidth: CGFloat, _ fill: NSColor, _ who: Look? = nil) -> CGFloat { drawBubble(text, cx: cx, tipY: tip(row), maxWidth: maxWidth, fill: fill, below: below(row), shape: Self.bubbleShape(who)) }
         let mid = CGFloat(Sprites.dx + 16) * scale
         let narrow = min(canvasSize.width-2,max(deskWidth+16,deskWidth+deskGap-6))
         let myFill = crowded ? PetWindow.meBlue : .white // more than three desks: mine is the blue one
@@ -854,7 +884,7 @@ final class PetWindow: NSPanel {
         var edge = tip(myRow) // the far edge of the bubbles at my desk, where the next one stacks
         func next() -> CGFloat { below(stackRow) ? edge + 2 : edge - 2 }
         if visiting || outgoing {
-            if retorting { edge = say(visitRetort, myX + mid, myRow, canvasSize.width - 2, myFill) }
+            if retorting { edge = say(visitRetort, myX + mid, myRow, canvasSize.width - 2, myFill, look) }
             else if sentRetort {
                 let at = outgoingSeat < 0 ? myCell : outgoingSeat
                 stackRow = rowOf(at)
@@ -868,10 +898,10 @@ final class PetWindow: NSPanel {
         }
         else {
             let talk = mood == .dozing ? Routine.sleepTalk(tick, seed: Self.nameSeed(myName()), restSeconds: moodSeconds) : ""
-            if mood != .away && (arrivalTick < 0 || !updateText.isEmpty) { edge = say(!updateText.isEmpty ? updateText : sendOffSide != 0 ? "잘 가 !" : forced >= 0 ? (forcedLine.isEmpty ? Routine.line(forcedMoment, forced, laptop: laptop) : forcedLine) : !talk.isEmpty ? talk : moment == 0 ? bubbleText() : momentText, myX + mid, myRow, updateText.isEmpty ? narrow : canvasSize.width - 2, myFill) }
+            if mood != .away && (arrivalTick < 0 || !updateText.isEmpty) { edge = say(!updateText.isEmpty ? updateText : sendOffSide != 0 ? "잘 가 !" : forced >= 0 ? (forcedLine.isEmpty ? Routine.line(forcedMoment, forced, laptop: laptop) : forcedLine) : !talk.isEmpty ? talk : moment == 0 ? bubbleText() : momentText, myX + mid, myRow, updateText.isEmpty ? narrow : canvasSize.width - 2, myFill, updateText.isEmpty ? look : nil) }
             for i in 0..<Self.maxCells {
                 if let seat = seatNow[i] { let talk = seat.here && seat.dozing ? Routine.sleepTalk(frameCount, seed: Self.seatSeed(seat), restSeconds: restSeconds(i)) : ""; _ = say(leavingTicks[i] >= 0 && leavingTicks[i] < 18 ? "다녀올게요!" : !talk.isEmpty ? talk : seat.text,
-                                                    cellX(i) + (seat.here || leavingTicks[i] >= 0 ? mid : 34 * scale), rowOf(i), narrow, .white) }
+                                                    cellX(i) + (seat.here || leavingTicks[i] >= 0 ? mid : 34 * scale), rowOf(i), narrow, .white, seat.look) }
             }
             let news = newsText() // over the empty desk too: friends starting is news even when I'm not studying
             if news != shownNews { shownNews = news; newsShownAt = animationSeconds }
@@ -904,7 +934,36 @@ final class PetWindow: NSPanel {
             if Routine.effect(effect.moment) == "butterfly" { drawButterfly(effect.x, effect.phase) }
             if Routine.effect(effect.moment) == "hearts" { drawHearts(effect.x, effect.phase) }
         }
+        if !focus, highFiveSeat >= 0, animationSeconds - highFiveAt < 3 {
+            let t = animationSeconds - highFiveAt, unit = scale / 2
+            let mid = (myX + cellX(highFiveSeat) + deskWidth) / 2
+            rowShift = shift(myRow)
+            let y = floorY - 10 * scale, gap = CGFloat(max(0, 0.4 - t) / 0.4) * 14 * unit
+            Sprites.drawPlain([Sprites.Layer(AnimalArt.hand(1),0,0)],left:mid - 24 * unit - gap,top:y,scale:unit)
+            Sprites.drawPlain([Sprites.Layer(AnimalArt.hand(1, flipped:true),0,0)],left:mid + gap,top:y,scale:unit)
+            if t >= 0.4 {
+                drawSparkles(mid - 30 * scale, (t - 0.4) * 6)
+                drawLine("짝 !",font:PixelTheme.font(5 * scale),color:PetWindow.ink,
+                         in:NSRect(x:mid - 12 * scale,y:y - 8 * scale,width:24 * scale,height:7 * scale))
+            }
+        }
         rowShift = 0
+        drawQuickButtons()
+    }
+
+    private func drawQuickButtons() {
+        quickHits.removeAll(keepingCapacity: true)
+        guard note == nil, hoveredCell >= 0, hoveredCell != myCell, seatNow[hoveredCell] != nil else { return }
+        let labels = quickLabels(hoveredCell), font = PixelTheme.font(3.4 * scale)
+        let widths = labels.map { ceil(textWidth($0, font)) + 3 * scale }
+        var x = cellX(hoveredCell) + deskWidth - widths.reduce(0, +) - CGFloat(max(0, labels.count - 1)) * scale - 2 * scale
+        let y = baseFloor + CGFloat(rowOf(hoveredCell)) * rowDrop + 30 * scale
+        for (index, label) in labels.enumerated() {
+            let rect = NSRect(x:x,y:y,width:widths[index],height:6 * scale)
+            PixelTheme.button(rect,active:hoveredQuick == index,pressed:false,enabled:true)
+            drawLine(label,font:font,color:PetWindow.ink,in:rect)
+            quickHits.append(rect); x += widths[index] + scale
+        }
     }
 
     private func drawDepartureWalker(_ actor: Look, origin: CGFloat, tick: Double) {
@@ -1001,7 +1060,10 @@ final class PetWindow: NSPanel {
     /// box's top, so another bubble can stack above it. `below`: the box hangs under the tip, its tail
     /// pointing up, and the box's bottom comes back instead.
     @discardableResult
-    private func drawBubble(_ text: String, cx: CGFloat, tipY: CGFloat, maxWidth: CGFloat, fill: NSColor, below: Bool = false) -> CGFloat {
+    /// Someone's chosen bubble shape (`bubble` slot): "", cloud, memo, heart or board (Windows: BubbleShape).
+    static func bubbleShape(_ who: Look?) -> String { who?.customization?.worn("bubble")?["shape"] as? String ?? "" }
+
+    private func drawBubble(_ text: String, cx: CGFloat, tipY: CGFloat, maxWidth: CGFloat, fill: NSColor, below: Bool = false, shape: String = "") -> CGFloat {
         lastBubble = .zero
         if text.isEmpty { return tipY }
         let lines = text.components(separatedBy: "\n")
@@ -1014,25 +1076,58 @@ final class PetWindow: NSPanel {
         let left = max(1, min(cx - w / 2, canvasSize.width - 1 - w))
         let box = NSRect(x: left, y: below ? tipY + tailHeight : tipY - tailHeight - h, width: w, height: h)
         lastBubble = box
-        let radius = min(h / 2, 12)
+        // A chalkboard piece is dark with white words; a meaningful fill (blue = mine, yellow = a note) moves to its frame.
+        let board = shape == "board", plain = fill.isEqual(NSColor.white)
+        let inside = board ? NSColor(srgbRed: 0x2F / 255.0, green: 0x5D / 255.0, blue: 0x50 / 255.0, alpha: 1) : fill
+        let edge = board ? (plain ? NSColor(srgbRed: 0x8B / 255.0, green: 0x5E / 255.0, blue: 0x3C / 255.0, alpha: 1) : fill) : shape == "heart" ? NSColor(srgbRed: 0xF0 / 255.0, green: 0x5A / 255.0, blue: 0x8C / 255.0, alpha: 1) : PetWindow.ink
+        let width: CGFloat = board || shape == "heart" ? 2.5 : 1.5
+        let radius = shape == "memo" || board ? 0.5 : shape == "cloud" ? h / 2 : min(h / 2, 12)
 
         let outline = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
-        outline.lineWidth = 1.5
-        fill.setFill()
+        outline.lineWidth = width
+        inside.setFill()
         outline.fill()
-        PetWindow.ink.setStroke()
+        edge.setStroke()
         outline.stroke()
         let root = below ? box.minY + 1 : box.maxY - 1
-        let tail = NSBezierPath()
-        tail.move(to: NSPoint(x: cx - 6, y: root))
-        tail.line(to: NSPoint(x: cx, y: tipY))
-        tail.line(to: NSPoint(x: cx + 6, y: root))
-        tail.lineWidth = 1.5
-        tail.fill()
-        tail.stroke()
+        if shape == "cloud" {
+            // Overlapping puffs from one rounded end to the other, and a trail of two little puffs instead of a pointed tail.
+            let r: CGFloat = 5, from = box.minX + h / 2, span = max(0, box.width - h), n = max(1, Int((span / 9).rounded()))
+            NSRect(x: from, y: box.minY - 1, width: span, height: 4).fill()
+            for k in 0...n {
+                let px = from + span * CGFloat(k) / CGFloat(n), puff = NSRect(x: px - r, y: box.minY - r * 0.6, width: 2 * r, height: 2 * r)
+                NSBezierPath(ovalIn: puff).fill()
+                let arc = NSBezierPath(); arc.appendArc(withCenter: NSPoint(x: puff.midX, y: puff.midY), radius: r, startAngle: 180, endAngle: 360); arc.lineWidth = width; arc.stroke()
+            }
+            for (t, pr) in [(CGFloat(0.35), CGFloat(3.5)), (0.8, 2.2)] {
+                let py = root + (tipY - root) * t, dot = NSBezierPath(ovalIn: NSRect(x: cx - pr, y: py - pr, width: 2 * pr, height: 2 * pr))
+                dot.lineWidth = width; dot.fill(); dot.stroke()
+            }
+        } else {
+            let tail = NSBezierPath()
+            tail.move(to: NSPoint(x: cx - 6, y: root))
+            tail.line(to: NSPoint(x: cx, y: tipY))
+            tail.line(to: NSPoint(x: cx + 6, y: root))
+            tail.lineWidth = width
+            tail.fill()
+            tail.stroke()
+        }
+        if shape == "memo" { // a folded top-right corner
+            let f: CGFloat = 7
+            NSColor(white: 0, alpha: 70.0 / 255).setFill()
+            let fold = NSBezierPath(); fold.move(to: NSPoint(x: box.maxX - f, y: box.minY)); fold.line(to: NSPoint(x: box.maxX, y: box.minY + f)); fold.line(to: NSPoint(x: box.maxX - f, y: box.minY + f)); fold.close(); fold.fill()
+            let crease = NSBezierPath(); crease.move(to: NSPoint(x: box.maxX - f, y: box.minY)); crease.line(to: NSPoint(x: box.maxX - f, y: box.minY + f)); crease.line(to: NSPoint(x: box.maxX, y: box.minY + f)); crease.lineWidth = width; crease.stroke()
+        }
+        if shape == "heart" { // a small heart on the top-right corner
+            edge.setFill()
+            let hx = box.maxX - 4, hy = box.minY - 1, s: CGFloat = 4
+            NSBezierPath(ovalIn: NSRect(x: hx - s, y: hy - s / 2, width: s, height: s)).fill()
+            NSBezierPath(ovalIn: NSRect(x: hx, y: hy - s / 2, width: s, height: s)).fill()
+            let point = NSBezierPath(); point.move(to: NSPoint(x: hx - s, y: hy + 0.1 * s)); point.line(to: NSPoint(x: hx + s, y: hy + 0.1 * s)); point.line(to: NSPoint(x: hx, y: hy + 1.2 * s)); point.close(); point.fill()
+        }
 
         for (i, line) in lines.enumerated() {
-            drawLine(line, font: font, color: PetWindow.ink,
+            drawLine(line, font: font, color: board ? .white : PetWindow.ink,
                      in: NSRect(x: box.minX + 2, y: box.minY + 5 + CGFloat(i) * lineHeight, width: box.width - 4, height: lineHeight))
         }
         return below ? box.maxY : box.minY
@@ -1062,7 +1157,7 @@ final class PetWindow: NSPanel {
         let wrap = w - pad - 4 // slack past the rows' own width: a row that just fits must not wrap again inside a word
         let body = ceil(text.boundingRect(with: NSSize(width: wrap, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height)
         let button = NSSize(width: ceil(textWidth("답장하기", small)) + 12, height: line + 4)
-        let h = strip + 6 + line + body + line + 6 + button.height + 10
+        let h = strip + 6 + line + body + line + 6 + button.height + 4 + line + 10
         let box = NSRect(x: max(6, min(cx - w / 2, canvasSize.width - 6 - w)), y: bottom - h, width: w, height: h)
         NSGraphicsContext.saveGraphicsState()
         let turn = NSAffineTransform(); turn.translateX(by: box.midX, yBy: box.midY); turn.rotate(byDegrees: -3); turn.translateX(by: -w / 2, yBy: -h / 2); turn.concat()
@@ -1084,6 +1179,14 @@ final class PetWindow: NSPanel {
         let reply = NSRect(x: pad, y: y + line + body + line + 6, width: button.width, height: button.height)
         let nextWidth = ceil(textWidth("다음 쪽지", small)) + 12
         let next = n.more ? NSRect(x: w - fold - nextWidth, y: reply.minY, width: nextWidth, height: button.height) : .zero // right edge with From's
+        var reactions: [NSRect] = [], x = pad
+        for (i, mark) in FriendInteractions.reactions.enumerated() {
+            let r = NSRect(x:x,y:reply.maxY + 4,width:ceil(textWidth(mark,small)) + 6,height:line)
+            let active = reactionHits.indices.contains(i) && hoveredNoteButton == reactionHits[i]
+            NSColor.white.withAlphaComponent(active ? 1 : 0.55).setFill(); r.fill()
+            drawLine(mark,font:small,color:i == 0 ? Sprites.color(0xC83E61) : ink,in:r)
+            reactions.append(r); x += r.width + 6
+        }
         for (rect, label, previousHit) in [(reply, "답장하기", replyHit), (next, "다음 쪽지", nextHit), (closeNote, "✕", closeNoteHit)] where !rect.isEmpty {
             if !previousHit.isEmpty && previousHit == hoveredNoteButton {
                 NSColor.white.setFill(); rect.fill()
@@ -1100,12 +1203,13 @@ final class PetWindow: NSPanel {
             let corners = [NSPoint(x: r.minX, y: r.minY), NSPoint(x: r.maxX, y: r.minY), NSPoint(x: r.maxX, y: r.maxY), NSPoint(x: r.minX, y: r.maxY)].map { turn.transform($0) }
             return NSRect(x: corners.map(\.x).min()!, y: corners.map(\.y).min()!, width: corners.map(\.x).max()! - corners.map(\.x).min()!, height: corners.map(\.y).max()! - corners.map(\.y).min()!)
         }
+        reactionHits = reactions.map(hit)
         closeNoteHit = hit(closeNote)
         return (box, hit(reply), hit(next))
     }
 
     /// A wooden nameplate standing on the left end of the desk top, like on a teacher's desk.
-    private func drawNameplate(_ name: String, deskX: CGFloat) {
+    private func drawNameplate(_ name: String, deskX: CGFloat, custom: Customization? = nil) {
         if name.isEmpty { return }
         let font = NSFont.boldSystemFont(ofSize: 3.4 * scale * nameFactor)
         // Between the desk's left edge and the person's hand (cols 1..16).
@@ -1114,13 +1218,24 @@ final class PetWindow: NSPanel {
         let x = deskX + scale + (maxName * scale - w) / 2
         let labelHeight = max(5 * scale, font.ascender - font.descender + 2)
         let face = NSRect(x: x, y: floorY + 29 * scale - labelHeight, width: w, height: labelHeight)
-        PetWindow.plateTop.setFill()
+        // A chosen border (`plate`) keeps the shape and changes the colours, with a mark on the two top corners.
+        let plate = custom?.worn("plate"), colors = plate?["colors"] as? [String: String]
+        func pick(_ key: String, _ usual: NSColor) -> NSColor { colors?[key].map { Sprites.color(Int($0.dropFirst(), radix: 16) ?? 0) } ?? usual }
+        pick("top", PetWindow.plateTop).setFill()
         NSRect(x: x + scale / 2, y: face.minY - scale, width: w - scale, height: scale + 1).fill()
-        PetWindow.plateFace.setFill()
+        pick("face", PetWindow.plateFace).setFill()
         face.fill()
         PetWindow.ink.setStroke()
         NSBezierPath(rect: face).stroke()
-        drawLine(name, font: font, color: PetWindow.plateText, in: face)
+        if let mark = plate?["mark"] as? String {
+            for mx in [face.minX + scale, face.maxX - 2 * scale] {
+                let my = face.minY + scale, u = scale / 2
+                (mark == "star" ? NSColor(srgbRed: 1, green: 0xE2 / 255.0, blue: 0x7A / 255.0, alpha: 1) : NSColor.white).setFill()
+                NSRect(x: mx - u, y: my, width: 3 * u, height: u).fill(); NSRect(x: mx, y: my - u, width: u, height: 3 * u).fill() // a plus: a star's or a flower's four points
+                if mark == "flower" { NSColor(srgbRed: 1, green: 0xC9 / 255.0, blue: 0x3C / 255.0, alpha: 1).setFill(); NSRect(x: mx, y: my, width: u, height: u).fill() }
+            }
+        }
+        drawLine(name, font: font, color: pick("text", PetWindow.plateText), in: face)
     }
 
     /// The classroom hardly changes, so it is painted once and reused until something in it does:
@@ -1141,18 +1256,18 @@ final class PetWindow: NSPanel {
             roomImage = image
         }
         roomImage?.draw(in: NSRect(origin: .zero, size: canvasSize), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        if swing { drawWallClock(now) }
+        if swing { drawWallClock(now, look) }
         if windowGlass == .zero { return }
         // Whatever the season blows past the glass, behind the desks and in front of the view.
         NSGraphicsContext.saveGraphicsState()
         windowGlass.insetBy(dx: 2 * scale, dy: 2 * scale).clip()
-        Sprites.drawParticles(Int(windowGlass.width / scale), Int(windowGlass.height / scale), sky: sky, season: scene == Sprites.christmasScene ? 3 : season, t: animationSeconds, left: windowGlass.minX, top: windowGlass.minY, scale: scale)
+        Sprites.drawParticles(Int(windowGlass.width / scale), Int(windowGlass.height / scale), sky: sky, season: Sprites.sceneSeason(scene, season), t: animationSeconds, left: windowGlass.minX, top: windowGlass.minY, scale: scale)
         let passing = skyNow(clock())
         Sprites.drawWeather(Int(windowGlass.width / scale), Int(windowGlass.height / scale), weather: passing.weather, kind: passing.kind, phase: passing.phase, t: animationSeconds, left: windowGlass.minX, top: windowGlass.minY, scale: scale, frame: windowFrame)
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private func drawWallClock(_ now: Date) {
+    private func drawWallClock(_ now: Date, _ look: Look) {
         let top = boardSpace + 10 + 12
         if let c = look.customization { c.drawClock(look, 9, top, 2, now) }
         else { let date = Calendar.current.dateComponents([.hour, .minute], from: now); Sprites.drawClock(date.hour ?? 0, date.minute ?? 0, left: 9, top: top, scale: 2) }
@@ -1160,7 +1275,18 @@ final class PetWindow: NSPanel {
 
     /// The classroom behind the desks: a wall with a chalkboard (one line per person, so it
     /// grows), wainscoting and a wooden floor, all on one rounded card.
-    private func drawClassroom(_ title: String, _ lines: [String], withClock: Bool, sky: Int, season: Int, scene: Int, drift: Int) {
+    func drawClassroomPreview(_ wearing: Look, in bounds: NSRect) {
+        let (title, lines) = board() ?? ("공부 친구", [])
+        let now = clock()
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        drawClassroom(title, lines, withClock: true, sky: Self.skyAt(now), season: seasonNow(now),
+                      scene: windowScene, drift: Int(now.timeIntervalSince1970 / 6) % 100000, wearing: wearing, into: bounds)
+    }
+
+    private func drawClassroom(_ title: String, _ lines: [String], withClock: Bool, sky: Int, season: Int, scene: Int, drift: Int, wearing: Look? = nil, into bounds: NSRect? = nil) {
+        let look = wearing ?? self.look
+        func themed(_ part: String) -> NSColor? { look.customization?.themeColor(part) }
         let columns = lines.count >= 4 ? 2 : 1
         let shownLines = CGFloat((lines.count + columns - 1) / columns)
         let boardBottom = boardSpace - 18
@@ -1168,6 +1294,13 @@ final class PetWindow: NSPanel {
         let boardTop = boardBottom - ((shownLines + CGFloat(titleLines.count)) * boardLine + 32)
         let card = NSRect(x: 2, y: boardTop - 14, width: canvasSize.width - 4, height: canvasSize.height - (rowsShown > 1 ? spill : 0) - 2 - (boardTop - 14))
 
+        if let bounds, let ctx = NSGraphicsContext.current?.cgContext {
+            bounds.clip()
+            let ratio = min(bounds.width / card.width, bounds.height / card.height)
+            ctx.translateBy(x: bounds.midX - card.width * ratio / 2, y: bounds.midY - card.height * ratio / 2)
+            ctx.scaleBy(x: ratio, y: ratio)
+            ctx.translateBy(x: -card.minX, y: -card.minY)
+        }
         let cardPath = NSBezierPath(roundedRect: card, xRadius: 14, yRadius: 14)
         (themed("wall") ?? PetWindow.wall).setFill()
         cardPath.fill()
@@ -1184,11 +1317,11 @@ final class PetWindow: NSPanel {
         var panel = card.minX + 6 * scale
         while panel < card.maxX { NSRect(x: panel, y: railTop + 2 * scale, width: max(1, scale / 2), height: 13 * scale).fill(); panel += 12 * scale }
         let floorTop = floorY + 35 * scale
-        Customization.drawFloor(NSRect(x:card.minX,y:floorTop,width:card.width,height:card.maxY-floorTop),scale,look.customization?.on("floor") == true,fill:themed("floor"),seam:themed("seam"))
+        Customization.drawFloor(NSRect(x:card.minX,y:floorTop,width:card.width,height:card.maxY-floorTop),scale,look.customization?.on("floor") == true,fill:themed("floor"),seam:themed("seam"),tile:look.customization?.floorTile)
         // The room's lights go down at night so the desk lamps show; the window and garland stay bright.
         if sky == 0 { NSColor(srgbRed: 24.0 / 255, green: 28.0 / 255, blue: 58.0 / 255, alpha: 96.0 / 255).setFill(); card.fill(using: .sourceOver) }
-        drawWindow(sky: sky, season: season, scene: scene, drift: drift)
-        if withClock { drawWallClock(clock()) }
+        drawWindow(sky: sky, season: season, scene: scene, drift: drift, look: look)
+        if withClock { drawWallClock(clock(), look) }
         NSGraphicsContext.restoreGraphicsState()
         cardPath.lineWidth = 1
         Sprites.color(0xC9B89A).setStroke()
@@ -1207,6 +1340,7 @@ final class PetWindow: NSPanel {
         slate.fill()
         (themed("woodDark") ?? PetWindow.woodDark).setFill()
         NSRect(x: frame.minX + 20, y: frame.maxY - 2, width: frame.width - 40, height: 5).fill()
+        look.customization?.drawBoardEdge(look,frame.minX+2,frame.minY,max(1,scale/2))
         let trayTop = frame.maxY - 2
         PetWindow.chalk.setFill()
         NSRect(x: frame.maxX - 58, y: trayTop - 2, width: 13, height: 2).fill()
@@ -1220,7 +1354,7 @@ final class PetWindow: NSPanel {
         let faint = PetWindow.chalk.withAlphaComponent(150.0 / 255)
         let textX = slate.minX + 10
         let textW = slate.width - 20
-        let corner = Self.boardCorner(clock(), boardDday)
+        let corner = Self.boardCorner(clock(), "")
         let cornerFont = NSFont.boldSystemFont(ofSize: 11 * boardFactor)
         let cornerW = min(textW * 0.4, corner.map { textWidth($0, cornerFont) }.max() ?? 0)
         for (n, header) in titleLines.enumerated() {
@@ -1278,10 +1412,11 @@ final class PetWindow: NSPanel {
         guard w >= 20, h >= 16 else { return nil }
         return NSRect(x: (2 + 14 + (wallWidth - CGFloat(w) * scale) / 2).rounded(.down), y: boardSpace + 10, width: CGFloat(w) * scale, height: CGFloat(h) * scale)
     }
-    private func drawWindow(sky: Int, season: Int, scene: Int, drift: Int) {
+    private func drawWindow(sky: Int, season: Int, scene: Int, drift: Int, look: Look) {
         guard let glass = windowRect() else { return }
         Sprites.drawWindow(Int(glass.width / scale), Int(glass.height / scale), sky: sky, season: season, left: glass.minX, top: glass.minY, scale: scale, scene: scene, drift: drift, frame: windowFrame)
-        if let c = look.customization { c.drawRoom(look, glass, clock(), preview: false, pixel: scale) }
+        Sprites.drawMonthDecor(Int(glass.width / scale), sky: sky, season: season, month: Calendar.current.component(.month, from: clock()), left: glass.minX, top: glass.minY, scale: scale)
+        if let c = look.customization { c.drawWindowDecor(look, glass, pixel: scale) }
     }
     private func seasonNow(_ now: Date) -> Int {
         let stored = Int(Settings.get("season")) ?? -1
@@ -1292,7 +1427,6 @@ final class PetWindow: NSPanel {
     private var nextScene: Int { (sceneIndex + Int.random(in: 1..<Sprites.windowScenes)) % Sprites.windowScenes }
     private var sceneBucket = -1
     /// The classroom theme's colour for `part`, nil in the usual classroom.
-    private func themed(_ part: String) -> NSColor? { look.customization?.themeColor(part) }
     private var windowScene: Int {
         let bucket = Int(clock().timeIntervalSince1970 / 1800)
         if sceneBucket != bucket { sceneBucket = bucket; sceneIndex = nextScene }
@@ -1330,16 +1464,19 @@ final class PetWindow: NSPanel {
             remember("position", "\(Int(frame.origin.x)),\(Int(frame.origin.y))")
             return
         }
-        if note != nil && [noteHit, closeNoteHit, replyHit, nextHit].contains(where: { $0.contains(p) }) {
+        if let opened = note, ([noteHit, closeNoteHit, replyHit, nextHit] + reactionHits).contains(where: { $0.contains(p) }) {
+            let reaction = reactionHits.firstIndex { $0.contains(p) }
             let replyTo = replyHit.contains(p) ? note?.from : nil
             let next = nextHit.contains(p) && note?.more == true
             note = nil
             if mood == .away && visitTick < 0 && outgoingTick < 0 && !keptUp && !next { fading = true } // nothing else kept the empty desk up
             wake(); redraw()
-            if let replyTo { noteReplyClicked(replyTo) }
+            if let reaction { noteReacted(opened.from, FriendInteractions.reactions[reaction]) }
+            else if let replyTo { noteReplyClicked(replyTo) }
             if next { noteNextClicked() }
             return
         }
+        if hoveredCell >= 0, let i = quickHits.firstIndex(where: { $0.contains(p) }) { quickClicked(hoveredCell, i); return }
         if bellHit.contains(p) { noteBellClicked(); return }
         if visitTick >= 0 && visitorHit.contains(p) { visitorClicked(); return }
         if newsHit.contains(p) { newsClicked(); return }
@@ -1359,8 +1496,12 @@ final class PetWindow: NSPanel {
     }
 
     fileprivate func hover(at p: NSPoint?) {
-        let button = note == nil ? NSRect.zero : [closeNoteHit, replyHit, nextHit].first { rect in p.map { rect.contains($0) } ?? false } ?? .zero
-        if button != hoveredNoteButton { hoveredNoteButton = button; redraw() }
+        let button = note == nil ? NSRect.zero : ([closeNoteHit, replyHit, nextHit] + reactionHits).first { rect in p.map { rect.contains($0) } ?? false } ?? .zero
+        let quick = p.flatMap { point in quickHits.firstIndex { $0.contains(point) } } ?? -1
+        let cell = quick >= 0 ? hoveredCell : p.map { cellUnder($0) } ?? -1
+        if button != hoveredNoteButton || cell != hoveredCell || quick != hoveredQuick {
+            hoveredNoteButton = button; hoveredCell = cell; hoveredQuick = quick; redraw()
+        }
         let clickable = p.map { point in
             (note != nil && noteHit.contains(point)) || bellHit.contains(point) || windowGlass.contains(point)
             || newsHit.contains(point) || (canSwitchRoom() && hitBoard(point)) || cellUnder(point) >= 0 || animalUnder(point) >= 0
@@ -1371,16 +1512,17 @@ final class PetWindow: NSPanel {
     // ---- Desk pets (2026-12-05) -----------------------------------------------------------
 
     /// Mine, from settings; nil with none chosen or with 책상에 펫 두기 off.
+    var secondAnimal: Animal?
     var myAnimal: Animal?
     /// No pet chosen yet: an egg waits at its spot.
     var eggShown = false
     /// animalUnder: my pet and my egg, after the desks' cells.
-    static let minePet = PetWindow.maxCells, myEgg = PetWindow.maxCells + 1
+    static let minePet = PetWindow.maxCells, myEgg = PetWindow.maxCells + 1, secondBase = PetWindow.maxCells + 2
     /// Someone patted a pet (each desk's, then mine), Unix seconds: it is happy for a moment, on this screen only.
-    private var pattedAt = Array(repeating: -99.0, count: PetWindow.maxCells + 1)
+    private var pattedAt = Array(repeating: -99.0, count: PetWindow.secondBase + PetWindow.maxCells + 1)
     /// Pats in a row on each, and when the last run of them set off its trick.
-    private var patRun = Array(repeating: 0, count: PetWindow.maxCells + 1)
-    private var trickAt = Array(repeating: -99.0, count: PetWindow.maxCells + 1)
+    private var patRun = Array(repeating: 0, count: PetWindow.secondBase + PetWindow.maxCells + 1)
+    private var trickAt = Array(repeating: -99.0, count: PetWindow.secondBase + PetWindow.maxCells + 1)
     private var unixNow: Double { clock().timeIntervalSince1970 }
     /// My pet is at the desk while I am: studying, resting, or standing up to tell me something. On a visit it waits there.
     private var myAnimalHere: Bool { (mood == .studying || mood == .dozing || mood == .notifying) && arrivalTick < 0 }
@@ -1401,31 +1543,40 @@ final class PetWindow: NSPanel {
     private func planMeetings() {
         meeting = [:]
         if focus { return }
-        let t = unixNow
+        let t = unixNow, m = Animal.meet(unixNow, pair:0)
+        guard !m.frame.isEmpty else { return }
         var free: [(who: Int, row: Int, column: Int, deskX: CGFloat, seed: Int, pet: Animal)] = []
         func consider(_ who: Int, _ cell: Int, _ seed: Int, _ a: Animal) {
             let desk = a.atDesk, hungry = desk.hunger(Int64(t)) == 2
             let frame = Animal.pose(t, seed: seed, mode: 0, sinceFed: t - Double(desk.fedAt), sincePat: t - pattedAt[who], hungry: hungry, focus: false).frame
-            if !hungry && !frame.hasPrefix("eat") && t - trickAt[who] >= 2 { free.append((who, rowOf(cell), cellColumn[cell], cellX(cell), seed, a)) }
+            if !hungry && !frame.hasPrefix("eat") && t - trickAt[who] >= 2 && t - pattedAt[who] >= 2 { free.append((who, rowOf(cell), cellColumn[cell], cellX(cell), seed, a)) }
         }
         for i in 0..<Self.maxCells {
             if let seat = seatNow[i], seat.here, !seat.dozing, let a = seat.animal, cellColumn[i] >= 0, leavingTicks[i] < 0, arrivingTicks[i] < 0, !(visitTick >= 0 && visitSeat == i) {
-                consider(i, i, Self.seatSeed(seat), a)
+                consider(i,i,Self.seatSeed(seat),a)
+                if let second = seat.secondAnimal { consider(Self.secondBase+i,i,Self.seatSeed(seat)+17,second) }
             }
         }
-        if let own = myAnimal, myAnimalHere, mood != .dozing, outgoingTick < 0 { consider(Self.minePet, myCell, Self.nameSeed(myName()), own) }
-        for l in free {
-            for r in free where l.row == r.row && r.column == l.column + 1 {
-                let m = Animal.meet(t, pair: l.column)
-                if m.frame.isEmpty { continue }
-                meeting[l.who] = (m.leftDx, m.frame, m.back, m.kind == 0 && !m.frame.hasPrefix("walk"), r.who, l.row, l.deskX, l.seed, l.pet)
-                meeting[r.who] = (m.rightDx, m.frame, !m.back, false, l.who, r.row, r.deskX, r.seed, r.pet)
-            }
+        if let own = myAnimal, myAnimalHere, mood != .dozing, outgoingTick < 0 {
+            consider(Self.minePet,myCell,Self.nameSeed(myName()),own)
+            if let second = secondAnimal { consider(Self.secondBase+Self.minePet,myCell,Self.nameSeed(myName())+17,second) }
         }
+        func origin(_ index: Int) -> CGFloat { free[index].deskX - (free[index].who >= Self.secondBase ? 22*scale : 0) }
+        var pairs: [(Int,Int)] = []
+        for i in free.indices { for j in free.indices where free[i].row == free[j].row && abs(free[i].column-free[j].column)<=1 && origin(i)<origin(j) { pairs.append((i,j)) } }
+        guard !pairs.isEmpty else { return }
+        let (i,j) = pairs[Int(t/Animal.meetEvery)%pairs.count], l = free[i], r = free[j]
+        let advance = max(0, Int((origin(j)-origin(i))/scale)-17)
+        var left = m.leftDx*advance/39, right = m.rightDx*advance/39
+        let play = !m.frame.hasPrefix("walk"), swing = Int((sin((t.truncatingRemainder(dividingBy:150)-3) * .pi)*4).rounded())
+        if play && m.kind == 3 { left += swing; right += swing }
+        if play && m.kind == 5 { left -= abs(swing); right += abs(swing) }
+        meeting[l.who] = (left,m.frame,m.back,play,r.who,l.row,l.deskX,l.seed,l.pet)
+        meeting[r.who] = (right,m.frame,!m.back,false,l.who,r.row,r.deskX,r.seed,r.pet)
     }
     private func drawAnimal(_ a: Animal, deskX: CGFloat, seed: Int, mode: Int, who: Int) {
         let pose = animalPose(a, seed: seed, mode: mode, who: who)
-        let x = deskX + CGFloat(AnimalArt.deskX) * scale, y = floorY + CGFloat(AnimalArt.deskY) * scale
+        let x = deskX + CGFloat(AnimalArt.deskX - (who >= Self.secondBase ? 22 : 0)) * scale, y = floorY + CGFloat(AnimalArt.deskY) * scale
         if pose.pet.bed == 0 && a.atDesk.bed != 0 { Sprites.drawPlain(AnimalArt.layers(a.atDesk, "sit", body: false), left: x, top: y, scale: scale) }
         AnimalArt.drawDesk(pose.pet, pose.frame, left: x + CGFloat(pose.dx) * scale, top: y, scale: scale, bowl: pose.bowl, food: pose.food, twinkle: pose.twinkle, facingLeft: pose.left)
         for heart in Animal.patHearts(unixNow - pattedAt[who]) {
@@ -1456,17 +1607,19 @@ final class PetWindow: NSPanel {
     func animalUnder(_ p: NSPoint) -> Int {
         func on(_ a: Animal, _ cell: Int, _ seed: Int, _ mode: Int, _ who: Int) -> Bool {
             let pose = animalPose(a, seed: seed, mode: mode, who: who)
-            let px = Int(floor((p.x - cellX(cell)) / scale)) - AnimalArt.deskX - pose.dx, py = Int(floor((p.y - baseFloor - CGFloat(rowOf(cell)) * rowDrop) / scale)) - AnimalArt.deskY
+            let px = Int(floor((p.x - cellX(cell)) / scale)) - AnimalArt.deskX - pose.dx + (who >= Self.secondBase ? 22 : 0), py = Int(floor((p.y - baseFloor - CGFloat(rowOf(cell)) * rowDrop) / scale)) - AnimalArt.deskY
             return AnimalArt.hit(pose.pet, pose.frame, px, py, bowl: pose.bowl, left: pose.left)
         }
         for i in (0..<Self.maxCells).sorted(by: { rowOf($0) > rowOf($1) }) {
             if i == myCell {
+                if let sibling = secondAnimal, myAnimalHere, on(sibling, myCell, Self.nameSeed(myName()) + 17, mood == .dozing ? 1 : 0, Self.secondBase + Self.minePet) { return Self.secondBase + Self.minePet }
                 if let mine = myAnimal, myAnimalHere, on(mine, myCell, Self.nameSeed(myName()), mood == .dozing ? 1 : 0, Self.minePet) { return Self.minePet }
                 if myAnimal == nil && eggShown && myAnimalHere {
                     let ex = Int(floor((p.x - myX) / scale)) - AnimalArt.deskX, ey = Int(floor((p.y - baseFloor - CGFloat(myRow) * rowDrop) / scale)) - AnimalArt.deskY
                     if AnimalArt.eggLayers(0).contains(where: { ey >= $0.y - 1 && ey < $0.y + $0.grid.count && ex >= $0.x - 1 && ex <= $0.x + $0.grid[0].count }) { return Self.myEgg }
                 }
-            } else if let s = seatNow[i], s.here, let theirs = s.animal, on(theirs, i, Self.seatSeed(s), s.dozing ? 1 : 0, i) { return i }
+            } else if let s = seatNow[i], s.here, let sibling = s.secondAnimal, on(sibling, i, Self.seatSeed(s) + 17, s.dozing ? 1 : 0, Self.secondBase + i) { return Self.secondBase + i }
+            else if let s = seatNow[i], s.here, let theirs = s.animal, on(theirs, i, Self.seatSeed(s), s.dozing ? 1 : 0, i) { return i }
         }
         return -1
     }
@@ -1478,9 +1631,10 @@ final class PetWindow: NSPanel {
         var didTrick = false
         if patRun[i] >= Animal.trickPats { trickAt[i] = unixNow; patRun[i] = 0; didTrick = true }
         pattedAt[i] = unixNow
-        if who == Self.minePet && didTrick && !focus, let mine = myAnimal {
+        let second = who >= Self.secondBase, cell = who >= Self.secondBase ? who - Self.secondBase : who
+        if cell == Self.minePet && didTrick && !focus, let mine = second ? secondAnimal : myAnimal {
             showFeedback("\(mine.name.isEmpty ? mine.art.title : mine.name) : \(mine.trickLine(Int(unixNow)))")
-        } else if who < Self.maxCells, let seat = seatNow[who], let a = seat.animal {
+        } else if cell < Self.maxCells, let seat = seatNow[cell], let a = second ? seat.secondAnimal : seat.animal {
             showFeedback("\(seat.name)네 \(a.name.isEmpty ? a.art.title : a.name) : \(a.sound) !")
         }
         wake(); redraw()
@@ -1523,12 +1677,14 @@ final class PetWindow: NSPanel {
         guard let view = contentView else { return }
         let p = view.convert(event.locationInWindow, from: nil)
         let who = animalUnder(p)
-        if who == Self.minePet || who == Self.myEgg, let menu = animalMenu() { NSMenu.popUpContextMenu(menu, with: event, for: view); return }
+        let second = who >= Self.secondBase
+        let owner = second ? who - Self.secondBase : who
+        if owner == Self.minePet || who == Self.myEgg, let menu = animalMenu(second) { NSMenu.popUpContextMenu(PixelTheme.appMenu(menu), with: event, for: view); return }
         var cell = seatUnder(p)
-        if cell < 0 && who >= 0 && who < Self.maxCells { cell = who } // a friend's pet is part of their desk
-        if cell >= 0, let friend = seatMenu(cell) { NSMenu.popUpContextMenu(friend, with: event, for: view); return }
+        if owner >= 0 && owner < Self.maxCells { cell = owner } // a friend's pet is part of their desk
+        if cell >= 0, let friend = seatMenu(cell, second) { NSMenu.popUpContextMenu(PixelTheme.appMenu(friend), with: event, for: view); return }
         guard let menu = contextMenu else { return }
-        NSMenu.popUpContextMenu(menu, with: event, for: view)
+        NSMenu.popUpContextMenu(PixelTheme.appMenu(menu), with: event, for: view)
     }
 
     // ---- Position -------------------------------------------------------------------

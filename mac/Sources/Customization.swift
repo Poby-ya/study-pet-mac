@@ -2,13 +2,19 @@ import AppKit
 import CoreFoundation
 final class Customization: Equatable {
     struct Choice { var enabled: Bool; var value: Int; var locked = false }
-    struct Category { var key: String; var title: String; var group: String; var optional: Bool; var legacy: Int; var art: [[String:Any]]; var count: Int { legacy + art.count + 1 } }
+    struct Category { var key: String; var title: String; var group: String; var optional: Bool; var legacy: Int; var art: [[String:Any]]; var values: [Int] { Array(0...legacy) + art.compactMap { $0["id"] as? Int } }; var count: Int { legacy + art.count + 1 } }
     /// Shared/customization.json: all the art, colours, poses and routines.
     static let root: [String:Any] = {
         guard let url=Bundle.main.url(forResource:"customization",withExtension:"json"),let data=try? Data(contentsOf:url),let obj=try? JSONSerialization.jsonObject(with:data) as? [String:Any] ,obj["slots"] is [[String:Any]] else { fatalError("Missing customization catalog") }
         return obj
     }()
     private static let baseArt = root["baseArt"] as! [String:[String]]
+    private static let baseTitles = root["baseTitles"] as! [String:[String]]
+    static func baseTitle(_ slot: String, _ value: Int, girl: Bool) -> String {
+        let key = slot == "hair" ? (girl ? "girlHair" : "boyHair") : slot
+        guard let titles = baseTitles[key], titles.indices.contains(value) else { return "기본" }
+        return titles[value]
+    }
     static func artwork(_ key: String) -> [String] { baseArt[key]! }
     static var baseArtNames: [String] { Array(baseArt.keys) }
     static let categories: [Category] = {
@@ -27,21 +33,21 @@ final class Customization: Equatable {
         let c=legacy(look);var obj=raw
         if let text=raw as? String,let data=text.data(using:.utf8){obj=try? JSONSerialization.jsonObject(with:data)}
         guard let root=obj as? [String:Any],root["version"] as? Int == 1,let values=root["slots"] as? [String:Any] else { return c }
-        for s in categories { if let v=values[s.key] as? [String:Any],let n=v["value"] as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID(),Double(n.intValue)==n.doubleValue,(0..<s.count).contains(n.intValue),let enabled=v["enabled"] as? Bool {c.slots[s.key]=Choice(enabled: !s.optional || enabled,value:n.intValue,locked:v["locked"] as? Bool ?? false)} }
+        for s in categories { if let v=values[s.key] as? [String:Any],let n=v["value"] as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID(),Double(n.intValue)==n.doubleValue,s.values.contains(n.intValue),let enabled=v["enabled"] as? Bool {c.slots[s.key]=Choice(enabled: !s.optional || enabled,value:n.intValue,locked:v["locked"] as? Bool ?? false)} }
         return c
     }
     func copy() -> Customization {let c=Customization();c.slots=slots;return c}
-    func data(shared: Bool=false) -> [String:Any] { var result: [String:Any]=[:];for s in Self.categories where !shared || s.group != "classroom" {let v=slots[s.key]!;var entry: [String:Any]=["enabled":v.enabled,"value":v.value];if !shared{entry["locked"]=v.locked};result[s.key]=entry};return ["version":1,"slots":result] }
+    func data(shared: Bool=false) -> [String:Any] { var result: [String:Any]=[:];for s in Self.categories where !shared || (s.group != "classroom" && (s.key != "fabric" || on("fabric"))) {let v=slots[s.key]!;var entry: [String:Any]=["enabled":v.enabled,"value":v.value];if !shared{entry["locked"]=v.locked};result[s.key]=entry};return ["version":1,"slots":result] }
     var json: String {String(data:try! JSONSerialization.data(withJSONObject:data(),options:.sortedKeys),encoding:.utf8)!}
     static func ==(a: Customization,b: Customization) -> Bool {a.json == b.json}
     func on(_ key: String) -> Bool { slots[key]!.enabled }
     func value(_ key: String) -> Int { slots[key]!.value }
-    func roll(_ group: String) { for s in Self.categories where s.group == group { if on(s.key) && !slots[s.key]!.locked { let minValue=s.optional && s.key != "lamp" ? 1 : 0;slots[s.key]!.value=Int.random(in:minValue..<s.count) } } }
+    func roll(_ group: String) { for s in Self.categories where s.group == group { if on(s.key) && !slots[s.key]!.locked { let minValue=s.optional && s.key != "lamp" ? 1 : 0;slots[s.key]!.value=s.values.dropFirst(minValue).randomElement()! } } }
     /// `minutes` turns the timer's hand, `growth` (0..2) and `books` (1..5) pick a plant's or a book stack's
     /// stage, and a vase stays in bud until `studying`. Left out (-1), a desk prop shows its usual stage.
     func layers(_ key: String,_ x: Int=0,_ y: Int=0,lit: Bool=true,clock: Date=Date(),minutes: Int = -1,growth: Int = -1,books: Int = -1,studying: Bool = true) -> [Sprites.Layer] {
         guard on(key),let s=Self.categories.first(where:{$0.key == key}),let art=s.art.first(where:{$0["id"] as? Int == value(key)}) else {return []}
-        var grid=art["grid"] as! [String];if key == "clock" && value(key)==1 {grid=Self.swing(grid,clock)};if key == "lamp" && !lit {grid=grid.map{$0.replacingOccurrences(of:"Y",with:"w")}}
+        var grid = (key == "top" && on("fabric") ? art["dyedGrid"] as? [String] : nil) ?? Self.grid(art);if key == "clock" && value(key)==1 {grid=Self.swing(grid,clock)};if key == "lamp" && !lit {grid=grid.map{$0.replacingOccurrences(of:"Y",with:"w")}}
         if key == "prop" && value(key) == 7 {grid=Self.digital(grid,clock,compact:true)}
         if key == "prop", let stages = art["stages"] as? [[String]] {
             let stage = art["stageBy"] as? String == "growth" ? growth : books < 0 ? -1 : books - 1
@@ -57,11 +63,14 @@ final class Customization: Equatable {
         return [Sprites.Layer(grid,x+(art["x"] as! Int),y+(art["y"] as! Int))]
     }
     /// The first row of hair that shows under the hat; nil without a hat or under an open one, like a crown.
+    /// The design worn in a slot (its json entry), or nil when the slot is off or unknown.
+    func worn(_ key: String) -> [String:Any]? { guard let s = slots[key], s.enabled else { return nil }; return Self.categories.first{$0.key == key}?.art.first{$0["id"] as? Int == s.value} }
+    static func grid(_ art: [String:Any]) -> [String] { art["grid"] as? [String] ?? [] }
     /// A point dye: the hair's highlight takes this colour, as "#rrggbb".
     var dye: String? { on("dye") ? Self.categories.first{$0.key == "dye"}?.art.first{$0["id"] as? Int == value("dye")}?["color"] as? String : nil }
     /// A seasonal top's own colours (main, shade, accent), which the sleeves take too.
-    var topTint: [String]? { on("top") ? Self.categories.first{$0.key == "top"}?.art.first{$0["id"] as? Int == value("top")}?["tint"] as? [String] : nil }
-    var hatCut: Int? { on("hat") ? Self.categories.first{$0.key == "hat"}?.art.first{$0["id"] as? Int == value("hat")}?["cut"] as? Int : nil }
+    var topTint: [String]? { worn(on("fabric") ? "fabric" : "top")?["tint"] as? [String] }
+    var hatCut: Int? { on("hat") && (1...2).contains(value("hat")) ? 4 : on("hat") ? Self.categories.first{$0.key == "hat"}?.art.first{$0["id"] as? Int == value("hat")}?["cut"] as? Int : nil }
     /// The hat goes on over an earmuff's band, and hides a hairpin.
     func headLayers(_ x: Int,_ y: Int) -> [Sprites.Layer] { let covered=hatCut != nil;return ["head","ear","glasses","hat","neck","badge"].filter{!(covered && $0 == "head")}.flatMap{layers($0,x,y)} }
     func legacyLook(_ look: Look) -> Look {
@@ -96,7 +105,7 @@ final class Customization: Equatable {
         return Sprites.color(rgb)
     }
     /// A theme brings its own floor (`fill`, `seam`); the light-wood floor is the usual classroom's.
-    static func drawFloor(_ rect: NSRect,_ scale: CGFloat,_ light: Bool, fill: NSColor? = nil, seam: NSColor? = nil) {
+    static func drawFloor(_ rect: NSRect,_ scale: CGFloat,_ light: Bool, fill: NSColor? = nil, seam: NSColor? = nil, tile: [String]? = nil) {
         (fill ?? Sprites.color(light ? 0xEFDCB9 : 0xDEC7A5)).setFill();rect.fill()
         let seams=NSBezierPath();seams.lineWidth=1
         var row=0
@@ -108,39 +117,40 @@ final class Customization: Equatable {
             row+=1
         }
         (seam ?? Sprites.color(light ? 0xDCC6A2 : 0xC8AF8F)).setStroke();seams.stroke()
+        if let tile, let first = tile.first {
+            NSGraphicsContext.saveGraphicsState(); NSBezierPath(rect:rect).addClip()
+            var y = rect.minY
+            while y < rect.maxY {
+                var x = rect.minX
+                while x < rect.maxX { Sprites.drawPlain([Sprites.Layer(tile,0,0)],left:x,top:y,scale:scale); x += CGFloat(first.count)*scale }
+                y += CGFloat(tile.count)*scale
+            }
+            NSGraphicsContext.restoreGraphicsState()
+        }
         Sprites.color(0x936F4F).setFill();NSRect(x:rect.minX,y:rect.minY-2*scale,width:rect.width,height:2*scale).fill()
         Sprites.color(0xC29D74).setFill();NSRect(x:rect.minX,y:rect.minY-2*scale,width:rect.width,height:scale).fill()
+    }
+    var floorTile: [String]? { value("floor")>1 ? layers("floor").first?.grid : nil }
+    func drawBoardEdge(_ look: Look,_ x: CGFloat,_ y: CGFloat,_ scale: CGFloat) {
+        Sprites.draw(layers:layers("board"),look,left:x,top:y,scale:scale)
     }
     func drawClock(_ look: Look,_ x: CGFloat,_ y: CGFloat,_ scale: CGFloat,_ date: Date) {
         let parts=Calendar.current.dateComponents([.hour,.minute],from:date),art=layers("clock",clock:date)
         if art.isEmpty {Sprites.drawClock(parts.hour ?? 0,parts.minute ?? 0,left:x,top:y,scale:scale);return}
         let grid=value("clock")==2 ? Self.digital(art[0].grid,date) : art[0].grid
         Sprites.draw(layers:[Sprites.Layer(grid,0,0)],look,left:x,top:y,scale:scale)
-        if value("clock")==1 {let face=Self.resize(Sprites.clockGrid(parts.hour ?? 0,parts.minute ?? 0),19,19);Sprites.draw(layers:[Sprites.Layer(face,6,5)],look,left:x,top:y,scale:scale)}
+        if value("clock") != 2 {let face=Self.resize(Sprites.clockGrid(parts.hour ?? 0,parts.minute ?? 0),19,19);Sprites.draw(layers:[Sprites.Layer(face,6,5)],look,left:x,top:y,scale:scale)}
     }
-    func drawRoom(_ look: Look,_ rect: NSRect,_ date: Date,preview: Bool=true,pixel: CGFloat=0) {
-        if preview {
-            let scale=max(1,min(rect.width/226,rect.height/70).rounded(.down)),x=rect.minX+(rect.width-226*scale)/2,y=rect.minY
-            Sprites.color(0xEFE7D8).setFill();rect.fill()
-            Self.drawFloor(NSRect(x:rect.minX,y:y+58*scale,width:rect.width,height:max(0,rect.maxY-y-58*scale)),scale,on("floor"),fill:themeColor("floor"),seam:themeColor("seam"))
-            Sprites.color(0xA87452).setFill();NSRect(x:x+51*scale,y:y,width:124*scale,height:14*scale).fill()
-            Sprites.color(0x3F5C4E).setFill();NSRect(x:x+53*scale,y:y+2*scale,width:120*scale,height:10*scale).fill()
-            Sprites.color(0xEEEBD5).setFill();NSRect(x:x+90*scale,y:y+7*scale,width:46*scale,height:2*scale).fill()
-            Sprites.drawWindow(98,32,sky:PetWindow.skyAt(date),season:PetWindow.seasonAt(date),left:x+64*scale,top:y+18*scale,scale:scale)
-            drawRoom(look,NSRect(x:x+64*scale,y:y+18*scale,width:98*scale,height:32*scale),date,preview:false)
-            drawClock(look,x+16*scale,y+18*scale,max(1,scale/2),date)
-            for i in 0..<3 {Sprites.draw(i==1 ? .writeA : .empty,look,left:x+CGFloat(20+i*70)*scale,top:y+32*scale,scale:scale,decor:Sprites.Decor(seed:7,away:i != 1))}
-            return
-        }
+    func drawWindowDecor(_ look: Look, _ rect: NSRect, pixel: CGFloat) {
         let unit=max(1,min(rect.width/98,rect.height/32).rounded(.down))
-        for key in ["window","wall","hangingPlant","lights"] {
+        for key in ["window","wall","wallLeft","hangingPlant","lights"] {
             guard let layer=layers(key).first else {continue}
             var grid=layer.grid,x=rect.minX,y=rect.minY,size=unit
             if key == "window" || key == "lights" {
                 grid=Self.resize(grid,Int(rect.width/unit)+14,key == "window" ? Int(rect.height/unit)+6 : 10)
                 x-=7*unit;y-=3*unit
             }
-            if key == "wall" {let standing=grid.count>24;if standing && pixel>0 {size=pixel};x=rect.maxX+CGFloat(standing ? max(Int(rect.width/size*0.194)+2-Array(grid[0]).count,-20) : 8)*size;y=standing ? rect.maxY+CGFloat(17-grid.count)*size : y+24*size}
+            if key == "wall" || key == "wallLeft" {let standing=grid.count>24;if standing && pixel>0 {size=pixel};x=rect.maxX+CGFloat(standing ? max(Int(rect.width/size*0.194)+2-Array(grid[0]).count,-20) : 8)*size;if key == "wallLeft" { x=rect.minX-CGFloat(grid[0].count)*size-(x-rect.maxX) };y=standing ? rect.maxY+CGFloat(17-grid.count)*size : y+24*size}
             if key == "hangingPlant" {x=rect.maxX-4*unit;y+=2*unit}
             if key == "lights" {for row in grid.indices {let cells=Array(grid[row]);for col in cells.indices where cells[col] == "Y" && (col==0 || cells[col-1] != "Y") && (row==0 || Array(grid[row-1])[col] != "Y") {
                 NSColor(calibratedRed:1,green:214.0/255,blue:100.0/255,alpha:26.0/255).setFill()

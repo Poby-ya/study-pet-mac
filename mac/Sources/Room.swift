@@ -17,6 +17,7 @@ struct Member {
     var drink: Sprites.Drink = .none // from desks/{uid}; none from older versions or rules
     var laptop = false
     var waiting = "" // a poke left for them and not yet picked up (their app is off)
+    var secondAnimal: Animal? = nil
     var animalData: Any? = nil // pets/{uid}: their desk pet; none from older versions or with it put away
     var animal: Animal? { Animal.fromData(animalData) }
     var look: Look {let value=Look.parse(style,girl:girl).withExtras(extra);return customization == nil ? value : value.withCustomization(Customization.parse(customization,value))}
@@ -249,7 +250,8 @@ final class Room: @unchecked Sendable {
     static let serverTime = [".sv": "timestamp"]
 
     private static let stream: URLSession = {
-        let config = URLSessionConfiguration.default
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
         config.httpMaximumConnectionsPerHost = 128
         config.timeoutIntervalForRequest = 75 // Firebase sends a keep-alive every 30 s; Windows: Room.StallTimeout
         return URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
@@ -273,6 +275,29 @@ final class Room: @unchecked Sendable {
     private var lastPokeAt: Int64 = -1           // -1 until the first snapshot: pokes already waiting then are stale
 
     /// Called on the main thread with everyone in the room.
+    var chatSignal: ((Room,String,String,String,String,Int64) -> Void)?
+    private var seenChat: [String:String] = [:]
+    var chatRoomId: String { invite.roomId }
+    func chatRead(_ path: String) async throws -> [String:Any] {
+        let data = try await Room.call("GET", invite.url(path, try await token()), nil)
+        return try JSONSerialization.jsonObject(with: Data(data.utf8), options: [.fragmentsAllowed]) as? [String:Any] ?? [:]
+    }
+    func chatPatch(_ fields: [String:Any]) async throws {
+        _ = try await Room.call("PATCH", invite.url("", try await token()), Room.json(fields))
+    }
+    func watchChat(_ path: String, changed: @escaping ([String:Any]) -> Void) -> Room {
+        let watcher = Room(invite: invite, me: me, token: token, followSeat: false, listenToRoom: false)
+        watcher.listeners.append(Task.detached { [weak watcher] in
+            guard let watcher else { return }
+            var tree: [String:Any] = [:]
+            await watcher.listen(path) { type, json in
+                guard let e = Room.event(json) else { return }
+                tree = Room.applyEvent(tree, type, e.path, e.data)
+                let snapshot = tree
+                DispatchQueue.main.async { if !watcher.disposed { changed(snapshot) } }
+            }
+        }); return watcher
+    }
     var changed: (([Member]) -> Void)?
     var poked: ((Poke) -> Void)?
     /// The owner has seated me in another room; reconnect there.
@@ -326,6 +351,7 @@ final class Room: @unchecked Sendable {
         let extra = member.removeValue(forKey: "extra")
         let desk = member.removeValue(forKey: "desk") as? Int
         let revision = member.removeValue(forKey: "syncRevision")
+        let second = member.removeValue(forKey: "pet2")
         let animal = member.removeValue(forKey: "pet")
         let entry = "\(roomPath)/members/\(me)"
         sentLock.lock()
@@ -356,6 +382,7 @@ final class Room: @unchecked Sendable {
         if let custom { side("\(roomPath)/customization/\(me)", custom) }
         if let extra { side("\(roomPath)/wardrobe/\(me)", extra) }
         side("\(roomPath)/versions/\(me)", Updater.current)
+        if let second { side("\(roomPath)/secondPets/\(me)", second is String ? nil : second) }
         if let animal { side("\(roomPath)/pets/\(me)", animal is String ? nil : animal) }
         if let desk { side("\(roomPath)/desks/\(me)", desk) }
     }
@@ -538,10 +565,18 @@ final class Room: @unchecked Sendable {
         tree = Room.applyEvent(tree, type, e.path, e.data)
         let roomName = Room.str(tree, "name"), roomDday = Room.str(tree, "dday")
         let members = Room.members(tree)
+        for (guest, v) in tree["chatInvites"] as? [String:[String:Any]] ?? [:] {
+            let host = Room.str(v,"host"), sid = Room.str(v,"sid"), at = Room.num(v,"at")
+            let slot = Room.str(v,"cancel") == sid ? "cancel" : Room.str(v,"slot")
+            guard (host == me || guest == me), at + 210000 > Int64(Date().timeIntervalSince1970*1000),
+                  Invite.isRoomId(sid), seenChat[guest] != sid+slot else { continue }
+            seenChat[guest] = sid+slot
+            DispatchQueue.main.async { if !self.disposed { self.chatSignal?(self,host,guest,sid,slot,at) } }
+        }
         // Every note waiting for me, oldest first; each taken off the room once read.
         var notes: [Poke] = []
         for (id, note) in Room.notesFor(tree, me) where notesSeen.insert(id).inserted {
-            notes.append(note)
+            if note.at > Int64(Date().addingTimeInterval(-7 * 86400).timeIntervalSince1970 * 1000) { notes.append(note) }
             write("DELETE", "\(roomPath)/notes/\(me)/\(id)", nil, quiet: true)
         }
         var waiting = Room.pokeFor(tree, me)
@@ -600,6 +635,7 @@ final class Room: @unchecked Sendable {
         let desks = tree["desks"] as? [String: Any] ?? [:]
         let pokes = tree["pokes"] as? [String: Any] ?? [:]
         let notes = tree["notes"] as? [String: Any] ?? [:]
+        let seconds = tree["secondPets"] as? [String: Any] ?? [:]
         let pets = tree["pets"] as? [String: Any] ?? [:]
         let viewing = tree["viewing"] as? [String: [String: [String: NSNumber]]] ?? [:]
         var result = all.compactMap { (id, value) -> Member? in
@@ -612,7 +648,7 @@ final class Room: @unchecked Sendable {
                           drink: ok ? Sprites.Drink(rawValue: desk % 10) ?? .none : .none, laptop: ok && desk / 10 == 1,
                           // A waiting note first: it's what the desk shows (a post-it).
                           waiting: ((notes[id] as? [String: Any])?.values.compactMap { $0 as? [String: Any] }.first ?? pokes[id] as? [String: Any]).map { str($0, "message") } ?? "",
-                          animalData: pets[id])
+                          secondAnimal: Animal.fromData(seconds[id]), animalData: pets[id])
         }
         for (id, value) in tree["names"] as? [String: Any] ?? [:] {
             if let name = value as? String, !result.contains(where: { $0.id == id }) { result.append(Member(id: id, name: name)) }

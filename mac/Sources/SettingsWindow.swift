@@ -12,17 +12,17 @@ final class SettingsWindow: NSWindow {
         super.init(contentRect: NSRect(x: 0,y: 0,width: 440,height: 342),styleMask: [.titled,.closable],backing: .buffered,defer: false)
         title = "크기 조정 · 공부 친구"; isReleasedWhenClosed = false; backgroundColor = Planner.paper
         for (i, title) in ["캐릭터","칠판 글자","말풍선","닉네임"].enumerated() {
-            let label = NSTextField(labelWithString: title); label.frame = NSRect(x: 20,y: CGFloat(284-i*57),width: 85,height: 24); contentView?.addSubview(label)
+            let label = NSTextField(labelWithString: title); label.font = PixelTheme.font(12); label.frame = NSRect(x: 20,y: CGFloat(284-i*57),width: 85,height: 24); contentView?.addSubview(label)
             let initial = i == 0 ? max(50,min(150,Int(Settings.get("petSize")) ?? 100)) : DisplayPreferences.percent(keys[i])
             let slider = NSSlider(value: Double(initial), minValue: i == 0 ? 50 : 75, maxValue: i == 0 ? 150 : 200,target: self,action: #selector(changed(_:)))
             slider.tag = i; slider.frame = NSRect(x: 110,y: CGFloat(282-i*57),width: 230,height: 28); slider.isContinuous = true; contentView?.addSubview(slider); sliders.append(slider)
             let mark = NSTextField(labelWithString: "100")
-            mark.font = .systemFont(ofSize: 10); mark.textColor = StatsWindow.board; mark.alignment = .center
+            mark.font = PixelTheme.smallFont(10); mark.textColor = StatsWindow.board; mark.alignment = .center
             mark.frame = NSRect(x: i == 0 ? 212 : 148,y: CGFloat(269-i*57),width: 26,height: 14)
             contentView?.addSubview(mark)
-            let value = NSTextField(labelWithString: "\(initial)%"); value.frame = NSRect(x: 355,y: CGFloat(284-i*57),width: 65,height: 24); contentView?.addSubview(value); values.append(value)
+            let value = NSTextField(labelWithString: "\(initial)%"); value.font = PixelTheme.smallFont(12); value.frame = NSRect(x: 355,y: CGFloat(284-i*57),width: 65,height: 24); contentView?.addSubview(value); values.append(value)
         }
-        let reset = NSButton(title: "기본 크기(100%)로 되돌리기", target: self, action: #selector(resetSizes))
+        let reset = PixelButton(title: "기본 크기(100%)로 되돌리기", target: self, action: #selector(resetSizes))
         reset.sizeToFit(); reset.frame.origin = NSPoint(x: 20,y: 22); contentView?.addSubview(reset)
         center()
     }

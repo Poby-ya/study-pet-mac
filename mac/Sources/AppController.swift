@@ -63,7 +63,6 @@ final class AppController: NSObject, NSMenuDelegate {
             else if self.pet.minimized && self.pet.unreadNotes > 0 { self.pet.restoreScene() } // a note's peek opens the desk
             else { self.openPlanner(onlyWhenIdle: true) } // a friend started studying: start too
         }
-        window.muted = { [weak self] in self?.quietUntil = Date().addingTimeInterval(3600) }
         return window
     }()
     private var quietUntil = Date.distantPast // set from the peek's right-click menu
@@ -203,13 +202,24 @@ final class AppController: NSObject, NSMenuDelegate {
                 DispatchQueue.main.async { self.writeNote(to: mate) } // after the click, not inside it
             } else { self.news = from + " · 지금 방에 없어서 답장할 수 없어요"; self.newsUntil = Date().addingTimeInterval(5) }
         }
-        pet.unreadNotes = inbox.filter { !$0.read }.count
+        pet.noteReacted = { [unowned self] from, reaction in
+            if let mate = FriendInteractions.replyTarget(self.members, fromId:self.openNoteKey.id, fromName:from, me:self.myId) {
+                self.pokeMember(mate, FriendInteractions.reactionMark + reaction)
+            } else { self.pet.showFeedback(from + " · 지금 방에 없어서 반응을 보낼 수 없어요") }
+        }
+        pet.quickLabels = { [unowned self] cell in self.cellMember(cell).map { self.quick($0).map { $0.label } } ?? [] }
+        pet.quickClicked = { [unowned self] cell, index in
+            guard let mate = self.cellMember(cell) else { return }
+            let actions = self.quick(mate)
+            if actions.indices.contains(index) { actions[index].run() }
+        }
+        if !Settings.get("notes").isEmpty { keep(inbox) }
         pet.roomDday = { [unowned self] in self.room?.dday ?? "" }
         pet.worriedAbout = { [unowned self] name, minutes in
             if self.state == .off { return }
             self.news = Room.withSubjectMarker(name) + " \(minutes)분째 졸고 있어요"; self.newsUntil = Date().addingTimeInterval(AppController.newsSeconds)
         }
-        pet.seatMenu = { [unowned self] cell in self.friendMenu(cell) }
+        pet.seatMenu = { [unowned self] cell, second in self.friendMenu(cell, second: second) }
         pet.petClicked = { [unowned self] in
             if self.state != .off { self.toggle() } // pause or resume; never reopens the planner mid-farewell
         }
@@ -217,7 +227,7 @@ final class AppController: NSObject, NSMenuDelegate {
             if self.state == .off { self.showPlanner() }
         }
         pet.eggClicked = { [unowned self] in self.showAnimalRoom("pets") }
-        pet.animalMenu = { [unowned self] in self.animalMenu() }
+        pet.animalMenu = { [unowned self] second in self.animalMenu(second) }
 
         Hotkeys.pressed = { [weak self] id in
             if id == 1 { self?.toggle() } else { self?.stop() }
@@ -486,6 +496,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let off = Settings.get("animalOff") == "1"
         let mine = Animal.parse(Settings.get("animal"))
         pet.myAnimal = off ? nil : mine
+        pet.secondAnimal = off || mine == nil ? nil : AnimalShop.mine("animal2")
         pet.eggShown = !off && mine == nil
         animalRoom?.reload()
         pet.redraw()
@@ -512,23 +523,27 @@ final class AppController: NSObject, NSMenuDelegate {
     }
     /// A meal (0) or a treat: the pet eats at the desk, and every friend sees it eat.
     private func feed(_ treat: Int) {
-        guard var a = Animal.parse(Settings.get("animal")) else { return }
+        guard var a = Animal.parse(Settings.get(menuPetKey)) else { return }
         let now = Int64(Date().timeIntervalSince1970)
         a.fedAt = now
-        safely("펫 저장") { if treat > 0 { try AnimalShop.eatTreat(treat) }; try Settings.set("animal", a.code) }
+        safely("펫 저장") { if treat > 0 { try AnimalShop.eatTreat(treat) }; let otherKey = menuPetKey == "animal" ? "animal2" : "animal"
+            if treat == 0, var other = AnimalShop.mine(otherKey) { other.fedAt = now; try Settings.setMany((menuPetKey, a.code), (otherKey, other.code)) }
+            else { try Settings.set(menuPetKey, a.code) } }
         animalChanged()
         let who = a.name.isEmpty ? a.art.title : a.name
         if treat > 0, let t = AnimalArt.treat(treat) {
-            if let open = animalRoom, open.isVisible { open.playTreat(treat) }
+            if let open = animalRoom, open.isVisible { open.selectPet(menuPetKey == "animal2"); open.playTreat(treat) }
             pet.showFeedback("\(who) : \(t.line(for: a, turn: Int(now % 7)))")
         } else {
             pet.showFeedback("\(who) : \(a.mealLine(Int(now % 5)))")
         }
     }
     /// The right-click menu on my pet or its egg.
-    private func animalMenu() -> NSMenu? {
+    private var menuPetKey = "animal"
+    private func animalMenu(_ second: Bool) -> NSMenu? {
+        menuPetKey = second ? "animal2" : "animal"
         let menu = NSMenu()
-        guard let a = Animal.parse(Settings.get("animal")) else { menu.addItem(item("펫 데려오기…", #selector(openAnimalCare))); return menu }
+        guard let a = Animal.parse(Settings.get(menuPetKey)) else { menu.addItem(item("펫 데려오기…", #selector(openAnimalCare))); return menu }
         let now = Int64(Date().timeIntervalSince1970)
         let pct = Int((a.fullness(now) * 100).rounded())
         let label = a.name.isEmpty ? a.fullTitle : a.name
@@ -549,21 +564,21 @@ final class AppController: NSObject, NSMenuDelegate {
         menu.addItem(item("✨ 펫 방 열기 (꾸미기·돌보기)…", #selector(openAnimalRoom)))
         return menu
     }
-    @objc private func openAnimalRoom() { showAnimalRoom() }
+    @objc private func openAnimalRoom() { showAnimalRoom(); animalRoom?.selectPet(menuPetKey == "animal2") }
     @objc private func openAnimalCare() { showAnimalRoom("pets") }
-    @objc private func openAnimalShop() { showAnimalRoom("food") }
+    @objc private func openAnimalShop() { showAnimalRoom("food"); animalRoom?.selectPet(menuPetKey == "animal2") }
     @objc private func feedAnimal(_ sender: NSMenuItem) { feed(sender.tag) }
     @objc private func nameAnimal() {
-        guard let current = Animal.parse(Settings.get("animal")) else { return }
+        guard let current = Animal.parse(Settings.get(menuPetKey)) else { return }
         let (alert, field) = Self.askAlert("펫 이름을 적어 주세요. (\(Animal.nameLength)자까지)", title: "펫 이름", value: current.name)
         NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn, var named = Animal.parse(Settings.get("animal")) else { return } // cancel keeps the name
+        guard alert.runModal() == .alertFirstButtonReturn, var named = Animal.parse(Settings.get(menuPetKey)) else { return } // cancel keeps the name
         named.name = Room.cleanName(field.stringValue, max: Animal.nameLength)
-        safely("펫 저장") { try Settings.set("animal", named.code) }
+        safely("펫 저장") { try Settings.set(menuPetKey, named.code) }
         animalChanged()
     }
     @objc private func viewFriendAnimal(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String, let mate = members.first(where: { $0.id == id }), let a = mate.animal else { return }
+        guard let id = sender.representedObject as? String, let mate = members.first(where: { $0.id == id }), let a = (sender.tag == 1 ? mate.secondAnimal : mate.animal) else { return }
         animalViews.removeAll { !$0.isVisible }
         let window = AnimalViewWindow(owner: mate.name, a)
         animalViews.append(window)
@@ -666,7 +681,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// One button rolls a complete new look.
     @objc private func switchLook() {
-        guard let selected = AppearanceWindow.choose(pet.look, minutes: studiedMinutes) else { return }
+        guard let selected = AppearanceWindow.choose(pet, minutes: studiedMinutes) else { return }
         pet.look = selected
         profileDirty = deviceSync != nil; profileEdit += 1; syncNow()
         statusItem.button?.image = Sprites.face(pet.look, dot: waitingPoke != nil, studying: studyingCount)
@@ -729,6 +744,15 @@ final class AppController: NSObject, NSMenuDelegate {
             self.members = list
             self.updateFace()
         }
+        joined.chatSignal = { [weak self,weak joined] channel,host,guest,sid,slot,at in
+            guard let self, self.room === joined else { return }
+            if let chat = self.chat, chat.isVisible {
+                if chat.sid == sid { if slot == "cancel" { chat.close() } else { chat.connect(slot) } }; return
+            }
+            guard guest == self.myId, slot.isEmpty, at + 30000 > Int64(Date().timeIntervalSince1970*1000) else { return }
+            let w = ChatWindow(channel,self.myId,host,guest,self.findMember(host)?.name ?? "친구",sid,at)
+            self.chat = w; w.makeKeyAndOrderFront(nil)
+        }
         joined.poked = { [weak self, weak joined] poke in
             guard let self, self.room === joined else { return }
             self.receivePoke(poke)
@@ -776,6 +800,7 @@ final class AppController: NSObject, NSMenuDelegate {
             "state": state == .studying ? "studying" : state == .paused ? "paused" : "off",
             "subject": state == .off ? "" : subject,
             "minutes": state == .off ? 0 : min(10080, Int(elapsed / 60)), // the room's rules cap it at a week
+            "pet2": pet.secondAnimal.map { $0.data() as Any } ?? "",
             "pet": pet.myAnimal.map { $0.data() as Any } ?? "", // "" takes it off the room
         ]
         if let sync = deviceSync { status["syncRevision"] = DeviceSync.num(sync.data,"revision") }
@@ -976,7 +1001,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let latest = Room.latest(members)
         let here = Room.isHere(mate, latest)
         let now = max(Int64(Date().timeIntervalSince1970 * 1000), latest)
-        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now), animal: mate.animal)
+        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now), animal: mate.animal, secondAnimal: mate.secondAnimal)
     }
 
     /// `id` (a friend, Classroom.me, or "" for nobody) to desk `cell`; whoever sat there swaps places.
@@ -1012,28 +1037,49 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     /// What I can do for a friend, by what they're doing: the right-click menu on their desk and 친구 부르기.
+    private var chat: ChatWindow?
+    @objc private func inviteChat(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, let mate = findMember(id), let channel = room?.channel(of:id) else { return }
+        if let chat, chat.isVisible { chat.makeKeyAndOrderFront(nil); return }
+        let w = ChatWindow(channel,myId,myId,id,mate.name,Room.randomId(20),Int64(Date().timeIntervalSince1970*1000))
+        chat = w; w.makeKeyAndOrderFront(nil); w.inviteFriend()
+    }
+    private func quick(_ mate: Member) -> [(label: String, run: () -> Void)] {
+        var items: [(label: String, run: () -> Void)] = []
+        if !Room.isHere(mate, Room.latest(members)) {
+            items.append(("부르기", { self.writeCall(to:mate) }))
+        } else if mate.state == "paused" {
+            items.append(("깨우기", { self.pokeMember(mate) }))
+        } else {
+            items.append(("응원", { self.pokeMember(mate) }))
+            items.append(("간식", { self.pokeMember(mate,FriendInteractions.snacks.randomElement()!) }))
+        }
+        items.append(("쪽지", { self.writeNote(to:mate) }))
+        return items
+    }
     private func friendActions(_ mate: Member) -> [NSMenuItem] {
         func act(_ label: String, _ message: String?) -> NSMenuItem { let i = item(label, #selector(pokePerson(_:))); i.representedObject = message.map { [mate.id, $0] } ?? [mate.id]; return i }
         let note = item("쪽지 남기기…", #selector(leaveNote(_:))); note.representedObject = mate.id
+        let chat = item("3분 채팅 신청", #selector(inviteChat(_:))); chat.representedObject = mate.id
         if !Room.isHere(mate, Room.latest(members)) {
             let call = item("부르기…", #selector(callMember(_:))); call.representedObject = mate.id
-            return [call, note]
+            return Room.onStandby(mate, now: Int64(Date().timeIntervalSince1970 * 1000)) ? [call, note, chat] : [call, note]
         }
-        if mate.state == "paused" { return [act("깨우기", nil), note] }
+        if mate.state == "paused" { return [act("깨우기", nil), note, chat] }
         var actions = [act("응원하기", nil), act("간식 주기", FriendInteractions.snacks.randomElement()!), act("뭐 공부해 ?", FriendInteractions.whatStudy), act("지우개 빌리기", FriendInteractions.borrow)]
         if !classroomNow.cells.contains(mate.id) { actions.append(act("내 옆에 앉아 !", FriendInteractions.seatInvite)) }
-        actions.append(note)
+        actions.append(contentsOf:[note,chat])
         return actions
     }
 
     /// The right-click menu on a friend's desk (its cell); nil when nobody sits there.
-    private func friendMenu(_ cell: Int) -> NSMenu? {
+    private func friendMenu(_ cell: Int, second: Bool) -> NSMenu? {
         guard let mate = cellMember(cell) else { return nil }
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: mate.name, action: nil, keyEquivalent: ""))
         menu.addItem(.separator())
         for action in friendActions(mate) { menu.addItem(action) }
-        if mate.animal != nil { let view = item("펫 크게 보기", #selector(viewFriendAnimal(_:))); view.representedObject = mate.id; menu.addItem(view) }
+        if (second ? mate.secondAnimal : mate.animal) != nil { let view = item("펫 크게 보기", #selector(viewFriendAnimal(_:))); view.representedObject = mate.id; view.tag = second ? 1 : 0; menu.addItem(view) }
         menu.addItem(.separator())
         // 자리 비우기 on its own, outside 자리 바꾸기 (user, 2026-12-09); the classroom window keeps it in the list.
         let seats = seatChoices(cell)
@@ -1080,7 +1126,7 @@ final class AppController: NSObject, NSMenuDelegate {
         quietUntil = Date() < quietUntil ? .distantPast : Date().addingTimeInterval(3600)
     }
 
-    private var inbox: [FriendInteractions.Received] { FriendInteractions.inbox(Settings.get("notes")) }
+    private var inbox: [FriendInteractions.Received] { FriendInteractions.inbox(Settings.get("notes")).filter { $0.at > Int64(Date().addingTimeInterval(-7 * 86400).timeIntervalSince1970 * 1000) } }
     private func keep(_ notes: [FriendInteractions.Received]) {
         safely("쪽지 저장") { try Settings.set("notes", FriendInteractions.inbox(notes)) }
         pet.unreadNotes = inbox.filter { !$0.read }.count
@@ -1088,19 +1134,23 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     /// Opens a received note as the handwritten post-it, and marks it read; 다음 쪽지 on it opens the one after.
-    private func openNote(_ index: Int) {
+    private var noteSender: String?
+    private func senderKey(_ n: FriendInteractions.Received) -> String { n.id.isEmpty ? "name/" + n.from : "id/" + n.id }
+    private func openNote(_ index: Int, sender: String? = nil) {
         var notes = inbox
         guard notes.indices.contains(index) else { return }
+        noteSender = sender
         notes[index].read = true
         keep(notes)
         openNoteKey = (notes[index].at, notes[index].from, notes[index].text, notes[index].id)
-        pet.showNote(to: nickname, body: notes[index].text, from: notes[index].from, more: index + 1 < notes.count)
+        pet.showNote(to: nickname, body: notes[index].text, from: notes[index].from, more: notes.dropFirst(index + 1).contains { sender == nil || senderKey($0) == sender })
     }
     private var openNoteKey: (at: Int64, from: String, text: String, id: String) = (0, "", "", "") // found again by value: a new note may have pushed the oldest out
     private func openNextNote() {
-        if let i = inbox.firstIndex(where: { $0.at == openNoteKey.at && $0.from == openNoteKey.from && $0.text == openNoteKey.text }) { openNote(i + 1) }
+        if let i = inbox.firstIndex(where: { $0.at == openNoteKey.at && $0.from == openNoteKey.from && $0.text == openNoteKey.text }) , let next = inbox.indices.dropFirst(i + 1).first(where: { noteSender == nil || senderKey(inbox[$0]) == noteSender }) { openNote(next, sender: noteSender) }
     }
-    @objc private func openNoteItem(_ sender: NSMenuItem) { if let index = sender.representedObject as? Int { openNote(index) } }
+    @objc private func openNoteItem(_ sender: NSMenuItem) { if let (n, filter) = sender.representedObject as? (FriendInteractions.Received, String?),
+        let i = inbox.firstIndex(where: { $0.at == n.at && $0.from == n.from && $0.id == n.id && $0.text == n.text }) { openNote(i, sender: filter) } }
 
     /// 쪽지 남기기: written by hand, up to the room's 20 characters with noteMark.
     @objc private func leaveNote(_ sender: NSMenuItem) {
@@ -1115,6 +1165,9 @@ final class AppController: NSObject, NSMenuDelegate {
     /// 부르기: a call to a friend who isn't here, written by hand; it peeks up on their screen as it is.
     @objc private func callMember(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let mate = members.first(where: { $0.id == id }) else { return }
+        writeCall(to: mate)
+    }
+    private func writeCall(to mate: Member) {
         let text = Room.cleanName(ask("\(mate.name)에게 보낼 말을 적어 주세요. (\(FriendInteractions.callLength)자까지)\n친구 화면 아래에 빼꼼 나타나요.", title: "부르기", value: "", maxLength: FriendInteractions.callLength), max: FriendInteractions.callLength)
         if !text.isEmpty { pokeMember(mate, text, typed: true) }
     }
@@ -1275,15 +1328,6 @@ final class AppController: NSObject, NSMenuDelegate {
             for title in ["답장하기", "공부 시작", FriendInteractions.playMore] { alert.addButton(withTitle: title) }
             alert.buttons[0].keyEquivalent = ""
             alert.buttons[1].keyEquivalent = "\r"
-            // The bell on the right: an hour's quiet, after a yes.
-            let corner = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 28))
-            let bell = NSButton(title: "🔕", target: self, action: #selector(self.confirmQuiet(_:)))
-            bell.isBordered = false
-            bell.font = .systemFont(ofSize: 18)
-            bell.toolTip = "1시간 알림 끄기"
-            bell.frame = NSRect(x: corner.frame.width - 32, y: 0, width: 32, height: 28)
-            corner.addSubview(bell)
-            alert.accessoryView = corner
             NSApp.activate(ignoringOtherApps: true)
             switch alert.runModal() {
             case .alertFirstButtonReturn: // a written answer arrives as a note, kept in their inbox, not as another call (user, 2026-11-19)
@@ -1293,21 +1337,9 @@ final class AppController: NSObject, NSMenuDelegate {
                 if self.state == .off { self.showPlanner() }
             case .alertThirdButtonReturn:
                 if let friend { self.pokeMember(friend, FriendInteractions.playMore, typed: true) }
-            case AppController.quietResponse:
-                self.quietUntil = Date().addingTimeInterval(3600) // no peeks or desk popping up, as from the peek's right-click
             default: break
             }
         }
-    }
-
-    private static let quietResponse = NSApplication.ModalResponse(rawValue: 9001)
-    @objc private func confirmQuiet(_ sender: NSButton) {
-        let confirm = NSAlert()
-        confirm.messageText = "1시간 동안 알림을 끌까요?"
-        confirm.informativeText = "빼꼼과 알림이 한 시간 동안 오지 않아요."
-        confirm.addButton(withTitle: "예")
-        confirm.addButton(withTitle: "아니요")
-        if confirm.runModal() == .alertFirstButtonReturn { NSApp.stopModal(withCode: AppController.quietResponse) } // ends the answer alert under it
     }
 
     // ---- Menu ---------------------------------------------------------------------
@@ -1317,6 +1349,8 @@ final class AppController: NSObject, NSMenuDelegate {
         let toggleItem = item(pet.minimized ? "다시 보이기" : state == .studying ? "일시정지" : state == .paused ? "다시 시작" : "공부 시작", #selector(toggle))
         toggleItem.keyEquivalent = "s"
         toggleItem.keyEquivalentModifierMask = [.control, .option]
+        let focusItem = item("집중 모드", #selector(toggleFocus)); focusItem.state = pet.focus ? .on : .off
+        menu.addItem(focusItem)
         menu.addItem(toggleItem)
         let changeItem = item("공부 과목 변경…", #selector(changeSubject))
         changeItem.isEnabled = state != .off && !quitting
@@ -1327,7 +1361,32 @@ final class AppController: NSObject, NSMenuDelegate {
         stopItem.isEnabled = state != .off
         menu.addItem(stopItem)
         menu.addItem(.separator())
-        menu.addItem(item("기록 보기", #selector(showStats)))
+        func group(_ title: String, _ items: [NSMenuItem]) {
+            let sub = NSMenu(); items.forEach(sub.addItem)
+            let entry = NSMenuItem(title: title, action: nil, keyEquivalent: ""); entry.submenu = sub; menu.addItem(entry)
+        }
+        menu.addItem(item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)))
+        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫", #selector(openAnimalRoom)), item("캐릭터", #selector(switchLook)),
+                     item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop))])
+        let notes = inbox, unread = notes.filter { !$0.read }.count
+        let notesItem = NSMenuItem(title: unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", action: nil, keyEquivalent: "")
+        let filters = NSMenu(); notesItem.submenu = filters
+        func addFilter(_ label: String, _ sender: String?) {
+            let filter = NSMenuItem(title: label, action: nil, keyEquivalent: ""), entries = NSMenu()
+            filter.submenu = entries; filters.addItem(filter)
+            for n in notes where sender == nil || senderKey(n) == sender {
+                let row = item("\(n.read ? "" : "● ")\(n.from) · \(n.text)", #selector(openNoteItem(_:)))
+                row.representedObject = (n, sender); entries.addItem(row)
+            }
+        }
+        if notes.isEmpty { filters.addItem(NSMenuItem(title: "최근 7일 동안 받은 쪽지가 없어요", action: nil, keyEquivalent: "")) }
+        else {
+            addFilter("전체", nil)
+            for friends in Dictionary(grouping: notes, by: senderKey).values.sorted(by: { $0.last!.from < $1.last!.from }) {
+                if let last = friends.last { addFilter(last.from, senderKey(last)) }
+            }
+        }
+        group("기록", [item("공부 기록", #selector(showStats)), notesItem])
 
         let share = NSMenu()
         if Settings.get("pending") == "1" {
@@ -1350,17 +1409,6 @@ final class AppController: NSObject, NSMenuDelegate {
                 let call = NSMenuItem(title: "\(friend.name) (\(friendStatus(friend)))", action: nil, keyEquivalent: ""); call.submenu = actions; calls.addItem(call)
             }
             let callItem = NSMenuItem(title: "친구 부르기", action: nil, keyEquivalent: ""); callItem.submenu = calls; share.addItem(callItem)
-            let received = inbox
-            if !received.isEmpty {
-                let notes = NSMenu()
-                let day = DateFormatter(); day.dateFormat = "M/d"
-                for (index, n) in received.enumerated() { // oldest first, the order 다음 쪽지 reads them in
-                    let entry = item("\(n.read ? "" : "● ")\(n.from) · \(n.text) (\(day.string(from: Date(timeIntervalSince1970: Double(n.at) / 1000))))", #selector(openNoteItem(_:)))
-                    entry.representedObject = index; notes.addItem(entry)
-                }
-                let unread = received.filter { !$0.read }.count
-                let notesItem = NSMenuItem(title: unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", action: nil, keyEquivalent: ""); notesItem.submenu = notes; share.addItem(notesItem)
-            }
             share.addItem(item("초대 코드 복사", #selector(copyInvite)))
             share.addItem(item("방 나가기", #selector(leaveRoom)))
         } else {
@@ -1372,19 +1420,12 @@ final class AppController: NSObject, NSMenuDelegate {
 
         if room != nil { menu.addItem(item("교실 배치…", #selector(showClassroom))) }
         menu.addItem(.separator())
-        func group(_ title: String, _ items: [NSMenuItem]) { let sub = NSMenu(); items.forEach(sub.addItem); let g = NSMenuItem(title: title, action: nil, keyEquivalent: ""); g.submenu = sub; menu.addItem(g) }
-        group("꾸미기", [item("캐릭터 꾸미기…", #selector(switchLook)), item("펫 방…", #selector(openAnimalRoom)), item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop)),
-                        item(nickname.isEmpty ? "닉네임 정하기…" : "닉네임: \(nickname) (바꾸기…)", #selector(askNickname)), item("칠판 D-day…", #selector(askDday))])
-        var view: [NSMenuItem] = []
-        if !pet.minimized { let minimize = item("최소화 (공부 상태 유지)", #selector(toggleMinimized)); minimize.isEnabled = pet.isVisible; view.append(minimize) }
-        let focusItem = item("집중 모드", #selector(toggleFocus)); focusItem.state = pet.focus ? .on : .off
         let remaining = Int(ceil(quietUntil.timeIntervalSinceNow / 60))
         let quietItem = item(remaining > 0 ? "알림 끄는 중 · \(remaining)분 남음 (해제)" : "1시간 동안 알림 끄기", #selector(toggleQuiet))
         quietItem.state = remaining > 0 ? .on : .off
-        group("보기", view + [focusItem, item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)), quietItem])
         let countItem = item("노트북을 덮어도 계속 측정", #selector(toggleCountWhileClosed)); countItem.state = countWhileClosed ? .on : .off
         let login = item("로그인할 때 자동 실행", #selector(toggleLogin)); login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        group("설정", [countItem, login, item("크기 조정…", #selector(showSizes)), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
+        group("설정", [quietItem, countItem, login, item("크기 조정…", #selector(showSizes)), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
         // A new version is announced at the top level, never inside 설정.
         if updater.available { menu.addItem(item("새 버전 설치하기", #selector(showSettings))) }
         menu.addItem(item("사용 설명서", #selector(showHelp)))
@@ -1722,6 +1763,7 @@ final class AppController: NSObject, NSMenuDelegate {
     /// `maxLength`: typing and pasting stop there (2026-12-09: a longer note used to go out cut short), 0 for none.
     private func ask(_ prompt: String, title: String, value: String, maxLength: Int = 0) -> String {
         let (alert, field) = Self.askAlert(prompt, title: title, value: value)
+        if title == "쪽지 남기기", let send = alert.buttons.first { send.title = "보내기"; send.keyEquivalent = "" }
         let limit = LengthLimit(maxLength) // held here: the field's delegate is weak and the alert runs modally below
         if maxLength > 0 { field.delegate = limit }
         NSApp.activate(ignoringOtherApps: true)

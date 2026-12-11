@@ -110,7 +110,10 @@
               "$other": {
                 ".validate": false
               }
-            }
+            },
+            ".indexOn": [
+              "at"
+            ]
           }
         },
         "dday": {
@@ -165,7 +168,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 9"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 10"
                 },
                 "$other": {
                   ".validate": false
@@ -177,7 +180,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 29"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 50"
                 },
                 "$other": {
                   ".validate": false
@@ -189,7 +192,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 5"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 9"
                 },
                 "$other": {
                   ".validate": false
@@ -201,7 +204,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 2"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 12"
                 },
                 "$other": {
                   ".validate": false
@@ -213,7 +216,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 2"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 18"
                 },
                 "$other": {
                   ".validate": false
@@ -225,7 +228,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 1"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
                 },
                 "$other": {
                   ".validate": false
@@ -261,7 +264,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 7"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 12"
                 },
                 "$other": {
                   ".validate": false
@@ -273,7 +276,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 11"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 21"
                 },
                 "$other": {
                   ".validate": false
@@ -285,7 +288,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 19"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 29"
                 },
                 "$other": {
                   ".validate": false
@@ -297,7 +300,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 7"
                 },
                 "$other": {
                   ".validate": false
@@ -338,6 +341,151 @@
                 "$other": {
                   ".validate": false
                 }
+              },
+              "pen": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 5"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "bagShape": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "aura": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "plate": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 3"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "bubble": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "cup": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "$other": {
+                ".validate": false
+              },
+              "fabric": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 16"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "secondPets": {
+          "$uid": {
+            ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid && root.child('rooms').child($room).child('approved').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).val() == true",
+            ".validate": "newData.hasChildren(['v','kind','design','fedAt'])",
+            "v": {
+              ".validate": "newData.val() == 1"
+            },
+            "kind": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 15"
+            },
+            "design": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 15"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 8"
+            },
+            "fedAt": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= now / 1000 + 600"
+            },
+            "wear": {
+              "hat": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "neck": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "bed": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "bowl": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "house": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "desk": {
+              "hat": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "neck": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "bed": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "bowl": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
               },
               "$other": {
                 ".validate": false
@@ -406,6 +554,31 @@
             },
             "$other": {
               ".validate": false
+            }
+          }
+        },
+        "chatInvites": {
+          "$guest": {
+            ".write": "auth != null && root.child('chatBudget').child('status').child('closed').val() == false && root.child('chatBudget').child('status').child('validUntil').val() > now && root.child('chatBudget').child('paused').val() != true && root.child('rooms').child($room).child('approved').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).val() == true && root.child('rooms').child($room).child('approved').child($guest).val() == true && newData.exists() && ((!newData.child('slot').exists() && !newData.child('cancel').exists() && newData.child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && $guest != (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && newData.child('at').val() == now && (!data.exists() || data.child('at').val()+30000 <= now || data.child('slot').exists() || data.child('cancel').exists())) || ((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $guest && !data.child('cancel').exists() && !data.child('slot').exists() && data.child('at').val()+30000 > now && newData.child('at').val() == data.child('at').val() && newData.child('host').val() == data.child('host').val() && newData.child('sid').val() == data.child('sid').val() && newData.parent().parent().parent().parent().child('chatSlots').child(newData.child('slot').val()).child('meta').child('sid').val() == newData.child('sid').val() && newData.parent().parent().parent().parent().child('chatSlots').child(newData.child('slot').val()).child('meta').child('start').val() == now))",
+            ".validate": "newData.hasChildren(['host','sid','at'])",
+            "host": {
+              ".validate": "newData.isString()"
+            },
+            "sid": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "slot": {
+              ".validate": "newData.val() == '0' || newData.val() == '1'"
+            },
+            "$other": {
+              ".validate": false
+            },
+            "cancel": {
+              ".write": "auth != null && !data.parent().child('slot').exists() && newData.val() == data.parent().child('sid').val() && ($guest == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || data.parent().child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid))",
+              ".validate": "newData.val() == newData.parent().child('sid').val()"
             }
           }
         }
@@ -488,7 +661,10 @@
           "$other": {
             ".validate": false
           }
-        }
+        },
+        ".indexOn": [
+          "at"
+        ]
       }
     },
     "access": {
@@ -499,6 +675,15 @@
           ".validate": "newData.val() == true && newData.parent().parent().parent().child('rooms').child($room).child('approved').child($uid).val() == true"
         }
       }
+    },
+    "chatBudget": {
+      "status": {
+        ".read": "auth != null"
+      },
+      "paused": {
+        ".read": "auth != null"
+      },
+      ".read": "auth != null"
     },
     "releaseChannel": {
       "stable": {
@@ -560,6 +745,100 @@
             ".validate": "newData.hasChildren(['start','end','subject']) && newData.child('start').isNumber() && newData.child('end').isNumber() && newData.child('end').val() >= newData.child('start').val() && newData.child('subject').isString() && newData.child('subject').val().length <= 16"
           }
         }
+      }
+    },
+    "chatSlots": {
+      "$slot": {
+        ".read": "auth != null && (data.child('meta').child('start').val() + 180000 > now) && (data.child('meta').child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || data.child('meta').child('guest').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid))",
+        ".write": "(auth != null && root.child('chatBudget').child('status').child('closed').val() == false && root.child('chatBudget').child('status').child('validUntil').val() > now && root.child('chatBudget').child('paused').val() != true && ($slot == '0' || $slot == '1') && !(data.child('meta').child('start').isNumber() && data.child('meta').child('start').val() + 180000 > now && !data.child('closed').exists()) && newData.child('meta').child('guest').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && root.child('rooms').child(newData.child('meta').child('room').val()).child('approved').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).val() == true && root.child('rooms').child(newData.child('meta').child('room').val()).child('approved').child(newData.child('meta').child('host').val()).val() == true && newData.child('meta').child('start').val() == now && root.child('rooms').child(newData.child('meta').child('room').val()).child('chatInvites').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).child('at').val()+30000 > now && !root.child('rooms').child(newData.child('meta').child('room').val()).child('chatInvites').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).child('slot').exists() && root.child('rooms').child(newData.child('meta').child('room').val()).child('chatInvites').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).child('host').val() == newData.child('meta').child('host').val() && root.child('rooms').child(newData.child('meta').child('room').val()).child('chatInvites').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).child('sid').val() == newData.child('meta').child('sid').val() && newData.parent().parent().child('rooms').child(newData.child('meta').child('room').val()).child('chatInvites').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).child('slot').val() == $slot && newData.parent().parent().child('chatUse').child('sid').val() == newData.child('meta').child('sid').val() && newData.parent().parent().child('chatUse').child('slot').val() == $slot && newData.parent().parent().child('chatUse').child('at').val() == now && (!(newData.parent().child($slot == '0' ? '1' : '0').child('meta').child('start').isNumber() && newData.parent().child($slot == '0' ? '1' : '0').child('meta').child('start').val() + 180000 > now && !newData.parent().child($slot == '0' ? '1' : '0').child('closed').exists()) || (!(newData.parent().child($slot == '0' ? '1' : '0').child('meta').child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || newData.parent().child($slot == '0' ? '1' : '0').child('meta').child('guest').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) && !(newData.parent().child($slot == '0' ? '1' : '0').child('meta').child('host').val() == newData.child('meta').child('host').val() || newData.parent().child($slot == '0' ? '1' : '0').child('meta').child('guest').val() == newData.child('meta').child('host').val()))) && !newData.child('mail').exists() && !newData.child('sent').exists() && !newData.child('closed').exists()) || (auth != null && !newData.exists() && data.child('meta').child('start').isNumber() && data.child('meta').child('start').val()+180000 <= now)",
+        ".validate": "newData.hasChildren(['meta'])",
+        "meta": {
+          ".validate": "newData.hasChildren(['host','guest','room','sid','start'])",
+          "host": {
+            ".validate": "newData.isString()"
+          },
+          "guest": {
+            ".validate": "newData.isString()"
+          },
+          "room": {
+            ".validate": "newData.isString()"
+          },
+          "sid": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
+          },
+          "start": {
+            ".validate": "newData.isNumber()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "closed": {
+          ".write": "auth != null && (root.child('chatSlots').child($slot).child('meta').child('start').val() + 180000 > now && !root.child('chatSlots').child($slot).child('closed').exists()) && (root.child('chatSlots').child($slot).child('meta').child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || root.child('chatSlots').child($slot).child('meta').child('guest').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) && newData.val() == root.child('chatSlots').child($slot).child('meta').child('sid').val() && !newData.parent().child('mail').exists()",
+          ".validate": "newData.isString()"
+        },
+        "mail": {
+          ".write": "auth != null && (root.child('chatSlots').child($slot).child('meta').child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || root.child('chatSlots').child($slot).child('meta').child('guest').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) && !newData.exists() && newData.parent().child('closed').val() == root.child('chatSlots').child($slot).child('meta').child('sid').val()",
+          "$sender": {
+            "$id": {
+              ".write": "auth != null && (root.child('chatSlots').child($slot).child('meta').child('start').val() + 180000 > now && !root.child('chatSlots').child($slot).child('closed').exists()) && (root.child('chatSlots').child($slot).child('meta').child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || root.child('chatSlots').child($slot).child('meta').child('guest').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) && ((!newData.exists() && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) != $sender) || (!data.exists() && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $sender && newData.parent().parent().parent().child('sent').child($sender).child('at').val() == now && newData.parent().parent().parent().child('sent').child($sender).child('id').val() == $id && newData.child('sid').val() == root.child('chatSlots').child($slot).child('meta').child('sid').val()))",
+              ".validate": "newData.hasChildren(['text','at','sid']) && $id.matches(/^[a-z0-9]{20}$/)",
+              "text": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+              },
+              "at": {
+                ".validate": "newData.val() == now"
+              },
+              "sid": {
+                ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        },
+        "sent": {
+          "$sender": {
+            ".write": "auth != null && (root.child('chatSlots').child($slot).child('meta').child('start').val() + 180000 > now && !root.child('chatSlots').child($slot).child('closed').exists()) && (root.child('chatSlots').child($slot).child('meta').child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) || root.child('chatSlots').child($slot).child('meta').child('guest').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $sender && (!data.exists() || data.child('at').val()+2000 <= now) && newData.parent().parent().child('mail').child($sender).child(newData.child('id').val()).child('at').val() == now",
+            ".validate": "newData.hasChildren(['at','id'])",
+            "at": {
+              ".validate": "newData.val() == now"
+            },
+            "id": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "chatUse": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('chatBudget').child('status').child('closed').val() == false && root.child('chatBudget').child('status').child('validUntil').val() > now && root.child('chatBudget').child('paused').val() != true && newData.exists() && newData.parent().child('chatSlots').child(newData.child('slot').val()).child('meta').child('guest').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && newData.parent().child('chatSlots').child(newData.child('slot').val()).child('meta').child('sid').val() == newData.child('sid').val() && newData.parent().child('chatSlots').child(newData.child('slot').val()).child('meta').child('start').val() == now && newData.child('at').val() == now && newData.child('day').val() == root.child('chatBudget').child('status').child('date').val() && newData.child('count').val() == (data.child('day').val() == root.child('chatBudget').child('status').child('date').val() ? data.child('count').val()+1 : 1)",
+      ".validate": "newData.hasChildren(['at','day','count','sid','slot'])",
+      "at": {
+        ".validate": "newData.isNumber()"
+      },
+      "day": {
+        ".validate": "newData.isString()"
+      },
+      "count": {
+        ".validate": "newData.isNumber() && newData.val() <= 20"
+      },
+      "sid": {
+        ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{20}$/)"
+      },
+      "slot": {
+        ".validate": "newData.val() == '0' || newData.val() == '1'"
+      },
+      "$other": {
+        ".validate": false
       }
     }
   }

@@ -210,11 +210,12 @@ enum Sprites {
         }
         if let custom { front.insert(contentsOf: custom.layers("hair", x, y), at: 1) }
         // A hat pulled down to its `cut` row hides the hair above it, and with it any bun, bow or hairpin.
-        let cut = custom?.hatCut
+        let cut = custom != nil ? custom?.hatCut : look.additions & 4 != 0 && (1...2).contains(look.hat) ? 4 : nil
         if let cut {
-            front = front.map { layer in
-                Layer(layer.grid.enumerated().map { j, row in layer.y + j < y + cut ? String(repeating: ".", count: row.count) : row }, layer.x, layer.y)
+            func clipped(_ layer: Layer) -> Layer {
+                Layer(layer.grid.enumerated().map { j, row in layer.y+j < y+cut ? String(repeating:".",count:row.count) : row },layer.x,layer.y)
             }
+            back = back.map(clipped); front = front.map(clipped)
         }
         if cut == nil, custom.map({ $0.on("head") && $0.value("head") == 1 }) ?? (look.accessory == 2) { front.append(Layer(art("StarClip"), x + 12, y + 5)) }
         if custom.map({ $0.on("ear") && $0.value("ear") == 1 }) ?? (look.accessory == 3) {
@@ -222,9 +223,9 @@ enum Sprites {
             front.append(Layer(art("EarPad"), x - 1, y + 9))
             front.append(Layer(art("EarPad"), x + 16, y + 9))
         }
+        if let custom { front += custom.headLayers(x, y) }
         if look.additions & 4 != 0 && look.hat == 1 { front.append(Layer(art("Hat1"), x + 1, y + 1)) }
         if look.additions & 4 != 0 && look.hat == 2 { front.append(Layer(art("Hat2"), x - 1, y + 1)) }
-        if let custom { front += custom.headLayers(x, y) }
         if ribbon { return (back, front) }
         func plain(_ l: Layer) -> Layer { Layer(l.grid.map { $0.replacingOccurrences(of: "R", with: "h") }, l.x, l.y) }
         return (back.map(plain), front.map(plain))
@@ -310,8 +311,10 @@ enum Sprites {
         }, tip: look.sleeve == 2 ? "A" : "s", rooted: true)
     }
 
-    private static func pencil(_ path: (Int, Int)...) -> Layer {
-        stroke(path, size: 1, fill: { i, _ in i == 0 ? "r" : "p" }, tip: "k", rooted: false)
+    /// A pencil from its eraser to its tip; a chosen pen (`pen` slot) paints its own two letters.
+    private static func pencil(_ look: Look, _ path: (Int, Int)...) -> Layer {
+        let ink = (look.customization?.worn("pen")?["ink"] as? [String])?.compactMap { $0.first } ?? ["r", "p"]
+        return stroke(path, size: 1, fill: { i, _ in i == 0 ? ink[0] : ink[1] }, tip: "k", rooted: false)
     }
 
     // ---- Composing poses ------------------------------------------------------------------------
@@ -352,15 +355,16 @@ enum Sprites {
         var studying = true
     }
 
-    private static func bagArt(_ color: Int) -> [String] {
-        let tint = String(Array("ztgprV")[color])
-        return art("Bag").map { $0.replacingOccurrences(of: "M", with: tint).replacingOccurrences(of: "H", with: "i") }
+    /// The bag on its hook, in the bag colour; a chosen shape (`bagShape`) keeps the backpack's 8x12 box.
+    private static func bagArt(_ look: Look) -> [String] {
+        let tint = String(Array("ztgprV")[look.bag])
+        return (look.customization?.worn("bagShape").map { Customization.grid($0) } ?? art("Bag")).map { $0.replacingOccurrences(of: "M", with: tint).replacingOccurrences(of: "H", with: "i") }
     }
 
     /// On the desk's front and hook: its stickers and bag.
     private static func deskScene(_ d: Decor, _ look: Look) -> [Layer] {
         var layers: [Layer] = []
-        if !d.away { layers.append(Layer(bagArt(look.bag), 50, 28)) }
+        if !d.away { layers.append(Layer(bagArt(look), 50, 28)) }
         return layers
     }
 
@@ -371,8 +375,14 @@ enum Sprites {
         return String(covers[covers[i] == clash[look.topColor] ? (i + 1) % 5 : i])
     }
 
-    private static func drinkPlace(_ state: String, _ kind: Drink) -> (x: Int, y: Int, handX: Int, handY: Int) {
-        let cup = art("Drink\(kind.rawValue)")
+    /// A drink's cup; a chosen cup (`cup`) replaces each drink's own, its `O` taking the drink's colour.
+    private static func drinkArt(_ look: Look, _ kind: Drink) -> [String] {
+        guard let chosen = look.customization?.worn("cup") else { return art("Drink\(kind.rawValue)") }
+        let liquid = String(Array(" Ootyi")[kind.rawValue])
+        return Customization.grid(chosen).map { $0.replacingOccurrences(of: "O", with: liquid) }
+    }
+
+    private static func drinkPlace(_ state: String, _ cup: [String]) -> (x: Int, y: Int, handX: Int, handY: Int) {
         let w = cup[0].count, h = cup.count
         switch state {
         case "rest": let x = width - 1 - w - dx, y = 29 - h; return (x, y, x - 1, y + h / 2 - 1)
@@ -416,7 +426,7 @@ enum Sprites {
 
         func joints(_ rig: Rig, left: Bool) -> ArmRig? {
             guard var arm = left ? rig.l : rig.r else { return nil }
-            if !left, let state = rig.drink { let place = drinkPlace(state, kind); arm.handX = place.handX; arm.handY = place.handY }
+            if !left, let state = rig.drink { let place = drinkPlace(state, drinkArt(look, kind)); arm.handX = place.handX; arm.handY = place.handY }
             return arm
         }
         var arms: [(left: Bool, layer: Int, handX: Int, handY: Int, grid: Layer)] = []
@@ -458,19 +468,20 @@ enum Sprites {
         // After the lid and the book: the drink, pencil and whatever else is in hand.
         var top: [Layer] = []
         if decor != nil && !d.away && d.drink != .none && start.drink == nil && to.drink == nil {
-            let g = art("Drink\(d.drink.rawValue)")
+            let g = drinkArt(look, d.drink)
             layers.append(Layer(g, width - 1 - g[0].count, 29 - g.count))
             if d.drink == .mug && d.studying { layers.append(Layer(art(Calendar.current.component(.second, from: d.clock) % 2 == 0 ? "SteamA" : "SteamB"), width - g[0].count, 25 - g.count)) }
         }
         if start.drink != nil || to.drink != nil {
-            let a = drinkPlace(holding ? start.drink! : now.drink ?? "rest", kind)
-            let b = drinkPlace(holding ? to.drink! : now.drink ?? "rest", kind)
-            top.append(Layer(art("Drink\(kind.rawValue)"), lerp(a.x, b.x, holding ? t : 1), lerp(a.y, b.y, holding ? t : 1)))
+            let cup = drinkArt(look, kind)
+            let a = drinkPlace(holding ? start.drink! : now.drink ?? "rest", cup)
+            let b = drinkPlace(holding ? to.drink! : now.drink ?? "rest", cup)
+            top.append(Layer(cup, lerp(a.x, b.x, holding ? t : 1), lerp(a.y, b.y, holding ? t : 1)))
         }
         var drawn = now.p
         if let p0 = start.p, let p1 = to.p { drawn = zip(p0, p1).map { lerp($0, $1, t) } }
         if let p = drawn, !d.packed, !(d.laptop && (now.r?.handY ?? 0) >= 22) {
-            top.append(pencil((p[0] + sway, p[1] - lift), (p[2] + sway, p[3] - lift)))
+            top.append(pencil(look, (p[0] + sway, p[1] - lift), (p[2] + sway, p[3] - lift)))
         }
         if let name = now.itemArt, !d.packed, !(d.laptop && now.itemSide == nil) {
             let anchor = now.itemSide == nil ? nil : arms.first { $0.left == (now.itemSide == "L") }
@@ -478,12 +489,40 @@ enum Sprites {
         }
         top += armsAt(3)
         if alert || now.mark != nil { top.append(Layer(art(now.mark == "?" ? "Question" : "Exclaim"), now.mark == "?" ? 28 : 26, 1)) }
+        // A study effect over the head while studying, bobbing a row every other second; never over a "!", "?" or z.
+        else if decor != nil && d.studying && !d.away && now.z == 0, let aura = custom?.worn("aura") {
+            top.append(Layer(Customization.grid(aura), (aura["x"] as? Int ?? 0) + sway, (aura["y"] as? Int ?? 0) - Calendar.current.component(.second, from: d.clock) % 2 - lift))
+        }
         if !alert && now.z == 1 { top.append(Layer(art("ZBig"), 26, 4)) }
         if !alert && now.z == 2 { top.append(Layer(art("ZSmall"), 24, 7)); top.append(Layer(art("ZBig"), 27, 1)) }
         return layers + shift(top)
     }
 
     /// A friend on their feet. `leftHand` waves with the other hand, the one a seated friend won't hide.
+    static func fittingPose(_ look: Look, faceOnly: Bool) -> [Layer] {
+        let (back,head) = headLayers(look,"Open","Smile",7,0)
+        var layers = back
+        if !faceOnly {
+            let shirt = body(look), leg = legs(look,lifted:0)
+            let torso = Array(shirt.prefix(6)) + Array(shirt.dropFirst(4).prefix(3)) + Array(shirt.dropFirst(6))
+            let longLegs = Array(repeating:leg[0],count:4) + Array(leg.prefix(2)) + Array(repeating:leg[1],count:2) + Array(leg.dropFirst(2))
+            layers.append(Layer(longLegs,6,18+torso.count-1))
+            layers.append(arm(look,(10,20),(8,25),(8,29))); layers.append(arm(look,(21,20),(23,25),(23,29)))
+            layers.append(Layer(torso,6,18)); layers.append(Layer(["kssssk","kssssk",".kssk."],13,17))
+        }
+        layers += head
+        if !faceOnly && look.customization?.on("neck") != true { layers.append(Layer(["ssss"],14,17)) }
+        return layers.map { Layer($0.grid,$0.x+dx,$0.y) }
+    }
+
+    static func displayDesk(_ look: Look, laptop: Bool) -> [Layer] {
+        var layers = compose(.empty,look,decor:Decor(drink:.mug,laptop:laptop,seed:7,lit:true))
+        let book = laptop ? art("LaptopOpen") : art("Book").map { $0.replacingOccurrences(of:"B",with:bookCover(look,.mug)) }
+        layers.append(Layer(book,dx+16-book[0].count/2,29-book.count))
+        let cup = drinkArt(look,.mug); layers.append(Layer(cup,width-1-cup[0].count,29-cup.count))
+        if !laptop, let p = look.customization?.worn("pen") { let grid = Customization.grid(p); layers.append(Layer(grid,36,26-grid.count)) }
+        return layers
+    }
     static func visitor(_ look: Look, _ pose: Visiting, alt: Bool, leftHand: Bool = false, eyes: String = "Open") -> [Layer] {
         let walking = pose == .walk || pose == .carry
         let left = leftHand && (pose == .wave || pose == .cheer)
@@ -625,7 +664,7 @@ enum Sprites {
         draw(layers: [packingArm(look, targetX, targetY, leftHand)], look, left: left, top: top, scale: scale)
     }
     static func drawBag(_ look: Look, left: CGFloat, top: CGFloat, scale: CGFloat, open: Bool = false) {
-        draw(layers: [Layer(bagArt(look.bag), 0, 0)], look, left: left, top: top, scale: scale)
+        draw(layers: [Layer(bagArt(look), 0, 0)], look, left: left, top: top, scale: scale)
         if open { draw(layers: [Layer(["kkkkk", "kkkkk"], 1, 3)], look, left: left, top: top, scale: scale) }
     }
 
@@ -660,8 +699,24 @@ enum Sprites {
     private static let frames: [(pane: Int, transom: Bool, shutter: Int, open: Bool)] = [(56, true, 0, false), (90, false, 0, false), (56, false, 9, false), (0, false, 0, true)]
     static var windowFrames: Int { frames.count }
     static var windowScenes: Int { views.count }
-    /// Snow falls past this view whatever the season.
-    static let christmasScene = 6
+    /// What a view keeps whatever the date (`windowArt.fixed`, Windows: Sprites.Fixed).
+    private static let fixed: [Int: [String: Any]] = Dictionary(uniqueKeysWithValues: (windowData["fixed"] as! [String: [String: Any]]).map { (Int($0.key)!, $0.value) })
+    static func sceneSeason(_ scene: Int, _ season: Int) -> Int { (fixed[scene]?["season"] as? NSNumber)?.intValue ?? season }
+    static func sceneWeather(_ scene: Int, day: Int, season: Int, sky: Int) -> Int { (fixed[scene]?["weather"] as? NSNumber)?.intValue ?? weather(day, season: sceneSeason(scene, season), sky: sky) }
+    static func sceneCalm(_ scene: Int) -> Bool { fixed[scene]?["calm"] != nil }
+    private static let monthly: [Int: [String]] = Dictionary(uniqueKeysWithValues: (windowData["monthly"] as! [String: [String]]).map { (Int($0.key)!, $0.value) })
+    /// Hung along the top of the window by the month (Windows: Sprites.DrawMonthDecor): cherry blossoms in April, jack-o'-lanterns in October.
+    static func drawMonthDecor(_ w: Int, sky: Int, season: Int, month: Int, left: CGFloat, top: CGFloat, scale: CGFloat) {
+        guard let art = monthly[month] else { return }
+        let colors = windowPalettes[sky][season], width = art[0].count
+        var x = 8, i = 0
+        while x + width < w - 6 {
+            let drop = 3 + i % 2 * 3
+            drawGrid(Array(repeating: "y", count: drop - 2), colors, left: left + CGFloat(x + width / 2) * scale, top: top + 2 * scale, scale: scale)
+            drawGrid(art, colors, left: left + CGFloat(x) * scale, top: top + CGFloat(drop) * scale, scale: scale)
+            x += 20; i += 1
+        }
+    }
 
     static func windowGrid(_ w: Int, _ h: Int, sky: Int, season: Int, scene: Int = 0, drift: Int = 0, frame: Int = 0) -> [String] {
         let view = season == 3 ? views[scene].winter : views[scene].leafy
@@ -724,6 +779,7 @@ enum Sprites {
 
     static func isWindowColor(_ c: Character, sky: Int, season: Int) -> Bool { windowPalettes[sky][season][c] != nil }
     static func drawWindow(_ w: Int, _ h: Int, sky: Int, season: Int, left: CGFloat, top: CGFloat, scale: CGFloat, scene: Int = 0, drift: Int = 0, frame: Int = 0) {
+        let season = sceneSeason(scene, season)
         drawGrid(windowGrid(w, h, sky: sky, season: season, scene: scene, drift: drift, frame: frame), windowPalettes[sky][season], left: left, top: top, scale: scale)
     }
 
