@@ -1,4 +1,4 @@
-name: Study chat budget
+name: Study chat retention
 on:
   schedule:
     - cron: '17 * * * *'
@@ -8,7 +8,7 @@ permissions:
   id-token: write
 concurrency: study-chat-budget
 jobs:
-  measure:
+  retention:
     if: ${{ vars.CHAT_BUDGET_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -21,9 +21,10 @@ jobs:
           service_account: ${{ vars.CHAT_BUDGET_SERVICE_ACCOUNT }}
           token_format: access_token
           create_credentials_file: false
-          access_token_scopes: https://www.googleapis.com/auth/cloud-platform,https://www.googleapis.com/auth/monitoring.read,https://www.googleapis.com/auth/firebase.database,https://www.googleapis.com/auth/userinfo.email
+          access_token_scopes: https://www.googleapis.com/auth/firebase.database,https://www.googleapis.com/auth/userinfo.email
       - run: node tools/chat-budget.mjs
         env:
           GOOGLE_ACCESS_TOKEN: ${{ steps.credentials.outputs.access_token }}
+          CHAT_BUDGET_MODE: retention
           FIREBASE_PROJECT: poby-study-room
           DATABASE_URL: https://poby-study-room-default-rtdb.asia-southeast1.firebasedatabase.app

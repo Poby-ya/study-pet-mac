@@ -83,9 +83,9 @@ async function cleanNotes(database, headers, now) {
   if (!res.ok) throw new Error('Cannot record retention check');
 }
 
-async function run() {
-  const { GOOGLE_ACCESS_TOKEN: token, FIREBASE_PROJECT: project, DATABASE_URL: database } = process.env;
-  if (!token || !project || !database) throw new Error('Missing runner configuration');
+export async function run({token, project, database, mode = 'all'}) {
+  if (!token || !project || !database || !['all','measure','retention'].includes(mode))
+    throw new Error('Missing runner configuration');
   const now = Date.now();
   const until = Math.floor((now - 2 * hour) / day) * day;
   const headers = { Authorization: 'Bearer ' + token };
@@ -105,7 +105,8 @@ async function run() {
         {headers, signal:AbortSignal.timeout(20_000)});
       if (!res.ok) {
         const error = (await res.json().catch(() => ({}))).error;
-        const reason = error?.details?.find(detail => detail.reason)?.reason ?? error?.status;
+        const reason = error?.message?.includes('requires billing') ? 'billing required' :
+          error?.details?.find(detail => detail.reason)?.reason ?? error?.status;
         throw new Error('Monitoring ' + metric + ' HTTP ' + res.status + (reason ? ' (' + reason + ')' : ''));
       }
       const body = await res.json();
@@ -123,7 +124,7 @@ async function run() {
       series('network/monthly_sent', now - 6 * hour, now),
       series('network/monthly_sent_limit', now - 6 * hour, now),
       series('network/sent_bytes_count', until - 7 * day, until, true),
-      fetch(url, {headers: {...headers, 'X-Firebase-ETag':'true'}})
+      fetch(url, {headers: {...headers, 'X-Firebase-ETag':'true'}, signal:AbortSignal.timeout(20_000)})
     ]);
     if (!stored.ok) throw new Error('Reading budget HTTP ' + stored.status);
     const totals = new Map();
@@ -132,14 +133,22 @@ async function run() {
     const result = decideBudget({ now, usage:usage.at(-1)?.value, observed:usage.at(-1)?.time, limit:limit.at(-1)?.value,
       previousDays, previous:await stored.json() });
     const response = await fetch(url, {method:'PUT', headers:{...headers, 'Content-Type':'application/json',
-      'if-match':stored.headers.get('etag')}, body:JSON.stringify(result)});
+      'if-match':stored.headers.get('etag')}, body:JSON.stringify(result), signal:AbortSignal.timeout(20_000)});
     if (!response.ok) throw new Error('Writing budget HTTP ' + response.status);
-    console.log(JSON.stringify(result));
+    return result;
   }
   // Expiration still runs when Monitoring is delayed or a budget write loses its ETag race.
-  const jobs = await Promise.allSettled([updateBudget(), cleanChatSlots(database, headers, now), cleanNotes(database, headers, now)]);
+  const tasks = [];
+  if (mode !== 'retention') tasks.push(updateBudget());
+  if (mode !== 'measure') tasks.push(cleanChatSlots(database, headers, now), cleanNotes(database, headers, now));
+  const jobs = await Promise.allSettled(tasks);
   const errors = jobs.filter(job => job.status === 'rejected').map(job => job.reason.message);
   if (errors.length) throw new Error(errors.join(' / '));
+  if (mode !== 'retention') return jobs[0].value;
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  run().catch(error => {console.error(error.message); process.exitCode = 1;});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { GOOGLE_ACCESS_TOKEN: token, FIREBASE_PROJECT: project, DATABASE_URL: database, CHAT_BUDGET_MODE: mode } = process.env;
+  run({token, project, database, mode}).then(result => {
+    if (result) console.log(JSON.stringify(result));
+  }).catch(error => {console.error(error.message); process.exitCode = 1;});
+}
