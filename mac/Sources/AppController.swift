@@ -565,6 +565,7 @@ final class AppController: NSObject, NSMenuDelegate {
         return menu
     }
     @objc private func openAnimalRoom() { showAnimalRoom(); animalRoom?.selectPet(menuPetKey == "animal2") }
+    @objc private func openPetWardrobe() { showAnimalRoom("dress") }
     @objc private func openAnimalCare() { showAnimalRoom("pets") }
     @objc private func openAnimalShop() { showAnimalRoom("food"); animalRoom?.selectPet(menuPetKey == "animal2") }
     @objc private func feedAnimal(_ sender: NSMenuItem) { feed(sender.tag) }
@@ -1149,8 +1150,21 @@ final class AppController: NSObject, NSMenuDelegate {
     private func openNextNote() {
         if let i = inbox.firstIndex(where: { $0.at == openNoteKey.at && $0.from == openNoteKey.from && $0.text == openNoteKey.text }) , let next = inbox.indices.dropFirst(i + 1).first(where: { noteSender == nil || senderKey(inbox[$0]) == noteSender }) { openNote(next, sender: noteSender) }
     }
-    @objc private func openNoteItem(_ sender: NSMenuItem) { if let (n, filter) = sender.representedObject as? (FriendInteractions.Received, String?),
-        let i = inbox.firstIndex(where: { $0.at == n.at && $0.from == n.from && $0.id == n.id && $0.text == n.text }) { openNote(i, sender: filter) } }
+    @objc private func showInbox() {
+        let notes = inbox
+        let alert = NSAlert()
+        alert.messageText = "받은 쪽지"
+        let open = alert.addButton(withTitle: "쪽지 열기")
+        alert.addButton(withTitle: "닫기")
+        let panel = InboxList(notes)
+        alert.accessoryView = panel
+        open.isEnabled = !notes.isEmpty
+        panel.open = { open.performClick(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn, let n = panel.selected,
+              let i = inbox.firstIndex(where: { $0.at == n.at && $0.from == n.from && $0.id == n.id && $0.text == n.text }) else { return }
+        openNote(i, sender: panel.sender)
+    }
 
     /// 쪽지 남기기: written by hand, up to the room's 20 characters with noteMark.
     @objc private func leaveNote(_ sender: NSMenuItem) {
@@ -1366,26 +1380,10 @@ final class AppController: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: title, action: nil, keyEquivalent: ""); entry.submenu = sub; menu.addItem(entry)
         }
         menu.addItem(item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)))
-        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫", #selector(openAnimalRoom)), item("캐릭터", #selector(switchLook)),
+        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)),
                      item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop))])
         let notes = inbox, unread = notes.filter { !$0.read }.count
-        let notesItem = NSMenuItem(title: unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", action: nil, keyEquivalent: "")
-        let filters = NSMenu(); notesItem.submenu = filters
-        func addFilter(_ label: String, _ sender: String?) {
-            let filter = NSMenuItem(title: label, action: nil, keyEquivalent: ""), entries = NSMenu()
-            filter.submenu = entries; filters.addItem(filter)
-            for n in notes where sender == nil || senderKey(n) == sender {
-                let row = item("\(n.read ? "" : "● ")\(n.from) · \(n.text)", #selector(openNoteItem(_:)))
-                row.representedObject = (n, sender); entries.addItem(row)
-            }
-        }
-        if notes.isEmpty { filters.addItem(NSMenuItem(title: "최근 7일 동안 받은 쪽지가 없어요", action: nil, keyEquivalent: "")) }
-        else {
-            addFilter("전체", nil)
-            for friends in Dictionary(grouping: notes, by: senderKey).values.sorted(by: { $0.last!.from < $1.last!.from }) {
-                if let last = friends.last { addFilter(last.from, senderKey(last)) }
-            }
-        }
+        let notesItem = item(unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", #selector(showInbox))
         group("기록", [item("공부 기록", #selector(showStats)), notesItem])
 
         let share = NSMenu()
@@ -1773,7 +1771,7 @@ final class AppController: NSObject, NSMenuDelegate {
         alert.messageText = title
         alert.informativeText = prompt
         let send = alert.addButton(withTitle: title == "쪽지 남기기" ? "보내기" : "확인")
-        if title == "쪽지 남기기" { send.keyEquivalent = "" }
+        send.keyEquivalent = "\r"
         alert.addButton(withTitle: "취소")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
         field.stringValue = value
@@ -1842,5 +1840,54 @@ final class Hotkeys {
                                          GetApplicationEventTarget(), 0, &ref)
         if status == noErr { refs.append(ref) }
         return status == noErr
+    }
+}
+
+private final class InboxList: NSView, NSTableViewDataSource, NSTableViewDelegate {
+    typealias Note = FriendInteractions.Received
+    private let notes: [Note]
+    private let filter = NSPopUpButton()
+    private let table = NSTableView()
+    private var visibleNotes: [Note] = []
+    var open: (() -> Void)?
+    var selected: Note? { visibleNotes.indices.contains(table.selectedRow) ? visibleNotes[table.selectedRow] : nil }
+    var sender: String? { filter.selectedItem?.representedObject as? String }
+    private static func key(_ n: Note) -> String { n.id.isEmpty ? "name/" + n.from : "id/" + n.id }
+
+    init(_ notes: [Note]) {
+        self.notes = notes
+        super.init(frame: NSRect(x:0,y:0,width:372,height:246))
+        filter.frame = NSRect(x:0,y:214,width:372,height:28)
+        filter.addItem(withTitle:"전체")
+        for group in Dictionary(grouping:notes,by:Self.key).values.sorted(by: { $0.last!.from < $1.last!.from }) {
+            guard let n = group.last else { continue }
+            let item = NSMenuItem(title:n.from,action:nil,keyEquivalent:"")
+            item.representedObject = Self.key(n); filter.menu?.addItem(item)
+        }
+        filter.target = self; filter.action = #selector(reloadRows); addSubview(filter)
+        let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:372,height:208))
+        scroll.hasVerticalScroller = true
+        let column = NSTableColumn(identifier:NSUserInterfaceItemIdentifier("note"))
+        column.width = 350; table.addTableColumn(column); table.headerView = nil
+        table.delegate = self; table.dataSource = self; table.rowHeight = 27
+        table.target = self; table.doubleAction = #selector(openRow)
+        scroll.documentView = table; addSubview(scroll); reloadRows()
+        if notes.isEmpty {
+            let empty = NSTextField(labelWithString:"최근 7일 동안 받은 쪽지가 없어요")
+            empty.alignment = .center; empty.frame = NSRect(x:0,y:90,width:372,height:24); addSubview(empty)
+        }
+    }
+    required init?(coder: NSCoder) { nil }
+    @objc private func reloadRows() {
+        visibleNotes = notes.reversed().filter { sender == nil || Self.key($0) == sender }
+        table.reloadData()
+        if !visibleNotes.isEmpty { table.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false) }
+    }
+    @objc private func openRow() { if table.clickedRow >= 0 { open?() } }
+    func numberOfRows(in tableView: NSTableView) -> Int { visibleNotes.count }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let n = visibleNotes[row]
+        let label = NSTextField(labelWithString:"\(n.read ? "" : "● ")\(n.from)   \(n.text)")
+        label.font = PixelTheme.font(13); label.lineBreakMode = .byTruncatingTail; return label
     }
 }

@@ -372,7 +372,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 14"
                 },
                 "$other": {
                   ".validate": false
@@ -396,7 +396,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 14"
                 },
                 "$other": {
                   ".validate": false

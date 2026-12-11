@@ -104,6 +104,10 @@ final class Customization: Equatable {
               let colors = art["colors"] as? [String: String], let hex = colors[part], let rgb = Int(hex.dropFirst(), radix: 16) else { return nil }
         return Sprites.color(rgb)
     }
+    func boardColor(_ part: String) -> NSColor? {
+        guard let colors = worn("board")?["colors"] as? [String:String], let hex = colors[part], let rgb = Int(hex.dropFirst(),radix:16) else { return themeColor(part) }
+        return Sprites.color(rgb)
+    }
     /// A theme brings its own floor (`fill`, `seam`); the light-wood floor is the usual classroom's.
     static func drawFloor(_ rect: NSRect,_ scale: CGFloat,_ light: Bool, fill: NSColor? = nil, seam: NSColor? = nil, tile: [String]? = nil) {
         (fill ?? Sprites.color(light ? 0xEFDCB9 : 0xDEC7A5)).setFill();rect.fill()
@@ -131,9 +135,6 @@ final class Customization: Equatable {
         Sprites.color(0xC29D74).setFill();NSRect(x:rect.minX,y:rect.minY-2*scale,width:rect.width,height:scale).fill()
     }
     var floorTile: [String]? { value("floor")>1 ? layers("floor").first?.grid : nil }
-    func drawBoardEdge(_ look: Look,_ x: CGFloat,_ y: CGFloat,_ scale: CGFloat) {
-        Sprites.draw(layers:layers("board"),look,left:x,top:y,scale:scale)
-    }
     func drawClock(_ look: Look,_ x: CGFloat,_ y: CGFloat,_ scale: CGFloat,_ date: Date) {
         let parts=Calendar.current.dateComponents([.hour,.minute],from:date),art=layers("clock",clock:date)
         if art.isEmpty {Sprites.drawClock(parts.hour ?? 0,parts.minute ?? 0,left:x,top:y,scale:scale);return}
@@ -150,7 +151,7 @@ final class Customization: Equatable {
                 grid=Self.resize(grid,Int(rect.width/unit)+14,key == "window" ? Int(rect.height/unit)+6 : 10)
                 x-=7*unit;y-=3*unit
             }
-            if key == "wall" || key == "wallLeft" {let standing=grid.count>24;if standing && pixel>0 {size=pixel};x=rect.maxX+CGFloat(standing ? max(Int(rect.width/size*0.194)+2-Array(grid[0]).count,-20) : 8)*size;if key == "wallLeft" { x=rect.minX-CGFloat(grid[0].count)*size-(x-rect.maxX) };y=standing ? rect.maxY+CGFloat(17-grid.count)*size : y+24*size}
+            if key == "wall" || key == "wallLeft" {let standing=grid.count>24;if standing && pixel>0 {size=pixel};x=rect.maxX+CGFloat(standing ? max(Int(rect.width/size*0.194)+2-Array(grid[0]).count,-20) : 8)*size;if key == "wallLeft" { x=rect.minX-CGFloat(grid[0].count)*size-(x-rect.maxX) };y=standing ? rect.maxY+CGFloat(17-grid.count)*size : y+2*size}
             if key == "hangingPlant" {x=rect.maxX-4*unit;y+=2*unit}
             if key == "lights" {for row in grid.indices {let cells=Array(grid[row]);for col in cells.indices where cells[col] == "Y" && (col==0 || cells[col-1] != "Y") && (row==0 || Array(grid[row-1])[col] != "Y") {
                 NSColor(calibratedRed:1,green:214.0/255,blue:100.0/255,alpha:26.0/255).setFill()

@@ -848,7 +848,7 @@ final class PetWindow: NSPanel {
                 guard let other = meeting[m.partner] else { continue }
                 let hy = m.pet.atDesk.art.head[m.frame]?.y ?? 2
                 let kind = Animal.meet(unixNow,pair:0).kind
-                let a = m.deskX - (who >= Self.secondBase ? 22*scale : 0), b = other.deskX - (m.partner >= Self.secondBase ? 22*scale : 0)
+                let a = m.deskX - (who >= Self.secondBase ? CGFloat(Self.siblingGap)*scale : 0), b = other.deskX - (m.partner >= Self.secondBase ? CGFloat(Self.siblingGap)*scale : 0)
                 let cx = (a + b) / 2 + CGFloat(AnimalArt.deskX + (m.dx + other.dx) / 2 + AnimalArt.width / 2) * scale
                 if kind == 2 || kind == 4 {
                     let x = cx + CGFloat((sin((unixNow.truncatingRemainder(dividingBy:150)-3) * .pi)*7).rounded())*scale
@@ -1085,13 +1085,21 @@ final class PetWindow: NSPanel {
         return below ? box.maxY : box.minY
     }
 
+    private static let bubbleOrnaments = Dictionary(uniqueKeysWithValues:
+        Customization.categories.first { $0.key == "bubble" }!.art.compactMap { art -> (String, [String:Any])? in
+            guard art["edge"] != nil, let shape = art["shape"] as? String else { return nil }
+            return (shape, art)
+        })
+
     private static func drawBubbleFrame(_ box: NSRect, cx: CGFloat, tipY: CGFloat, fill: NSColor, below: Bool, shape: String) {
         // A chalkboard piece is dark with white words; a meaningful fill (blue = mine, yellow = a note) moves to its frame.
         let board = shape == "board", plain = fill.isEqual(NSColor.white)
         let inside = board ? NSColor(srgbRed: 0x2F / 255.0, green: 0x5D / 255.0, blue: 0x50 / 255.0, alpha: 1) : fill
-        let edge = board ? (plain ? NSColor(srgbRed: 0x8B / 255.0, green: 0x5E / 255.0, blue: 0x3C / 255.0, alpha: 1) : fill) : shape == "heart" ? NSColor(srgbRed: 0xF0 / 255.0, green: 0x5A / 255.0, blue: 0x8C / 255.0, alpha: 1) : PetWindow.ink
+        let ornament = bubbleOrnaments[shape]
+        let accent = (ornament?["edge"] as? String).flatMap { Int($0.dropFirst(),radix:16) }.map { Sprites.color($0) }
+        let edge = accent ?? (board ? (plain ? NSColor(srgbRed: 0x8B / 255.0, green: 0x5E / 255.0, blue: 0x3C / 255.0, alpha: 1) : fill) : shape == "heart" ? NSColor(srgbRed: 0xF0 / 255.0, green: 0x5A / 255.0, blue: 0x8C / 255.0, alpha: 1) : PetWindow.ink)
         let width: CGFloat = board || shape == "heart" ? 2.5 : 1.5
-        let radius = shape == "memo" || board ? 0.5 : shape == "cloud" ? box.height / 2 : min(box.height / 2, 12)
+        let radius = shape == "memo" || board ? 0.5 : shape == "cloud" ? box.height / 2 : min(box.height / 2, CGFloat(ornament?["radius"] as? Int ?? 12))
 
         let outline = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
         outline.lineWidth = width
@@ -1121,6 +1129,10 @@ final class PetWindow: NSPanel {
             tail.lineWidth = width
             tail.fill()
             tail.stroke()
+        }
+        if let ornament {
+            let grid = Customization.grid(ornament), unit: CGFloat = 1.45
+            Sprites.drawPlain([Sprites.Layer(grid,0,0)],left:box.maxX-CGFloat(grid[0].count)*unit,top:box.minY-2,scale:unit)
         }
         if shape == "memo" { // a folded top-right corner
             let f: CGFloat = 7
@@ -1358,15 +1370,14 @@ final class PetWindow: NSPanel {
         // Square wooden corners, lit along the top like everything else in the room.
         PetWindow.ink.setFill()
         frame.insetBy(dx: -max(1, scale / 3), dy: -max(1, scale / 3)).fill()
-        (themed("wood") ?? PetWindow.wood).setFill()
+        (look.customization?.boardColor("wood") ?? PetWindow.wood).setFill()
         frame.fill()
-        (themed("woodLit") ?? PetWindow.woodLit).setFill()
+        (look.customization?.boardColor("woodLit") ?? PetWindow.woodLit).setFill()
         NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(1, scale / 2)).fill()
-        (themed("slate") ?? PetWindow.slate).setFill()
+        (look.customization?.boardColor("slate") ?? PetWindow.slate).setFill()
         slate.fill()
-        (themed("woodDark") ?? PetWindow.woodDark).setFill()
+        (look.customization?.boardColor("woodDark") ?? PetWindow.woodDark).setFill()
         NSRect(x: frame.minX + 20, y: frame.maxY - 2, width: frame.width - 40, height: 5).fill()
-        look.customization?.drawBoardEdge(look,frame.minX+2,frame.minY,max(1,scale/2))
         let trayTop = frame.maxY - 2
         PetWindow.chalk.setFill()
         NSRect(x: frame.maxX - 58, y: trayTop - 2, width: 13, height: 2).fill()
@@ -1549,6 +1560,7 @@ final class PetWindow: NSPanel {
     /// Pats in a row on each, and when the last run of them set off its trick.
     private var patRun = Array(repeating: 0, count: PetWindow.secondBase + PetWindow.maxCells + 1)
     private var trickAt = Array(repeating: -99.0, count: PetWindow.secondBase + PetWindow.maxCells + 1)
+    private static let siblingGap = 29
     private var unixNow: Double { clock().timeIntervalSince1970 }
     /// My pet is at the desk while I am: studying, resting, or standing up to tell me something. On a visit it waits there.
     private var myAnimalHere: Bool { (mood == .studying || mood == .dozing || mood == .notifying) && arrivalTick < 0 }
@@ -1558,6 +1570,12 @@ final class PetWindow: NSPanel {
         let t = unixNow
         var pet = a.atDesk
         var pose = Animal.pose(t, seed: seed, mode: mode, sinceFed: t - Double(pet.fedAt), sincePat: t - pattedAt[who], hungry: pet.hunger(Int64(t)) == 2, focus: focus)
+        let owner = who >= Self.secondBase ? who - Self.secondBase : who
+        let hasSibling = owner == Self.minePet ? secondAnimal != nil : seatNow[owner]?.secondAnimal != nil
+        if pose.dx != 0 && hasSibling {
+            pose.dx = pose.dx * 3 / 2
+            if who >= Self.secondBase { pose.dx = -pose.dx; if pose.frame.hasPrefix("walk") { pose.left.toggle() } }
+        }
         if let met = meeting[who] { pose = (met.frame, met.dx, met.left) }
         if t - trickAt[who] >= 0 && t - trickAt[who] < 2 && !pose.frame.hasPrefix("eat") { pose.frame = Int64((t * 4).rounded(.down)) % 2 == 0 ? "actA" : "actB"; pose.left = false }
         let eating = pose.frame.hasPrefix("eat")
@@ -1587,7 +1605,7 @@ final class PetWindow: NSPanel {
             consider(Self.minePet,myCell,Self.nameSeed(myName()),own)
             if let second = secondAnimal { consider(Self.secondBase+Self.minePet,myCell,Self.nameSeed(myName())+17,second) }
         }
-        func origin(_ index: Int) -> CGFloat { free[index].deskX - (free[index].who >= Self.secondBase ? 22*scale : 0) }
+        func origin(_ index: Int) -> CGFloat { free[index].deskX - (free[index].who >= Self.secondBase ? CGFloat(Self.siblingGap)*scale : 0) }
         var pairs: [(Int,Int)] = []
         for i in free.indices { for j in free.indices where free[i].row == free[j].row && abs(free[i].column-free[j].column)<=1 && origin(i)<origin(j) { pairs.append((i,j)) } }
         guard !pairs.isEmpty else { return }
@@ -1602,7 +1620,7 @@ final class PetWindow: NSPanel {
     }
     private func drawAnimal(_ a: Animal, deskX: CGFloat, seed: Int, mode: Int, who: Int) {
         let pose = animalPose(a, seed: seed, mode: mode, who: who)
-        let x = deskX + CGFloat(AnimalArt.deskX - (who >= Self.secondBase ? 22 : 0)) * scale, y = floorY + CGFloat(AnimalArt.deskY) * scale
+        let x = deskX + CGFloat(AnimalArt.deskX - (who >= Self.secondBase ? Self.siblingGap : 0)) * scale, y = floorY + CGFloat(AnimalArt.deskY) * scale
         if pose.pet.bed == 0 && a.atDesk.bed != 0 { Sprites.drawPlain(AnimalArt.layers(a.atDesk, "sit", body: false), left: x, top: y, scale: scale) }
         AnimalArt.drawDesk(pose.pet, pose.frame, left: x + CGFloat(pose.dx) * scale, top: y, scale: scale, bowl: pose.bowl, food: pose.food, twinkle: pose.twinkle, facingLeft: pose.left)
         for heart in Animal.patHearts(unixNow - pattedAt[who]) {
@@ -1633,7 +1651,7 @@ final class PetWindow: NSPanel {
     func animalUnder(_ p: NSPoint) -> Int {
         func on(_ a: Animal, _ cell: Int, _ seed: Int, _ mode: Int, _ who: Int) -> Bool {
             let pose = animalPose(a, seed: seed, mode: mode, who: who)
-            let px = Int(floor((p.x - cellX(cell)) / scale)) - AnimalArt.deskX - pose.dx + (who >= Self.secondBase ? 22 : 0), py = Int(floor((p.y - baseFloor - CGFloat(rowOf(cell)) * rowDrop) / scale)) - AnimalArt.deskY
+            let px = Int(floor((p.x - cellX(cell)) / scale)) - AnimalArt.deskX - pose.dx + (who >= Self.secondBase ? Self.siblingGap : 0), py = Int(floor((p.y - baseFloor - CGFloat(rowOf(cell)) * rowDrop) / scale)) - AnimalArt.deskY
             return AnimalArt.hit(pose.pet, pose.frame, px, py, bowl: pose.bowl, left: pose.left)
         }
         for i in (0..<Self.maxCells).sorted(by: { rowOf($0) > rowOf($1) }) {

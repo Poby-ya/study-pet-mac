@@ -356,7 +356,7 @@ enum Sprites {
     }
 
     /// The bag on its hook, in the bag colour; a chosen shape (`bagShape`) keeps the backpack's 8x12 box.
-    private static func bagArt(_ look: Look) -> [String] {
+    static func bagArt(_ look: Look) -> [String] {
         let tint = String(Array("ztgprV")[look.bag])
         return (look.customization?.worn("bagShape").map { Customization.grid($0) } ?? art("Bag")).map { $0.replacingOccurrences(of: "M", with: tint).replacingOccurrences(of: "H", with: "i") }
     }

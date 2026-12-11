@@ -42,6 +42,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
     private let minutes: Int
     private var group = "character", part = 0, detail = "hair"
     private var tabs: [(String, ClosureButton)] = []
+    private let hand = NSPopUpButton(), skin = NSPopUpButton()
     private var ownedOnly = false
     private let preview = NSImageView()
     private let pinned = AppearanceContent()
@@ -74,7 +75,12 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             tab.frame.origin = NSPoint(x:tabX,y:9); tabX += tab.frame.width + 6
             bar.addSubview(tab); tabs.append((key,tab))
         }
-        preview.frame = NSRect(x: 0, y: 48, width: width, height: 230); preview.imageScaling = .scaleNone
+        hand.addItems(withTitles:["오른손","왼손"]); skin.addItems(withTitles:["피부 · 우윳빛","피부 · 복숭아","피부 · 구릿빛","피부 · 밤색"])
+        for (popup, x, w) in [(hand,width-194,CGFloat(78)),(skin,width-114,CGFloat(104))] {
+            popup.frame = NSRect(x:x,y:9,width:w,height:28); popup.font = PixelTheme.smallFont()
+            popup.target = self; popup.action = #selector(basicChanged(_:)); bar.addSubview(popup)
+        }
+        preview.frame = NSRect(x: 0, y: 48, width: width, height: max(132,min(190,height/4))); preview.imageScaling = .scaleNone
         preview.wantsLayer = true; preview.layer?.backgroundColor = Sprites.color(0xF6EEDF).cgColor; root.addSubview(preview)
         scroll.frame = NSRect(x: 0, y: 282, width: width, height: height - 282 - 76); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         scroll.documentView = body; root.addSubview(scroll); root.addSubview(pinned)
@@ -144,21 +150,12 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         pinned.subviews.forEach { $0.removeFromSuperview() }
         body.subviews.forEach { $0.removeFromSuperview() }
         var y: CGFloat = 8
-        func toggle(_ title: String, _ index: Int, _ labels: [String], at x: CGFloat, width w: CGFloat) {
-            let l = NSTextField(labelWithString: title); l.font = PixelTheme.smallFont(12); l.frame = NSRect(x: x, y: y + 4, width: 60, height: 20); pinned.addSubview(l)
-            let t: NSSegmentedControl
-            if index == 7 {
-                let images = [0xFFF4EC, 0xFFE0C8, 0xD2A17C, 0x83523E].map { color in NSImage(size: NSSize(width: 28, height: 16), flipped: true) { rect in Sprites.color(color).setFill(); rect.fill(); return true } }
-                t = NSSegmentedControl(images: images, trackingMode: .selectOne, target: self, action: #selector(toggleChanged(_:))); t.selectedSegment = [1, 0, 2, 3].firstIndex(of: values[index]) ?? 0
-            } else { t = NSSegmentedControl(labels: labels, trackingMode: .selectOne, target: self, action: #selector(toggleChanged(_:))); t.selectedSegment = values[index] }
-            t.tag = index; t.frame = NSRect(x: x + 60, y: y, width: w, height: 28); pinned.addSubview(t)
-        }
+        hand.isHidden = group != "character"; skin.isHidden = hand.isHidden
+        hand.selectItem(at:values[10]); skin.selectItem(at:[1,0,2,3].firstIndex(of:values[7]) ?? 0)
         if group == "character" {
-            let owned = ClosureButton("보유만 보기",checkbox:true,on:ownedOnly) { [weak self] in self?.ownedOnly.toggle(); self?.rebuild() }
-            owned.frame.origin = NSPoint(x: 274,y:y+34)
-            pinned.addSubview(owned)
-            toggle("캐릭터", 13, ["남자", "여자"], at: 16, width: 110); toggle("쓰는 손", 10, ["오른손", "왼손"], at: 200, width: 120); y += 34
-            toggle("피부색", 7, [], at: 16, width: 170); y += 36
+            let owned = ClosureButton("보유만",checkbox:true,on:ownedOnly) { [weak self] in self?.ownedOnly.toggle(); self?.rebuild() }
+            owned.setAccessibilityLabel("보유만 보기")
+            owned.frame.origin = NSPoint(x:width-owned.frame.width-12,y:y); pinned.addSubview(owned)
         }
         let all = parts(); part = min(part, all.count - 1)
         var x: CGFloat = 16
@@ -170,7 +167,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             }
             chip.bezelStyle = .recessed; chip.state = i == part ? .on : .off; chip.setButtonType(.pushOnPushOff); chip.state = i == part ? .on : .off
             chip.font = PixelTheme.font()
-            if x + chip.frame.width > width - 16 { x = 16; y += 28 }
+            if x + chip.frame.width > width - (group == "character" ? 82 : 16) { x = 16; y += 28 }
             chip.frame.origin = NSPoint(x: x, y: y); pinned.addSubview(chip); x += chip.frame.width + 6
         }
         y += 34
@@ -183,7 +180,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         let captionWidth = sections.flatMap { $0.options }.map {
             ceil(($0.title as NSString).size(withAttributes: [.font: PixelTheme.smallFont()]).width)
         }.max() ?? 0
-        let cellSize = NSSize(width: max(100, captionWidth + 16), height: 120)
+        let cellSize = NSSize(width: max(87, captionWidth + 12), height: 96)
         let columns = max(1, Int((width - 24) / (cellSize.width + 8)))
         for section in sections {
             if sections.count > 1 {
@@ -221,7 +218,11 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         status.stringValue = cost > balance ? "별이 \(AnimalShop.star)\((cost - balance).formatted()) 모자라요 (내 별 \(AnimalShop.star)\(balance.formatted()))" : "내 별 \(AnimalShop.star)\(balance.formatted())"
         status.textColor = cost > balance ? Sprites.color(0xC03A3A) : Planner.ink
     }
-    @objc private func toggleChanged(_ sender: NSSegmentedControl) { values[sender.tag] = sender.tag == 7 ? [1, 0, 2, 3][sender.selectedSegment] : sender.selectedSegment; if values[13] == 0 && values[4] >= 4 { values[4] = 0 }; rebuild() }
+    @objc private func basicChanged(_ sender: NSPopUpButton) {
+        if sender === hand { values[10] = hand.indexOfSelectedItem }
+        else { values[7] = [1,0,2,3][skin.indexOfSelectedItem] }
+        rebuild(preserveScroll:true)
+    }
     private func read() -> Look { let extra = "0" + String(values[7]) + "0" + String(values[9]) + String(values[10]) + "0" + String(values[12]) + String(ribbon); return custom.legacyLook(Look(girl: values[13] == 1, values[0], values[1], values[2], values[3], values[4], values[5]).withExtras(extra)) }
 
     /// One desk with its sitter (columns 0..59, rows 0..40 of the drawing, a tall hat included), or the room.
@@ -313,7 +314,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         let slot = String((o.key ?? sectionKey ?? "").prefix { !$0.isNumber })
         if slot == "plate" || slot == "bubble" { return displaySample(NSSize(width:96,height:64),slot:slot) }
         let look = read()
-        let art: [String]? = slot == "cup" ? Sprites.drinkArt(look,.mug) : custom.worn(slot).map(Customization.grid)
+        let art: [String]? = slot == "cup" ? Sprites.drinkArt(look,.mug) : ["bg","bagShape"].contains(slot) ? Sprites.bagArt(look) : custom.worn(slot).map(Customization.grid)
         if slot != "theme", group == "classroom" || group == "desk" || slot == "aura", let grid = art {
             let cell = max(1, floor(min(90 / CGFloat(grid[0].count),58 / CGFloat(grid.count))))
             let image = NSImage(size: NSSize(width: 96, height: 64), flipped: true) { rect in

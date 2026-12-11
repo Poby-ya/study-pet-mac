@@ -287,7 +287,7 @@ final class AnimalStage: NSView {
         let night = Self.dark(wallpaper)
         Self.paintRoom(w: w, h: h, floorY: floorY, wall: wallpaper, ground: AnimalArt.item("floor", decor[1]))
 
-        let size = min(h * 0.88, w * (companion == nil ? 0.74 : 0.48))
+        let size = min(h * 0.88, w * (companion == nil ? 0.74 : 0.46))
         let lift: CGFloat = h > size * 1.22 ? 1.13 : 1.03
         var box = NSRect(x: (companion == nil ? w / 2 : w * (secondSelected ? 0.72 : 0.28)) - size / 2, y: h - size * lift, width: size, height: size)
         let stationary = box
@@ -308,7 +308,7 @@ final class AnimalStage: NSView {
             }
             if playing {
                 let dir: CGFloat = secondSelected ? -1 : 1, sway = CGFloat(sin(t*4))
-                box.origin.x += dir*CGFloat(play.leftDx)*size/135; companionBox.origin.x += dir*CGFloat(play.rightDx)*size/70
+                box.origin.x += dir*CGFloat(play.leftDx)*size/84; companionBox.origin.x += dir*CGFloat(play.rightDx)*size/50
                 if play.kind == 3 { box.origin.x += sway*size*0.08; companionBox.origin.x += sway*size*0.08 }
                 if play.kind == 5 && decor[5] != 0 { companionBox.origin.y += max(0,sway)*size*0.14 }
                 if play.kind == 1 { box.origin.y -= abs(sway)*size*0.06; companionBox.origin.y -= abs(sway)*size*0.06 }
