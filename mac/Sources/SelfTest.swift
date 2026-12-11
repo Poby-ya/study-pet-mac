@@ -251,6 +251,8 @@ enum SelfTest {
         check(LookShop.spent() == 300 && AnimalShop.balance(rich) == before - 300 && appearance.testSelected.customization?.on("hat") == true, "looks: buying takes the stars and wears it")
         check(LookShop.buy(LookShop.worn(appearance.testSelected.customization!, appearance.testSelected), minutes: rich) && LookShop.spent() == 300, "looks: what is owned is never paid twice")
         appearance.testGroup("desk"); if let content = appearance.contentView { save(capture(content),out,"appearance-desk.png") }
+        appearance.testGroup("desk",part:appearance.testPartTitles().firstIndex(of:"가방") ?? 0)
+        check(appearance.testCells.contains { $0.caption == "가방 색 1" && $0.image != nil }, "looks: bag colour is previewed on the bag")
         appearance.testGroup("desk",part:appearance.testPartTitles().firstIndex(of:"음료") ?? 0)
         check(appearance.testCells.contains { $0.caption == "레몬 에이드" } &&
               appearance.testCells.contains { $0.caption == "마시멜로 코코아" }, "looks: new drinks appear in the cup gallery")

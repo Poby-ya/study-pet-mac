@@ -22,7 +22,8 @@ final class LookCell: NSView {
             image.draw(in: NSRect(x: box.midX - w / 2, y: box.midY - h / 2, width: w, height: h))
         }
         let center = NSMutableParagraphStyle(); center.alignment = .center; center.lineBreakMode = .byTruncatingTail
-        (caption as NSString).draw(in: NSRect(x: 4, y: bounds.height - 42, width: bounds.width - 8, height: 18), withAttributes: [.font: PixelTheme.smallFont(), .foregroundColor: Planner.ink, .paragraphStyle: center])
+        let captionFont = PixelTheme.smallFont((caption as NSString).size(withAttributes:[.font:PixelTheme.smallFont()]).width <= bounds.width-8 ? 11 : 10)
+        (caption as NSString).draw(in: NSRect(x: 4, y: bounds.height - 42, width: bounds.width - 8, height: 18), withAttributes: [.font: captionFont, .foregroundColor: Planner.ink, .paragraphStyle: center])
         let noteColor = trying ? pink : worn ? PetText.board : note.hasPrefix(AnimalShop.star) ? Sprites.color(0xB07A10) : Sprites.color(0x8A8076)
         (note as NSString).draw(in: NSRect(x: 4, y: bounds.height - 24, width: bounds.width - 8, height: 18), withAttributes: [.font: PixelTheme.smallFont(), .foregroundColor: noteColor, .paragraphStyle: center])
     }
@@ -76,7 +77,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             bar.addSubview(tab); tabs.append((key,tab))
         }
         hand.addItems(withTitles:["오른손","왼손"]); skin.addItems(withTitles:["피부 · 우윳빛","피부 · 복숭아","피부 · 구릿빛","피부 · 밤색"])
-        for (popup, x, w) in [(hand,width-194,CGFloat(78)),(skin,width-114,CGFloat(104))] {
+        for (popup, x, w) in [(hand,width-228,CGFloat(80)),(skin,width-144,CGFloat(132))] {
             popup.frame = NSRect(x:x,y:9,width:w,height:28); popup.font = PixelTheme.smallFont()
             popup.target = self; popup.action = #selector(basicChanged(_:)); bar.addSubview(popup)
         }
@@ -153,7 +154,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         hand.isHidden = group != "character"; skin.isHidden = hand.isHidden
         hand.selectItem(at:values[10]); skin.selectItem(at:[1,0,2,3].firstIndex(of:values[7]) ?? 0)
         if group == "character" {
-            let owned = ClosureButton("보유만",checkbox:true,on:ownedOnly) { [weak self] in self?.ownedOnly.toggle(); self?.rebuild() }
+            let owned = ClosureButton("보유만 보기",checkbox:true,on:ownedOnly) { [weak self] in self?.ownedOnly.toggle(); self?.rebuild() }
             owned.setAccessibilityLabel("보유만 보기")
             owned.frame.origin = NSPoint(x:width-owned.frame.width-12,y:y); pinned.addSubview(owned)
         }
@@ -167,7 +168,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             }
             chip.bezelStyle = .recessed; chip.state = i == part ? .on : .off; chip.setButtonType(.pushOnPushOff); chip.state = i == part ? .on : .off
             chip.font = PixelTheme.font()
-            if x + chip.frame.width > width - (group == "character" ? 82 : 16) { x = 16; y += 28 }
+            if x + chip.frame.width > width - (group == "character" ? 96 : 16) { x = 16; y += 28 }
             chip.frame.origin = NSPoint(x: x, y: y); pinned.addSubview(chip); x += chip.frame.width + 6
         }
         y += 34
@@ -177,11 +178,9 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         y = 8
         let have = LookShop.owned()
         let sections = all[part].sections
-        let captionWidth = sections.flatMap { $0.options }.map {
-            ceil(($0.title as NSString).size(withAttributes: [.font: PixelTheme.smallFont()]).width)
-        }.max() ?? 0
-        let cellSize = NSSize(width: max(87, captionWidth + 12), height: 96)
-        let columns = max(1, Int((width - 24) / (cellSize.width + 8)))
+        let available = scroll.contentSize.width - 24
+        let columns = max(1, Int((available + 8) / 108))
+        let cellSize = NSSize(width:floor((available + 8) / CGFloat(columns)) - 8,height:96)
         for section in sections {
             if sections.count > 1 {
                 let heading = NSTextField(labelWithString: section.title)

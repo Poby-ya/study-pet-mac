@@ -8,8 +8,8 @@ enum LookShop {
         [("hc", "머리색", Look.hairColors), ("tc", "상의 색", Look.topColors), ("bt", "하의", Look.bottoms), ("rb", "리본", Look.ribbons), ("sl", "소매", 4), ("bg", "가방 색", 4)]
     static func price(_ key: String) -> Int {
         guard let at = key.firstIndex(where: { $0.isNumber }), at != key.startIndex, let value = Int(key[at...]), value != 0 else { return 0 }
-        if key == "hair19" { return 0 } // Refund a retired style when calculating spent stars.
         let slot = String(key[..<at])
+        if slot == "hair", !Customization.categories.first(where: { $0.key == "hair" })!.values.contains(value) { return 0 }
         return slot == "desk" || slot == "theme" ? 600 : slot == "hair" || slot == "top" || slot == "fabric" || parts.contains(where: { $0.key == slot }) ? 100 : 300
     }
     private static func entries(_ text: String) -> [String] { text.split(separator: ",").map(String.init) }
