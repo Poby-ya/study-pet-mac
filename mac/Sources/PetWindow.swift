@@ -1305,8 +1305,9 @@ final class PetWindow: NSPanel {
         NSGraphicsContext.restoreGraphicsState()
     }
 
-    private func drawWallClock(_ now: Date, _ look: Look) {
-        let top = boardSpace + 10 + 12
+    private var liveLeftHangingBottom: CGFloat = 0
+    private func drawWallClock(_ now: Date, _ look: Look, leftBottom: CGFloat? = nil) {
+        let top = max(boardSpace + 22,leftBottom ?? liveLeftHangingBottom)
         if let c = look.customization { c.drawClock(look, 9, top, 2, now) }
         else { let date = Calendar.current.dateComponents([.hour, .minute], from: now); Sprites.drawClock(date.hour ?? 0, date.minute ?? 0, left: 9, top: top, scale: 2) }
     }
@@ -1358,8 +1359,9 @@ final class PetWindow: NSPanel {
         Customization.drawFloor(NSRect(x:card.minX,y:floorTop,width:card.width,height:card.maxY-floorTop),scale,look.customization?.on("floor") == true,fill:themed("floor"),seam:themed("seam"),tile:look.customization?.floorTile)
         // The room's lights go down at night so the desk lamps show; the window and garland stay bright.
         if sky == 0 { NSColor(srgbRed: 24.0 / 255, green: 28.0 / 255, blue: 58.0 / 255, alpha: 96.0 / 255).setFill(); card.fill(using: .sourceOver) }
-        drawWindow(sky: sky, season: season, scene: scene, drift: drift, look: look)
-        if withClock { drawWallClock(clock(), look) }
+        let leftBottom = drawWindow(sky: sky, season: season, scene: scene, drift: drift, look: look)
+        if bounds == nil { liveLeftHangingBottom = leftBottom }
+        if withClock { drawWallClock(clock(), look, leftBottom:leftBottom) }
         NSGraphicsContext.restoreGraphicsState()
         cardPath.lineWidth = 1
         Sprites.color(0xC9B89A).setStroke()
@@ -1449,11 +1451,11 @@ final class PetWindow: NSPanel {
         guard w >= 20, h >= 16 else { return nil }
         return NSRect(x: (2 + 14 + (wallWidth - CGFloat(w) * scale) / 2).rounded(.down), y: boardSpace + 10, width: CGFloat(w) * scale, height: CGFloat(h) * scale)
     }
-    private func drawWindow(sky: Int, season: Int, scene: Int, drift: Int, look: Look) {
-        guard let glass = windowRect() else { return }
+    private func drawWindow(sky: Int, season: Int, scene: Int, drift: Int, look: Look) -> CGFloat {
+        guard let glass = windowRect() else { return 0 }
         Sprites.drawWindow(Int(glass.width / scale), Int(glass.height / scale), sky: sky, season: season, left: glass.minX, top: glass.minY, scale: scale, scene: scene, drift: drift, frame: windowFrame)
         Sprites.drawMonthDecor(Int(glass.width / scale), sky: sky, season: season, month: Calendar.current.component(.month, from: clock()), left: glass.minX, top: glass.minY, scale: scale)
-        if let c = look.customization { c.drawWindowDecor(look, glass, pixel: scale) }
+        return look.customization?.drawWindowDecor(look, glass, pixel: scale) ?? 0
     }
     private func seasonNow(_ now: Date) -> Int {
         let stored = Int(Settings.get("season")) ?? -1

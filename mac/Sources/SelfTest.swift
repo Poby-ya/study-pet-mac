@@ -97,7 +97,11 @@ enum SelfTest {
         }
         for i in 0..<48 {
             let c=legacy.copy()
-            for (index,s) in Customization.categories.enumerated() {let minimum=s.optional && s.key != "lamp" ? 1 : 0;c.slots[s.key]!.enabled=true;c.slots[s.key]!.value=minimum+(i*7+index*3)%(s.count-minimum)}
+            for (index,s) in Customization.categories.enumerated() {
+                let valid = Array(s.values.dropFirst(s.optional && s.key != "lamp" ? 1 : 0))
+                c.slots[s.key]!.enabled = true
+                c.slots[s.key]!.value = valid[(i*7 + index*3) % valid.count]
+            }
             let look=c.legacyLook(Look(girl:i%2==0,2,1,1,2,i%2==0 ? 4 : 0,0).withExtras("00000007"))
             for (name,pose) in [("WriteA",Sprites.Pose.writeA),("DozeA",.dozeA),("WaveA",.waveA),("Empty",.empty)] {for laptop in [false,true] {
                 let d=Sprites.Decor(laptop:laptop,seed:7,away:pose == .empty,clock:date)
@@ -214,7 +218,7 @@ enum SelfTest {
         }, out, "laptop.png")
         // Buying looks (2026-12-09): the same prices and rules as Windows.
         check(LookShop.price("hat0") == 0 && LookShop.price("hat5") == 300 && LookShop.price("desk2") == 600 && LookShop.price("theme1") == 600
-              && LookShop.price("tc3") == 100 && LookShop.price("hair9") == 100 && LookShop.price("clock1") == 300, "looks: prices")
+              && LookShop.price("tc3") == 100 && LookShop.price("hair8") == 100 && LookShop.spent("hair9,hair11,hair12,hair13,hair19") == 0 && LookShop.price("clock1") == 300, "looks: prices")
         let allLooks = Customization.categories.flatMap { c in c.values.dropFirst().map { c.key + String($0) } } + LookShop.parts.flatMap { p in (1..<p.count).map { p.key + String($0) } }
         check(allLooks.joined(separator: ",").count <= 4096, "looks: everything bought fits a synced profile value")
         let merged = Set(LookShop.merge("~hat3,tc2", "~desk1,hat3").split(separator: ",").map(String.init))

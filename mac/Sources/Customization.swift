@@ -74,7 +74,9 @@ final class Customization: Equatable {
     /// The hat goes on over an earmuff's band, and hides a hairpin.
     func headLayers(_ x: Int,_ y: Int) -> [Sprites.Layer] { let covered=hatCut != nil;return ["head","ear","glasses","hat","neck","badge"].filter{!(covered && $0 == "head")}.flatMap{layers($0,x,y)} }
     func legacyLook(_ look: Look) -> Look {
-        var hair=value("hair");if hair>=8 {hair=Self.categories.first{$0.key == "hair"}!.art.first{$0["id"] as? Int == hair}!["base"] as! Int};let top=value("top")<9 ? value("top") : 0
+        let selectedHair = value("hair")
+        let hair = selectedHair < 8 ? selectedHair : (worn("hair")?["base"] as? Int ?? look.hair)
+        let top = value("top") < 9 ? value("top") : 0
         var e=Array(look.extra.prefix(7));e[0]=on("head") && value("head")==1 ? "2" : on("ear") && value("ear")==1 ? "3" : "0";e[2]=on("hat") && value("hat")<=2 ? Character(String(value("hat"))) : "0";e[5]="0"
         let mask=(look.additions & 1) | (on("hat") ? 4 : 0)
         return Look(girl:look.girl,hair,look.hairColor,top,look.topColor,look.bottom,look.ribbon).withExtras(String(e)+String(mask)).withCustomization(self)
@@ -142,7 +144,8 @@ final class Customization: Equatable {
         Sprites.draw(layers:[Sprites.Layer(grid,0,0)],look,left:x,top:y,scale:scale)
         if value("clock") != 2 {let face=Self.resize(Sprites.clockGrid(parts.hour ?? 0,parts.minute ?? 0),19,19);Sprites.draw(layers:[Sprites.Layer(face,6,5)],look,left:x,top:y,scale:scale)}
     }
-    func drawWindowDecor(_ look: Look, _ rect: NSRect, pixel: CGFloat) {
+    func drawWindowDecor(_ look: Look, _ rect: NSRect, pixel: CGFloat) -> CGFloat {
+        var leftBottom: CGFloat = 0
         let unit=max(1,min(rect.width/98,rect.height/32).rounded(.down))
         for key in ["window","wall","wallLeft","hangingPlant","lights"] {
             guard let layer=layers(key).first else {continue}
@@ -151,7 +154,20 @@ final class Customization: Equatable {
                 grid=Self.resize(grid,Int(rect.width/unit)+14,key == "window" ? Int(rect.height/unit)+6 : 10)
                 x-=7*unit;y-=3*unit
             }
-            if key == "wall" || key == "wallLeft" {let standing=grid.count>24;if standing && pixel>0 {size=pixel};x=rect.maxX+CGFloat(standing ? max(Int(rect.width/size*0.194)+2-Array(grid[0]).count,-20) : 8)*size;if key == "wallLeft" { x=rect.minX-CGFloat(grid[0].count)*size-(x-rect.maxX) };y=standing ? rect.maxY+CGFloat(17-grid.count)*size : y+2*size}
+            if key == "wall" || key == "wallLeft" {
+                let gap: CGFloat
+                if grid.count > 24 {
+                    if pixel > 0 { size = pixel }
+                    gap = CGFloat(max(Int(rect.width / size * 0.194) + 2 - grid[0].count, -20)) * size
+                    y = rect.maxY + CGFloat(17-grid.count) * size
+                } else {
+                    size = max(1,min(unit,floor((rect.minX-unit*6) / CGFloat(grid[0].count))))
+                    gap = max(3*unit,floor((rect.minX-CGFloat(grid[0].count)*size)/2))
+                    y += 2*unit
+                    if key == "wallLeft" { leftBottom = y + CGFloat(grid.count)*size + unit*3 }
+                }
+                x = key == "wallLeft" ? rect.minX-gap-CGFloat(grid[0].count)*size : rect.maxX+gap
+            }
             if key == "hangingPlant" {x=rect.maxX-4*unit;y+=2*unit}
             if key == "lights" {for row in grid.indices {let cells=Array(grid[row]);for col in cells.indices where cells[col] == "Y" && (col==0 || cells[col-1] != "Y") && (row==0 || Array(grid[row-1])[col] != "Y") {
                 NSColor(calibratedRed:1,green:214.0/255,blue:100.0/255,alpha:26.0/255).setFill()
@@ -161,5 +177,6 @@ final class Customization: Equatable {
             }}}
             Sprites.draw(layers:[Sprites.Layer(grid,0,0)],look,left:x,top:y,scale:size)
         }
+        return leftBottom
     }
 }

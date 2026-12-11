@@ -102,7 +102,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         func slot(_ key: String) -> Part {
             let s = Customization.categories.first { $0.key == key }!
             var p = Part(title: s.title, options: [])
-            if s.optional { p.options.append(Option(key: nil, title: key == "cup" ? "기본 음료" : "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false }, worn: { [unowned self] in !custom.on(key) })) }
+            if s.optional { p.options.append(Option(key: nil, title: key == "cup" ? "기본 음료" : key == "bagShape" ? "기본 가방" : "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false }, worn: { [unowned self] in !custom.on(key) })) }
             for value in s.values.dropFirst(s.optional ? 1 : 0) {
                 let name = s.art.first { ($0["id"] as? Int) == value }?["title"] as? String ?? Customization.baseTitle(key,value,girl:values[13] == 1)
                 p.options.append(Option(key: key + String(value), title: name,
