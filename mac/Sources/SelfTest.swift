@@ -81,7 +81,7 @@ enum SelfTest {
     private static func checkCustomization(_ out: URL) {
         let basic=Look(girl:true,2,1,1,2,4,0).withExtras("00000000"),legacy=Customization.legacy(Look(girl:true,2,1,1,2,4,0).withExtras("00000000"))
         let entries=Customization.categories.flatMap { s in s.art.map { (s,$0) } }
-        check(entries.count==258,"customization: exactly 258 wardrobe and room designs")
+        check(entries.count==264,"customization: exactly 264 wardrobe and room designs")
         let calendar=Calendar(identifier:.gregorian),date=calendar.date(from:DateComponents(year:2026,month:11,day:5,hour:20,minute:10))!
         var fixtures: [[String:Any]]=[]
         func flatten(_ layers: [Sprites.Layer]) -> [String] {var rows=Array(repeating:Array(repeating:Character("."),count:64),count:64);for l in layers {for (y,line) in l.grid.enumerated(){for (x,c) in line.enumerated() where c != "." {let xx=x+l.x,yy=y+l.y;if xx>=0 && xx<64 && yy>=0 && yy<64 {rows[yy][xx]=c}}}};return rows.map{String($0)}}
@@ -226,6 +226,11 @@ enum SelfTest {
         let appearance = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), classroom: classroom, minutes: rich)
         check(LookShop.owned().contains("tc2") && LookShop.spent() == 0 && AnimalShop.balance(rich) == before, "looks: what is worn is given free")
         if let content = appearance.contentView { content.layoutSubtreeIfNeeded(); save(capture(content),out,"appearance.png") }
+        appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"표시") ?? 0)
+        appearance.testCells.first { $0.caption == "구름 말풍선" }?.run()
+        check(appearance.testCells.contains { $0.caption == "꽃 명패" && $0.image != nil }, "looks: the display cards render their own styles")
+        if let content = appearance.contentView { save(capture(content),out,"appearance-display-styles.png") }
+        appearance.testReset()
         appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"상의 색") ?? 0)
         check(appearance.testCells.count == 26 && appearance.testCells.first(where:{$0.caption == "딸기우유"})?.worn == true,
               "looks: all 26 colours are available, with the original colour selected")
@@ -241,6 +246,10 @@ enum SelfTest {
         check(LookShop.spent() == 300 && AnimalShop.balance(rich) == before - 300 && appearance.testSelected.customization?.on("hat") == true, "looks: buying takes the stars and wears it")
         check(LookShop.buy(LookShop.worn(appearance.testSelected.customization!, appearance.testSelected), minutes: rich) && LookShop.spent() == 300, "looks: what is owned is never paid twice")
         appearance.testGroup("desk"); if let content = appearance.contentView { save(capture(content),out,"appearance-desk.png") }
+        appearance.testGroup("desk",part:appearance.testPartTitles().firstIndex(of:"컵") ?? 0)
+        check(appearance.testCells.contains { $0.caption == "레몬 에이드" } &&
+              appearance.testCells.contains { $0.caption == "마시멜로 코코아" }, "looks: new drinks appear in the cup gallery")
+        if let content = appearance.contentView { save(capture(content),out,"appearance-drinks.png") }
         appearance.testGroup("classroom"); if let content = appearance.contentView { save(capture(content),out,"appearance-classroom.png") }
         appearance.orderOut(nil)
         try? Settings.set("lookGranted", "")
@@ -1476,12 +1485,20 @@ enum SelfTest {
         }
         try? Settings.set("animalRoom", ""); try? Settings.set("animal2", liveLeft.code)
         let secondWardrobe = AnimalRoomWindow(minutes: { 9000 }, start: "dress")
-        func buttons(_ view: NSView) -> [NSButton] {
-            view.subviews.flatMap { sub in (sub as? NSButton).map { [$0] } ?? buttons(sub) }
+        func descendants(_ view: NSView) -> [NSView] {
+            view.subviews.flatMap { [$0] + descendants($0) }
         }
+        func buttons(_ view: NSView) -> [NSButton] { descendants(view).compactMap { $0 as? NSButton } }
+        func wardrobeColumns() -> Int {
+            let cards = descendants(secondWardrobe.contentView!).compactMap { $0 as? AnimalCell }
+            guard let first = cards.first, Set(cards.map { $0.frame.width }).count == 1 else { return 0 }
+            return cards.filter { $0.frame.minY == first.frame.minY }.count
+        }
+        check(wardrobeColumns() == 6, "pet room: the default wardrobe fits six equal-width cards across")
         secondWardrobe.setContentSize(NSSize(width: secondWardrobe.contentMinSize.width,
                                               height: secondWardrobe.contentView!.bounds.height))
         secondWardrobe.trying = ("hat", 5); secondWardrobe.build()
+        check(wardrobeColumns() == 5, "pet room: the narrow wardrobe fits five cards across")
         let titles = ["펫 코디", "방 꾸미기", "코디 도구 ▾", "둘째 펫으로"]
         let controls = buttons(secondWardrobe.contentView!).filter { titles.contains($0.title) }
         check(controls.count == 4 && Set(controls.map { $0.frame.minY }).count == 1 &&

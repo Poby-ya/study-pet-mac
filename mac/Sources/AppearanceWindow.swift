@@ -198,7 +198,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             for (i, o) in options.enumerated() {
                 let price = o.key.map(LookShop.price) ?? 0, owned = price == 0 || have.contains(o.key!)
                 let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % columns) * (cellSize.width + 8), y: y + CGFloat(i / columns) * (cellSize.height + 8), width: cellSize.width, height: cellSize.height))
-                cell.caption = o.title; cell.image = thumb(o); cell.worn = o.worn()
+                cell.caption = o.title; cell.image = thumb(o, sectionKey:section.options.last?.key); cell.worn = o.worn()
                 cell.note = cell.worn ? (owned ? "✓ 착용 중" : "입어 보는 중") : owned ? (price == 0 ? "무료" : "보유") : AnimalShop.star + price.formatted()
                 if let key = o.key {
                     if cell.worn && !originallyWorn.contains(key) { cell.note = owned ? "✓ 선택함" : "입어 보는 중" }
@@ -247,7 +247,9 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             let body = NSRect(x:2,y:2,width:half-4,height:size.height-label-4)
             let face = NSRect(x:half+2,y:2,width:size.width-half-4,height:mid-label-4)
             let seat = NSRect(x:half+2,y:mid+2,width:face.width,height:size.height-mid-label-4)
-            let full = portrait(body.size,slot:""), head = portrait(face.size,slot:slot,faceOnly:true)
+            let full = portrait(body.size,slot:"")
+            let displayStyle = ["plate","bubble"].contains(slot)
+            let head = displayStyle ? displaySample(face.size,slot:slot) : portrait(face.size,slot:slot,faceOnly:true)
             let seated = scene(seat.size,scale:max(1,floor(min(seat.width/60,seat.height/41))),room:false,seated:true)
             preview.image = NSImage(size:size,flipped:true) { rect in
                 Sprites.color(0xF6EEDF).setFill(); rect.fill()
@@ -256,7 +258,8 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
                 NSRect(x:half+6,y:mid,width:half-12,height:1).fill()
                 let center = NSMutableParagraphStyle(); center.alignment = .center
                 let style: [NSAttributedString.Key:Any] = [.font:PixelTheme.font(),.foregroundColor:Planner.ink,.paragraphStyle:center]
-                for (text,x,y) in [("착용 모습",CGFloat(0),size.height-label),("얼굴 확대",half,mid-label),("앉은 모습",half,size.height-label)] {
+                let detailTitle = slot == "plate" ? "명패" : slot == "bubble" ? "말풍선" : "얼굴 확대"
+                for (text,x,y) in [("착용 모습",CGFloat(0),size.height-label),(detailTitle,half,mid-label),("앉은 모습",half,size.height-label)] {
                     (text as NSString).draw(in:NSRect(x:x,y:y,width:half,height:label),withAttributes:style)
                 }
                 return true
@@ -294,24 +297,34 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             return true
         }
     }
-    private func thumb(_ o: Option) -> NSImage {
+    private func displaySample(_ size: NSSize, slot: String) -> NSImage {
+        let look = custom.copy().legacyLook(read())
+        return NSImage(size:size,flipped:true) { rect in
+            Sprites.color(0xF6EEDF).setFill(); rect.fill()
+            PetWindow.drawDisplayStyle(slot,look:look,in:rect)
+            return true
+        }
+    }
+
+    private func thumb(_ o: Option, sectionKey: String?) -> NSImage {
         let keep = (custom.copy(), values, ribbon)
         o.apply(); if values[13] == 0 && values[4] >= 4 { values[4] = 0 }
-        // A nameplate border or bubble shape is drawn by the desk window, not the sprites: show the design's own little swatch.
-        let key = o.key ?? "", slot = String(key.prefix { !$0.isNumber })
-        if slot != "theme", group == "classroom" || group == "desk" || slot == "plate" || slot == "bubble", let worn = custom.worn(slot) {
-            let grid = Customization.grid(worn), look = read(), cell = min(90 / CGFloat(grid[0].count),58 / CGFloat(grid.count))
+        defer { (custom, values, ribbon) = keep }
+        let slot = String((o.key ?? sectionKey ?? "").prefix { !$0.isNumber })
+        if slot == "plate" || slot == "bubble" { return displaySample(NSSize(width:96,height:64),slot:slot) }
+        if slot != "theme", group == "classroom" || group == "desk", let worn = custom.worn(slot) {
+            let look = read()
+            let grid = slot == "cup" ? Sprites.drinkArt(look,.mug) : Customization.grid(worn)
+            let cell = max(1, floor(min(90 / CGFloat(grid[0].count),58 / CGFloat(grid.count))))
             let image = NSImage(size: NSSize(width: 96, height: 64), flipped: true) { rect in
                 Sprites.color(0xF6EEDF).setFill(); rect.fill()
                 Sprites.draw(layers: [Sprites.Layer(grid, 0, 0)], look, left: ((96 - CGFloat(grid[0].count) * cell) / 2).rounded(.down), top: ((64 - CGFloat(grid.count) * cell) / 2).rounded(.down), scale: cell)
                 return true
             }
-            (custom, values, ribbon) = keep
             return image
         }
         let image = group == "classroom" ? scene(NSSize(width: 96, height: 64), scale: 1, room: true)
             : group == "character" ? portrait(NSSize(width: 90, height: 64), slot: slot) : scene(NSSize(width: 60, height: 41), scale: 1, room: false)
-        (custom, values, ribbon) = keep
         return image
     }
     private func apply() {

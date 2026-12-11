@@ -40,6 +40,46 @@ enum PixelTheme {
             Sprites.color(0xD65C7E).setStroke(); path.stroke()
         }
     }
+    static func petCard(_ bounds: NSRect, picked: Bool, trying: Bool, hovered: Bool) {
+        let face = trying ? 0xFFE9F0 : picked ? 0xFFE8A6 : hovered ? 0xFFFFFF : 0xFFF9EC
+        raised(bounds, face:face, lip:2, flipped:true)
+        if trying {
+            let outline = NSBezierPath(rect:NSRect(x:3,y:3,width:bounds.width-6,height:bounds.height-8))
+            outline.setLineDash([4,3],count:2,phase:0)
+            outline.lineWidth = 2
+            Sprites.color(0xE8578A).setStroke()
+            outline.stroke()
+        }
+    }
+    static func raised(_ rect: NSRect, face: Int, lip: CGFloat, flipped: Bool, sunk: Bool = false) {
+        let step: CGFloat = 2
+        let ink = Sprites.color(0x4A3426)
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        if !flipped {
+            let flip = NSAffineTransform()
+            flip.translateX(by:0,yBy:rect.minY + rect.maxY)
+            flip.scaleX(by:1,yBy:-1)
+            flip.concat()
+        }
+        func notch(_ box: NSRect) {
+            box.insetBy(dx:step,dy:0).fill()
+            box.insetBy(dx:0,dy:step).fill()
+        }
+        ink.setFill()
+        let shell = NSRect(x:rect.minX,y:rect.minY+(sunk ? lip : 0),width:rect.width,height:rect.height-lip)
+        if !sunk { notch(shell.offsetBy(dx:0,dy:lip)) }
+        notch(shell)
+        let inner = shell.insetBy(dx:step,dy:step)
+        let paint = Sprites.color(face)
+        paint.setFill(); inner.fill()
+        (paint.blended(withFraction:0.6,of:.white) ?? paint).setFill()
+        NSRect(x:inner.minX,y:inner.minY,width:inner.width-step,height:step).fill()
+        NSRect(x:inner.minX,y:inner.minY,width:step,height:inner.height-step).fill()
+        (paint.blended(withFraction:0.12,of:ink) ?? paint).setFill()
+        NSRect(x:inner.minX+step,y:inner.maxY-step,width:inner.width-step,height:step).fill()
+        NSRect(x:inner.maxX-step,y:inner.minY+step,width:step,height:inner.height-step).fill()
+    }
     static func button(_ rect: NSRect, active: Bool, pressed: Bool, enabled: Bool) {
         let face = enabled ? active ? 0xFFCB4C : 0xFFF9EC : 0xE3D8C2
         let box = rect.insetBy(dx:1,dy:1)
@@ -251,6 +291,8 @@ final class PixelWoodBar: NSView {
 
 class PixelButton: NSButton {
     var pixelFace = true
+    var raisedLip: CGFloat?
+    var raisedFace = 0xFFF6E2
     override var intrinsicContentSize: NSSize {
         guard pixelFace else { return super.intrinsicContentSize }
         let width = ceil((title as NSString).size(withAttributes:[.font:PixelTheme.font()]).width) + 18
@@ -263,11 +305,16 @@ class PixelButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         guard pixelFace && image == nil else { super.draw(dirtyRect); return }
         let pressed = cell?.isHighlighted == true
-        PixelTheme.button(bounds,active: state == .on || keyEquivalent == "\r",pressed:pressed,enabled:isEnabled)
+        let active = state == .on || keyEquivalent == "\r"
+        if let lip = raisedLip {
+            let face = isEnabled ? active ? 0xFFCB4C : raisedFace : 0xE3D8C2
+            PixelTheme.raised(bounds,face:face,lip:lip,flipped:isFlipped,sunk:pressed || !isEnabled)
+        } else { PixelTheme.button(bounds,active:active,pressed:pressed,enabled:isEnabled) }
         let p = NSMutableParagraphStyle(); p.alignment = .center; p.lineBreakMode = .byTruncatingTail
         let attrs: [NSAttributedString.Key:Any] = [.font:PixelTheme.font(), .foregroundColor:Sprites.color(isEnabled ? 0x4A3426 : 0xA39581), .paragraphStyle:p]
         let text = title as NSString, h = text.size(withAttributes:attrs).height
-        text.draw(in:NSRect(x:4,y:floor((bounds.height-h)/2)+(pressed ? 1 : 0),width:bounds.width-8,height:h+1),withAttributes:attrs)
+        let nudge = raisedLip.map { (pressed || !isEnabled ? $0 : -$0) / 2 * (isFlipped ? 1 : -1) } ?? (pressed ? 1 : 0)
+        text.draw(in:NSRect(x:4,y:floor((bounds.height-h)/2)+nudge,width:bounds.width-8,height:h+1),withAttributes:attrs)
         if window?.firstResponder === self { NSColor.keyboardFocusIndicatorColor.setStroke(); NSBezierPath(rect:bounds.insetBy(dx:4,dy:4)).stroke() }
     }
 }

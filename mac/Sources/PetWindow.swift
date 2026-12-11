@@ -1076,12 +1076,22 @@ final class PetWindow: NSPanel {
         let left = max(1, min(cx - w / 2, canvasSize.width - 1 - w))
         let box = NSRect(x: left, y: below ? tipY + tailHeight : tipY - tailHeight - h, width: w, height: h)
         lastBubble = box
+        Self.drawBubbleFrame(box, cx:cx, tipY:tipY, fill:fill, below:below, shape:shape)
+        let board = shape == "board"
+        for (i, line) in lines.enumerated() {
+            drawLine(line, font: font, color: board ? .white : PetWindow.ink,
+                     in: NSRect(x: box.minX + 2, y: box.minY + 5 + CGFloat(i) * lineHeight, width: box.width - 4, height: lineHeight))
+        }
+        return below ? box.maxY : box.minY
+    }
+
+    private static func drawBubbleFrame(_ box: NSRect, cx: CGFloat, tipY: CGFloat, fill: NSColor, below: Bool, shape: String) {
         // A chalkboard piece is dark with white words; a meaningful fill (blue = mine, yellow = a note) moves to its frame.
         let board = shape == "board", plain = fill.isEqual(NSColor.white)
         let inside = board ? NSColor(srgbRed: 0x2F / 255.0, green: 0x5D / 255.0, blue: 0x50 / 255.0, alpha: 1) : fill
         let edge = board ? (plain ? NSColor(srgbRed: 0x8B / 255.0, green: 0x5E / 255.0, blue: 0x3C / 255.0, alpha: 1) : fill) : shape == "heart" ? NSColor(srgbRed: 0xF0 / 255.0, green: 0x5A / 255.0, blue: 0x8C / 255.0, alpha: 1) : PetWindow.ink
         let width: CGFloat = board || shape == "heart" ? 2.5 : 1.5
-        let radius = shape == "memo" || board ? 0.5 : shape == "cloud" ? h / 2 : min(h / 2, 12)
+        let radius = shape == "memo" || board ? 0.5 : shape == "cloud" ? box.height / 2 : min(box.height / 2, 12)
 
         let outline = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
         outline.lineWidth = width
@@ -1092,7 +1102,7 @@ final class PetWindow: NSPanel {
         let root = below ? box.minY + 1 : box.maxY - 1
         if shape == "cloud" {
             // Overlapping puffs from one rounded end to the other, and a trail of two little puffs instead of a pointed tail.
-            let r: CGFloat = 5, from = box.minX + h / 2, span = max(0, box.width - h), n = max(1, Int((span / 9).rounded()))
+            let r: CGFloat = 5, from = box.minX + box.height / 2, span = max(0, box.width - h), n = max(1, Int((span / 9).rounded()))
             NSRect(x: from, y: box.minY - 1, width: span, height: 4).fill()
             for k in 0...n {
                 let px = from + span * CGFloat(k) / CGFloat(n), puff = NSRect(x: px - r, y: box.minY - r * 0.6, width: 2 * r, height: 2 * r)
@@ -1125,12 +1135,24 @@ final class PetWindow: NSPanel {
             NSBezierPath(ovalIn: NSRect(x: hx, y: hy - s / 2, width: s, height: s)).fill()
             let point = NSBezierPath(); point.move(to: NSPoint(x: hx - s, y: hy + 0.1 * s)); point.line(to: NSPoint(x: hx + s, y: hy + 0.1 * s)); point.line(to: NSPoint(x: hx, y: hy + 1.2 * s)); point.close(); point.fill()
         }
+    }
 
-        for (i, line) in lines.enumerated() {
-            drawLine(line, font: font, color: board ? .white : PetWindow.ink,
-                     in: NSRect(x: box.minX + 2, y: box.minY + 5 + CGFloat(i) * lineHeight, width: box.width - 4, height: lineHeight))
+    static func drawDisplayStyle(_ slot: String, look: Look, in area: NSRect) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSBezierPath(rect:area).addClip()
+        let fit = min(area.width / 90, area.height / 57)
+        let transform = NSAffineTransform()
+        transform.translateX(by:area.midX - 45*fit,yBy:area.midY - 28.5*fit)
+        transform.scale(by:fit); transform.concat()
+        let font = NSFont.boldSystemFont(ofSize:12)
+        if slot == "plate" {
+            drawNameplateStyle("내 자리", face:NSRect(x:9,y:22,width:72,height:19), font:font, scale:3, custom:look.customization)
+        } else {
+            let shape = bubbleShape(look), box = NSRect(x:10,y:15,width:70,height:27)
+            drawBubbleFrame(box,cx:45,tipY:49,fill:.white,below:false,shape:shape)
+            drawLine("공부 중",font:font,color:shape == "board" ? .white : ink,in:box)
         }
-        return below ? box.maxY : box.minY
     }
 
     /// A friend's note, bottom at `bottom`: a yellow post-it written in pen, tilted a little, its
@@ -1218,11 +1240,15 @@ final class PetWindow: NSPanel {
         let x = deskX + scale + (maxName * scale - w) / 2
         let labelHeight = max(5 * scale, font.ascender - font.descender + 2)
         let face = NSRect(x: x, y: floorY + 29 * scale - labelHeight, width: w, height: labelHeight)
+        Self.drawNameplateStyle(name, face:face, font:font, scale:scale, custom:custom)
+    }
+
+    private static func drawNameplateStyle(_ name: String, face: NSRect, font: NSFont, scale: CGFloat, custom: Customization?) {
         // A chosen border (`plate`) keeps the shape and changes the colours, with a mark on the two top corners.
         let plate = custom?.worn("plate"), colors = plate?["colors"] as? [String: String]
         func pick(_ key: String, _ usual: NSColor) -> NSColor { colors?[key].map { Sprites.color(Int($0.dropFirst(), radix: 16) ?? 0) } ?? usual }
         pick("top", PetWindow.plateTop).setFill()
-        NSRect(x: x + scale / 2, y: face.minY - scale, width: w - scale, height: scale + 1).fill()
+        NSRect(x: face.minX + scale / 2, y: face.minY - scale, width: face.width - scale, height: scale + 1).fill()
         pick("face", PetWindow.plateFace).setFill()
         face.fill()
         PetWindow.ink.setStroke()

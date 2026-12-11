@@ -376,7 +376,7 @@ enum Sprites {
     }
 
     /// A drink's cup; a chosen cup (`cup`) replaces each drink's own, its `O` taking the drink's colour.
-    private static func drinkArt(_ look: Look, _ kind: Drink) -> [String] {
+    static func drinkArt(_ look: Look, _ kind: Drink) -> [String] {
         guard let chosen = look.customization?.worn("cup") else { return art("Drink\(kind.rawValue)") }
         let liquid = String(Array(" Ootyi")[kind.rawValue])
         return Customization.grid(chosen).map { $0.replacingOccurrences(of: "O", with: liquid) }

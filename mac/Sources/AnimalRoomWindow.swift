@@ -532,16 +532,13 @@ final class AnimalStage: NSView {
 
     /// Returns the badge's left edge.
     @discardableResult private func drawCornerBadge(_ text: String, width: CGFloat) -> CGFloat {
-        let font = NSFont.boldSystemFont(ofSize: 13)
+        let font = PixelTheme.font()
         let attr = PetText.starred(text, font: font, color: PetWindow.ink)
-        let tw = attr.size().width
-        let pill = NSRect(x: width - tw - 30, y: 9, width: tw + 18, height: 26)
-        let path = NSBezierPath(roundedRect: pill, xRadius: 13, yRadius: 13)
-        let starred = text.contains(AnimalShop.star)
-        (starred ? Sprites.color(0xFFF7DC).withAlphaComponent(0.92) : NSColor.white.withAlphaComponent(0.85)).setFill(); path.fill()
-        (starred ? Sprites.color(0xE6C46E) : Sprites.color(0xE2CFB6)).setStroke(); path.lineWidth = 1.2; path.stroke()
-        attr.draw(at: NSPoint(x: pill.minX + 9, y: pill.minY + 4))
-        return pill.minX
+        let size = attr.size()
+        let badge = NSRect(x:floor(width-size.width-32),y:9,width:ceil(size.width)+20,height:30)
+        PixelTheme.raised(badge,face:text.contains(AnimalShop.star) ? 0xFFE8A6 : 0xFFF9EC,lip:0,flipped:true)
+        attr.draw(at:NSPoint(x:badge.minX+10,y:floor(badge.midY-size.height/2)))
+        return badge.minX
     }
 
     private func drawQuickButtons(h: CGFloat) {
@@ -677,7 +674,6 @@ final class AnimalCell: NSView {
     private var tracking: NSTrackingArea?
     private var titleFont: NSFont { PixelTheme.font() }
     private var detailFont: NSFont { PixelTheme.smallFont(12) }
-    var textWidthNeeded: CGFloat { ceil(max(textWidth(caption, titleFont), textWidth(note, detailFont))) + 16 }
     override var isFlipped: Bool { true }
     init() { super.init(frame: NSRect(x: 0, y: 0, width: 90, height: 116)) }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -694,7 +690,7 @@ final class AnimalCell: NSView {
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
     override func draw(_ dirtyRect: NSRect) {
-        PixelTheme.card(bounds,picked:selected,trying:trying,hovered:hovered)
+        PixelTheme.petCard(bounds,picked:selected,trying:trying,hovered:hovered)
         if favorite {
             let tag = NSRect(x: 5, y: 5, width: 34, height: 16)
             Sprites.color(0xFFE4EC).setFill(); NSBezierPath(roundedRect: tag, xRadius: 8, yRadius: 8).fill()
@@ -735,7 +731,8 @@ final class AnimalCell: NSView {
         let muted = Sprites.color(0x756859)
         let captionBox = NSRect(x: 6, y: bounds.height - 44, width: bounds.width - 12, height: 19)
         let noteBox = NSRect(x: 6, y: bounds.height - 24, width: bounds.width - 12, height: 16)
-        drawLine(caption, font: titleFont, color: dim ? muted : PetWindow.ink, in: captionBox)
+        let fittedTitle = textWidth(caption, titleFont) <= captionBox.width ? titleFont : detailFont
+        drawLine(caption, font: fittedTitle, color: dim ? muted : PetWindow.ink, in: captionBox)
         let price = note.hasPrefix(AnimalShop.star)
         let detailInk = trying ? Sprites.color(0x9C3354) : selected ? PetText.board : price ? Sprites.color(0x825518) : muted
         if price {
@@ -765,6 +762,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private var placingInHeader = false
     private let body = FlippedView()
     private let scroll = NSScrollView()
+    private let actionBar = NSView()
     private let status = NSTextField(labelWithString: "")
     private let buy = PixelButton(title: "", target: nil, action: nil), other = PixelButton(title: "", target: nil, action: nil)
     private let minutes: () -> Int, today: () -> Int // stars' minutes since they began; minutes studied today (the play tab's tickets)
@@ -803,7 +801,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         page = AnimalShop.mine() == nil ? "pets" : start
         let height = min(page == "home" ? 490 : 700, (NSScreen.main?.visibleFrame.height ?? 760) - 40)
         super.init(contentRect: NSRect(x: 0, y: 0, width: 656, height: height), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        title = "펫 방 · 공부 친구"; isReleasedWhenClosed = false; delegate = self; backgroundColor = Planner.paper
+        title = "펫 방 · 공부 친구"; isReleasedWhenClosed = false; delegate = self; backgroundColor = Sprites.color(0xF6EBD3)
         level = .floating; contentMinSize = NSSize(width:540,height:400)
         let root = FlippedView(frame: NSRect(x: 0, y: 0, width: 656, height: height)); contentView = root
         root.addSubview(stage)
@@ -821,15 +819,20 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 guard let self else { return }
                 self.openPage(self.page == key ? "home" : key)
             }
+            button.raisedLip = 2; button.raisedFace = 0xEFDBB6
             tabs.addArrangedSubview(button)
         }
         root.addSubview(tabWood); root.addSubview(tabs); root.addSubview(gameHeader); root.addSubview(pinned)
         scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         scroll.documentView = body; root.addSubview(scroll)
+        actionBar.wantsLayer = true
+        actionBar.layer?.backgroundColor = Sprites.color(0xF8F1E3).cgColor
+        root.addSubview(actionBar)
         status.textColor = PetWindow.ink; status.maximumNumberOfLines = 2; status.lineBreakMode = .byWordWrapping; root.addSubview(status)
-        status.font = PixelTheme.smallFont(12)
+        status.font = PixelTheme.font()
         buy.bezelStyle = .rounded; buy.target = self; buy.action = #selector(buyNow); root.addSubview(buy)
         other.bezelStyle = .rounded; other.target = self; other.action = #selector(otherNow); root.addSubview(other)
+        buy.raisedLip = 4; other.raisedLip = 4
         build(); center()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -892,10 +895,23 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private var cursor = NSPoint(x: 16, y: 10), rowHeight: CGFloat = 0, margin: CGFloat = 16, rightmost: CGFloat = 0
     private var limit: CGFloat { scroll.contentSize.width - margin }
     private func place(_ v: NSView) {
+        var rightEdge = limit
         if let cell = v as? AnimalCell {
-            cell.setFrameSize(NSSize(width:max(90,cell.textWidthNeeded),height:cell.frame.height))
+            let scrollbar = NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+            rightEdge = min(scroll.contentSize.width, scroll.frame.width - scrollbar) - margin
+            let usableWidth = max(84, rightEdge - margin)
+            let columns = max(1, Int((usableWidth + 8) / (84 + 8)))
+            let width = floor((usableWidth - CGFloat(columns - 1) * 8) / CGFloat(columns))
+            cell.setFrameSize(NSSize(width:width,height:cell.frame.height))
+            cell.toolTip = cell.caption
+            cell.setAccessibilityLabel(cell.caption)
+            cell.setAccessibilityHelp(cell.note)
         }
-        if cursor.x > margin && cursor.x + v.frame.width > limit { newRow() }
+        if placingInHeader, let button = v as? PixelButton {
+            button.raisedLip = 2
+            button.setFrameSize(NSSize(width:button.frame.width,height:max(28,button.frame.height)))
+        }
+        if cursor.x > margin && cursor.x + v.frame.width > rightEdge { newRow() }
         v.setFrameOrigin(cursor); (placingInHeader ? pinned : body).addSubview(v)
         rightmost = max(rightmost, cursor.x + v.frame.width)
         cursor.x += v.frame.width + 8; rowHeight = max(rowHeight, v.frame.height)
@@ -956,7 +972,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         updateStage(a)
         scroll.isHidden = home || playing
         gameHeader.isHidden = !playing
-        buy.isHidden = true; other.isHidden = true; status.isHidden = true
+        buy.isHidden = true; other.isHidden = true; status.isHidden = true; actionBar.isHidden = true
         buy.isEnabled = true; other.isEnabled = true; status.stringValue = ""
         body.subviews.forEach { $0.removeFromSuperview() }
         pinned.subviews.forEach { $0.removeFromSuperview() }
@@ -971,8 +987,11 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let hasActions = !buy.isHidden || !other.isHidden
         status.isHidden = status.stringValue.isEmpty
         let barH: CGFloat = hasActions || !status.isHidden ? 50 : 0
-        let controlsTop = shelfTop + (pinned.isHidden ? 0 : pinned.frame.height)
-        pinned.frame.origin = NSPoint(x:0,y:shelfTop)
+        let controlsTop = shelfTop
+        actionBar.frame = NSRect(x:0,y:controlsTop,width:w,height:barH)
+        actionBar.isHidden = barH == 0
+        pinned.frame.origin = NSPoint(x:0,y:shelfTop+barH)
+        buy.state = buy.isEnabled ? .on : .off
         var right = w - 12
         for button in [other,buy] where !button.isHidden {
             let width = button.intrinsicContentSize.width
@@ -981,7 +1000,8 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             right -= 6
         }
         status.frame = NSRect(x:16,y:controlsTop+5,width:max(0,right-20),height:max(0,barH-6))
-        scroll.frame = NSRect(x: 0, y: controlsTop + barH, width: w, height: max(1, h - controlsTop - barH))
+        let cardsTop = controlsTop + barH + (pinned.isHidden ? 0 : pinned.frame.height)
+        scroll.frame = NSRect(x: 0, y: cardsTop, width: w, height: max(1, h - cardsTop))
         newRow()
         body.frame = NSRect(x: 0, y: 0, width: scroll.contentSize.width, height: max(cursor.y + 16, scroll.contentSize.height))
         let key = page == "dress" ? "dress/\(slot)" : page == "play" ? "play/\(section)" : page
