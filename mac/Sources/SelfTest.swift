@@ -1486,11 +1486,17 @@ enum SelfTest {
         let controls = buttons(secondWardrobe.contentView!).filter { titles.contains($0.title) }
         check(controls.count == 4 && Set(controls.map { $0.frame.minY }).count == 1 &&
               controls.allSatisfy { $0.superview?.bounds.contains($0.frame) == true }, "pet room: the second-pet switch fits on one row")
-        controls.first { $0.title == "둘째 펫으로" }?.performClick(nil)
+        func switchPet(_ title: String) {
+            if let button = buttons(secondWardrobe.contentView!).first(where: { $0.title == title }), let action = button.action {
+                check(NSApp.sendAction(action, to: button.target, from: button), "pet room: the switch dispatches its action")
+                secondWardrobe.build()
+            } else { check(false, "pet room: the wardrobe switch is present") }
+        }
+        switchPet("둘째 펫으로")
         check(secondWardrobe.stage.outfitPreview && secondWardrobe.stage.animal?.kind == liveLeft.kind &&
               secondWardrobe.stage.animal?.atDesk.hat == liveLeft.hat, "pet room: switching updates both previews with the second pet's own outfit")
         shoot(secondWardrobe, "pet-room-dress-second.png")
-        buttons(secondWardrobe.contentView!).first { $0.title == "첫째 펫으로" }?.performClick(nil)
+        switchPet("첫째 펫으로")
         check(secondWardrobe.stage.animal?.kind == liveMine.kind && secondWardrobe.stage.animal?.hat == liveMine.hat,
               "pet room: switching back restores the first pet's outfit without a pending try-on")
         let rareRoom = AnimalRoomWindow(minutes: { 9000 }, start: "pets")
