@@ -25,15 +25,18 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let name = NSTextField(labelWithString: friend)
         name.setAccessibilityLabel("상대 닉네임 " + friend)
         name.font = PixelTheme.font(16); name.textColor = Self.peerInk
-        name.frame = NSRect(x:12,y:277,width:388,height:22); root.addSubview(name)
-        status.font = PixelTheme.smallFont(12); status.frame = NSRect(x:12,y:251,width:388,height:21); root.addSubview(status)
-        let scroll = NSScrollView(frame:NSRect(x:12,y:52,width:388,height:194)); scroll.hasVerticalScroller = true
+        name.lineBreakMode = .byTruncatingTail
+        name.frame = NSRect(x:12,y:279,width:230,height:22); root.addSubview(name)
+        status.font = PixelTheme.smallFont(12); status.alignment = .right
+        status.lineBreakMode = .byTruncatingTail
+        status.frame = NSRect(x:249,y:279,width:151,height:21); root.addSubview(status)
+        let scroll = NSScrollView(frame:NSRect(x:12,y:52,width:388,height:222)); scroll.hasVerticalScroller = true
         history.isEditable = false; history.isRichText = true; history.backgroundColor = Sprites.color(0xFFF9EC)
         history.textContainerInset = NSSize(width:6,height:6)
         history.frame.size.width = scroll.contentSize.width; history.autoresizingMask = [.width]
         history.textContainer?.widthTracksTextView = true; scroll.documentView = history; root.addSubview(scroll)
         input.frame = NSRect(x:12,y:12,width:278,height:28); input.isEnabled = false; input.delegate = self
-        input.setAccessibilityLabel("메시지 입력"); root.addSubview(input)
+        input.font = PixelTheme.font(13); input.setAccessibilityLabel("메시지 입력"); root.addSubview(input)
         action = ClosureButton(me == guest ? "수락" : "기다리는 중") { [weak self] in self?.act() }
         action.frame = NSRect(x: 304,y: 12,width: 96,height: 30); action.isEnabled = me == guest; root.addSubview(action)
         refresh(); center()
@@ -47,8 +50,9 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let sec = (remaining + 999) / 1000
         let next = Timer(timeInterval:Double((remaining - 1) % 1000 + 1) / 1000,repeats:false) { [weak self] _ in self?.refresh() }
         RunLoop.main.add(next,forMode:.common); timer = next
-        status.stringValue = ready ? String(format:"남은 시간 %lld:%02lld",sec/60,sec%60)
-            : (me == guest ? "채팅 신청" : "수락을 기다려요") + " · \(sec)초"
+        status.stringValue = ready ? String(format:"%lld:%02lld",sec/60,sec%60)
+            : (me == guest ? "수락 요청" : "수락 대기") + " · \(sec)초"
+        status.setAccessibilityLabel("남은 시간 " + status.stringValue)
         if ready { action.isEnabled = !busy && now-lastSent >= 2000 }
     }
     private func budget() async throws -> (String,Int) {
@@ -121,7 +125,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private func line(mine: Bool, _ text: String) {
         let author = mine ? myName : friend
         history.textStorage?.append(NSAttributedString(string:author+"  "+text+"\n",
-            attributes:[.font: NSFont.systemFont(ofSize:13), .foregroundColor: mine ? Self.myInk : Self.peerInk]))
+            attributes:[.font: PixelTheme.font(13), .foregroundColor: mine ? Self.myInk : Self.peerInk]))
         history.scrollToEndOfDocument(nil)
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {

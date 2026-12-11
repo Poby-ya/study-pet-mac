@@ -63,7 +63,7 @@ final class AnimalStage: NSView {
     private var litSurface = "", litUntil = 0.0
     func highlight(_ slot: String) { litSurface = slot; litUntil = elapsed + 1.1; needsDisplay = true }
     private func surface(at point: NSPoint) -> String? {
-        guard editingRoom else { return nil }
+        guard editingRoom, !outfitPreview || point.x < floor(bounds.width * 0.6) else { return nil }
         if bedRect.contains(point) { return "bed" }
         if let animal, animal.room[2] > 0, windowRect.contains(point) { return "win" }
         if petRect.contains(point) { return nil }
@@ -754,6 +754,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private static let pages = ["dress", "food", "play", "pets"]
     private static let titles = ["꾸미기", "밥·간식", "놀이", "펫 바꾸기"]
     private let tabs = NSStackView()
+    private let tabWood = PixelWoodBar()
     private let pinned = FlippedView()
     private var placingInHeader = false
     private let body = FlippedView()
@@ -784,7 +785,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     func selectPet(_ second: Bool) { if secondSelected != second { selectCompanion() } }
     private func selectCompanion() {
         guard AnimalShop.mine("animal2") != nil else { return }
-        secondSelected.toggle(); pickKind = -1; trying = nil; adopting = false; rebuild()
+        secondSelected.toggle(); pickKind = -1; dressPreview = nil; trying = nil; adopting = false; rebuild()
     }
     private static var now: Int64 { Int64(Date().timeIntervalSince1970) }
     private static let slotTitles = ["hat": "모자", "neck": "목·망토", "bed": "방석", "bowl": "밥그릇", "house": "집",
@@ -816,7 +817,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             }
             tabs.addArrangedSubview(button)
         }
-        root.addSubview(tabs); root.addSubview(gameHeader); root.addSubview(pinned)
+        root.addSubview(tabWood); root.addSubview(tabs); root.addSubview(gameHeader); root.addSubview(pinned)
         scroll.hasVerticalScroller = true; scroll.drawsBackground = false
         scroll.documentView = body; root.addSubview(scroll)
         status.textColor = PetWindow.ink; status.maximumNumberOfLines = 2; status.lineBreakMode = .byWordWrapping; root.addSubview(status)
@@ -873,7 +874,8 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 let work = screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? frame
                 let height = min(work.height - 32, page == "home" ? 490 : 700)
                 setContentSize(NSSize(width:contentView?.bounds.width ?? 656,height:height))
-                if frame.minY < work.minY { setFrameOrigin(NSPoint(x:frame.minX,y:work.minY)) }
+                let y = max(work.minY,min(frame.minY,work.maxY-frame.height))
+                if frame.minY != y { setFrameOrigin(NSPoint(x:frame.minX,y:y)) }
             }
         }
         rebuild()
@@ -916,9 +918,9 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         stage.secondSelected = secondSelected
         stage.outfitPreview = page == "dress" && a != nil
         stage.nameTag = a != nil && !previewingKind
-        stage.fullness = a != nil && !previewingKind
+        stage.fullness = a != nil && !previewingKind && page != "dress"
         stage.bowlOut = a != nil && !previewingKind
-        stage.hint = ""; stage.editingRoom = page == "dress" && decorating; stage.quickActions = page == "home"
+        stage.hint = ""; stage.editingRoom = page == "dress"; stage.quickActions = page == "home"
         stage.caption = a == nil ? "첫 공부 단짝을 맞이해 보세요!"
             : previewingKind ? "\(shown.fullTitle) · 미리 보기"
             : (!a!.name.isEmpty ? "\(a!.name) · \(a!.fullTitle)" : a!.fullTitle)
@@ -939,6 +941,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let stageH = home ? h - tabH : min(260, h * 0.4)
         stage.frame = NSRect(x: 0, y: 0, width: w, height: stageH); stage.isHidden = playing
         tabs.frame = NSRect(x: 12, y: stageH + 6, width: w - 24, height: 34); tabs.isHidden = a == nil || playing
+        tabWood.frame = NSRect(x:0,y:stageH,width:w,height:tabH); tabWood.isHidden = tabs.isHidden
         for (i, view) in tabs.arrangedSubviews.enumerated() {
             guard let button = view as? NSButton else { continue }
             let active = page == Self.pages[i]
@@ -1054,6 +1057,11 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             place(button)
         }
         if !decor { place(outfitTools(slots,owned)) }
+        if let sibling = AnimalShop.mine(secondSelected ? "animal" : "animal2") {
+            let button = ClosureButton(secondSelected ? "첫째 펫으로" : "둘째 펫으로") { [weak self] in self?.selectCompanion() }
+            button.toolTip = (sibling.name.isEmpty ? sibling.fullTitle : sibling.name) + " 꾸미기"
+            place(button)
+        }
         newRow(7)
         for kind in slots {
             let button = ClosureButton(Self.slotTitles[kind] ?? kind) { [weak self] in

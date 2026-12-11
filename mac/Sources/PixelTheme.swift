@@ -234,6 +234,21 @@ private final class PixelMenuRow: NSView {
     }
 }
 
+final class PixelWoodBar: NSView {
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        Sprites.color(0xB07A4A).setFill(); bounds.fill()
+        Sprites.color(0xD29C66).setFill(); NSRect(x:0,y:0,width:bounds.width,height:2).fill()
+        Sprites.color(0x7A4E36).setFill(); NSRect(x:0,y:bounds.height-2,width:bounds.width,height:2).fill()
+        Sprites.color(0x9E6238).setFill()
+        for (row,y) in stride(from:CGFloat(6),to:bounds.height-3,by:8).enumerated() {
+            for x in stride(from:CGFloat((row%2)*18),to:bounds.width,by:38) {
+                NSRect(x:x,y:y,width:13,height:1).fill()
+            }
+        }
+    }
+}
+
 class PixelButton: NSButton {
     var pixelFace = true
     override var intrinsicContentSize: NSSize {

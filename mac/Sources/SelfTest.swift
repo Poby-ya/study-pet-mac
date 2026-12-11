@@ -311,6 +311,16 @@ enum SelfTest {
         let (invite, _) = AppController.askAlert("친구에게 받은 초대 코드를 붙여 넣어 주세요.", title: "초대 코드 넣기", value: "")
         invite.layout()
         save(capture(invite.window.contentView!), out, "guide-invite.png")
+        let (note, noteField) = AppController.askAlert("민지에게 남길 쪽지를 적어 주세요. (16자까지)\n친구 책상에 포스트잇으로 보여요.", title: "쪽지 남기기", value: "", maxLength: 16)
+        note.layout()
+        if let input = note.accessoryView as? LimitedInput {
+            check(input.counter.stringValue == "0/16" && input.counter.frame.maxX == noteField.frame.maxX &&
+                  input.counter.frame.minY >= noteField.frame.maxY, "input: the note count sits above the right edge of the field")
+            noteField.stringValue = "가나다라마바사아자차카타파하가나다"
+            input.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: noteField))
+            check(noteField.stringValue.count == 16 && input.counter.stringValue == "16/16", "input: note count reflects clipped text")
+            save(capture(note.window.contentView!), out, "input-note-full.png")
+        } else { check(false, "input: a limited note shows its count") }
         let (join, _) = AppController.joinAlert(["공부왕", "홍길동", "포비"])
         join.layout()
         save(capture(join.window.contentView!), out, "guide-join.png")
@@ -560,7 +570,7 @@ enum SelfTest {
                   && mb.back && mb.leftDx > 0 && mb.leftDx < 27 && Animal.meet(1509, pair: 0).frame.isEmpty, "pets: neighbours meet now and then, one pair at a time")
         }
         check(!AppController.screenInUse(inputAge: 400, displayHeldByFront: false) && AppController.screenInUse(inputAge: 400, displayHeldByFront: true) && AppController.screenInUse(inputAge: 10, displayHeldByFront: false), "viewing: idle 5 minutes is away unless the app in front keeps the screen awake")
-        check(LengthLimit.clip("가나다라마바사아자차카타파하가나다", 16) == "가나다라마바사아자차카타파하가나" && LengthLimit.clip("짧은 쪽지", 16) == "짧은 쪽지", "note: the box stops at the limit")
+        check(LimitedInput.clip("가나다라마바사아자차카타파하가나다", 16) == "가나다라마바사아자차카타파하가나" && LimitedInput.clip("짧은 쪽지", 16) == "짧은 쪽지", "note: the box stops at the limit")
         check(written.utf16.count <= 20 && FriendInteractions.noteLength + FriendInteractions.noteMark.utf16.count == 20 && FriendInteractions.isNote(written) && FriendInteractions.isNote("민지 : " + written) && FriendInteractions.isNote("민지에게\n" + written) && FriendInteractions.isNote("내일 봐 !")
               && !FriendInteractions.isNote("파이팅 !") && !FriendInteractions.isNote(FriendInteractions.noteArrived) && FriendInteractions.noteText(written) == "내일은 꼭 같이 공부하자 !" && FriendInteractions.retort(written, couple: false).isEmpty, "note: written by hand after its mark within 20 characters; v0.7.0's fixed notes still count")
         check(FriendInteractions.reaction("반응: ♥") == "♥" && FriendInteractions.isReaction("반응: 최고 !") && !FriendInteractions.isReaction("반응: 안녕") && !FriendInteractions.isNote("반응: ㅋㅋㅋ"), "note: a Windows friend's reaction (♥ / 최고 ! / ㅋㅋㅋ) is read as a reaction, not a note")
@@ -1465,6 +1475,24 @@ enum SelfTest {
             decor.show(kind); shoot(decor, name)
         }
         try? Settings.set("animalRoom", ""); try? Settings.set("animal2", liveLeft.code)
+        let secondWardrobe = AnimalRoomWindow(minutes: { 9000 }, start: "dress")
+        func buttons(_ view: NSView) -> [NSButton] {
+            view.subviews.flatMap { sub in (sub as? NSButton).map { [$0] } ?? buttons(sub) }
+        }
+        secondWardrobe.setContentSize(NSSize(width: secondWardrobe.contentMinSize.width,
+                                              height: secondWardrobe.contentView!.bounds.height))
+        secondWardrobe.trying = ("hat", 5); secondWardrobe.build()
+        let titles = ["펫 코디", "방 꾸미기", "코디 도구 ▾", "둘째 펫으로"]
+        let controls = buttons(secondWardrobe.contentView!).filter { titles.contains($0.title) }
+        check(controls.count == 4 && Set(controls.map { $0.frame.minY }).count == 1 &&
+              controls.allSatisfy { $0.superview?.bounds.contains($0.frame) == true }, "pet room: the second-pet switch fits on one row")
+        controls.first { $0.title == "둘째 펫으로" }?.performClick(nil)
+        check(secondWardrobe.stage.outfitPreview && secondWardrobe.stage.animal?.kind == liveLeft.kind &&
+              secondWardrobe.stage.animal?.atDesk.hat == liveLeft.hat, "pet room: switching updates both previews with the second pet's own outfit")
+        shoot(secondWardrobe, "pet-room-dress-second.png")
+        buttons(secondWardrobe.contentView!).first { $0.title == "첫째 펫으로" }?.performClick(nil)
+        check(secondWardrobe.stage.animal?.kind == liveMine.kind && secondWardrobe.stage.animal?.hat == liveMine.hat,
+              "pet room: switching back restores the first pet's outfit without a pending try-on")
         let rareRoom = AnimalRoomWindow(minutes: { 9000 }, start: "pets")
         rareRoom.trying = ("coat", 1); rareRoom.build()
         shoot(rareRoom, "pet-room-rare.png")

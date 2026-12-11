@@ -1762,38 +1762,59 @@ final class AppController: NSObject, NSMenuDelegate {
     /// A one-line question; "" when cancelled.
     /// `maxLength`: typing and pasting stop there (2026-12-09: a longer note used to go out cut short), 0 for none.
     private func ask(_ prompt: String, title: String, value: String, maxLength: Int = 0) -> String {
-        let (alert, field) = Self.askAlert(prompt, title: title, value: value)
-        if title == "쪽지 남기기", let send = alert.buttons.first { send.title = "보내기"; send.keyEquivalent = "" }
-        let limit = LengthLimit(maxLength) // held here: the field's delegate is weak and the alert runs modally below
-        if maxLength > 0 { field.delegate = limit }
+        let (alert, field) = Self.askAlert(prompt, title: title, value: value, maxLength: maxLength)
         NSApp.activate(ignoringOtherApps: true)
         return alert.runModal() == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) : ""
     }
 
     /// A one-line question's window; the self-test draws the invite one for the install guide.
-    static func askAlert(_ prompt: String, title: String, value: String) -> (NSAlert, NSTextField) {
+    static func askAlert(_ prompt: String, title: String, value: String, maxLength: Int = 0) -> (NSAlert, NSTextField) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = prompt
-        alert.addButton(withTitle: "확인")
+        let send = alert.addButton(withTitle: title == "쪽지 남기기" ? "보내기" : "확인")
+        if title == "쪽지 남기기" { send.keyEquivalent = "" }
         alert.addButton(withTitle: "취소")
         let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
         field.stringValue = value
-        alert.accessoryView = field
+        if maxLength > 0 { alert.accessoryView = LimitedInput(field, max: maxLength) }
+        else { alert.accessoryView = field }
         alert.window.initialFirstResponder = field
         return (alert, field)
     }
 }
 
-/// Keeps a text field to `max` characters as it is typed, but not while a Korean syllable is still being composed.
-final class LengthLimit: NSObject, NSTextFieldDelegate {
-    let max: Int
-    init(_ max: Int) { self.max = max }
+/// Displays the count above the field and clips text after IME composition.
+final class LimitedInput: NSView, NSTextFieldDelegate {
+    private let max: Int
+    let counter = NSTextField(labelWithString: "")
+
+    init(_ field: NSTextField, max: Int) {
+        self.max = max
+        super.init(frame: NSRect(x: 0, y: 0, width: field.frame.width, height: field.frame.height + 16))
+        counter.frame = NSRect(x: 0, y: field.frame.maxY + 2, width: field.frame.width, height: 14)
+        counter.alignment = .right
+        counter.font = PixelTheme.smallFont()
+        counter.textColor = Sprites.color(0xA75918)
+        counter.setAccessibilityLabel("글자 수")
+        field.delegate = self
+        addSubview(field)
+        addSubview(counter)
+        updateCount(field)
+    }
+
+    required init?(coder: NSCoder) { nil }
     static func clip(_ text: String, _ max: Int) -> String { text.count > max ? String(text.prefix(max)) : text }
-    func controlTextDidChange(_ note: Notification) {
-        guard let field = note.object as? NSTextField, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+
+    private func updateCount(_ field: NSTextField) {
         let clipped = Self.clip(field.stringValue, max)
         if clipped != field.stringValue { field.stringValue = clipped }
+        counter.stringValue = "\(clipped.count)/\(max)"
+    }
+
+    func controlTextDidChange(_ note: Notification) {
+        guard let field = note.object as? NSTextField, (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        updateCount(field)
     }
     // A syllable composed past the limit is clipped once it is done.
     func controlTextDidEndEditing(_ note: Notification) { controlTextDidChange(note) }

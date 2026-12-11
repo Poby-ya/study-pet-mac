@@ -62,8 +62,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         title = "꾸미기"; isReleasedWhenClosed = false; delegate = self; backgroundColor = Planner.paper
         let root = AppearanceContent(frame: NSRect(x: 0, y: 0, width: width, height: height)); contentView = root
-        let bar = NSView(frame:NSRect(x:0,y:0,width:width,height:46))
-        bar.wantsLayer = true; bar.layer?.backgroundColor = Sprites.color(0xAE7B4D).cgColor
+        let bar = PixelWoodBar(frame:NSRect(x:0,y:0,width:width,height:46))
         root.addSubview(bar)
         var tabX: CGFloat = 12
         for (key,label) in [("character","캐릭터"),("desk","책상"),("classroom","교실")] {
