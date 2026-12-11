@@ -23,7 +23,7 @@ enum PixelTheme {
         let menu = NSMenu(title: source.title)
         menu.font = font(13); menu.autoenablesItems = source.autoenablesItems
         for original in source.items {
-            if original.isSeparator { menu.addItem(.separator()); continue }
+            if original.isSeparatorItem { menu.addItem(.separator()); continue }
             guard let item = original.copy() as? NSMenuItem else { continue }
             if let child = original.submenu { item.submenu = appMenu(child) }
             menu.addItem(item)
