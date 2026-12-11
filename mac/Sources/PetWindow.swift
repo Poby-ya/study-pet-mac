@@ -1102,7 +1102,7 @@ final class PetWindow: NSPanel {
         let root = below ? box.minY + 1 : box.maxY - 1
         if shape == "cloud" {
             // Overlapping puffs from one rounded end to the other, and a trail of two little puffs instead of a pointed tail.
-            let r: CGFloat = 5, from = box.minX + box.height / 2, span = max(0, box.width - h), n = max(1, Int((span / 9).rounded()))
+            let r: CGFloat = 5, from = box.minX + box.height / 2, span = max(0, box.width - box.height), n = max(1, Int((span / 9).rounded()))
             NSRect(x: from, y: box.minY - 1, width: span, height: 4).fill()
             for k in 0...n {
                 let px = from + span * CGFloat(k) / CGFloat(n), puff = NSRect(x: px - r, y: box.minY - r * 0.6, width: 2 * r, height: 2 * r)
