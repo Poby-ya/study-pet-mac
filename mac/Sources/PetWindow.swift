@@ -1679,12 +1679,12 @@ final class PetWindow: NSPanel {
         let who = animalUnder(p)
         let second = who >= Self.secondBase
         let owner = second ? who - Self.secondBase : who
-        if owner == Self.minePet || who == Self.myEgg, let menu = animalMenu(second) { NSMenu.popUpContextMenu(PixelTheme.appMenu(menu), with: event, for: view); return }
+        if owner == Self.minePet || who == Self.myEgg, let menu = animalMenu(second) { PixelTheme.showMenu(menu); return }
         var cell = seatUnder(p)
         if owner >= 0 && owner < Self.maxCells { cell = owner } // a friend's pet is part of their desk
-        if cell >= 0, let friend = seatMenu(cell, second) { NSMenu.popUpContextMenu(PixelTheme.appMenu(friend), with: event, for: view); return }
+        if cell >= 0, let friend = seatMenu(cell, second) { PixelTheme.showMenu(friend); return }
         guard let menu = contextMenu else { return }
-        NSMenu.popUpContextMenu(PixelTheme.appMenu(menu), with: event, for: view)
+        PixelTheme.showMenu(menu)
     }
 
     // ---- Position -------------------------------------------------------------------

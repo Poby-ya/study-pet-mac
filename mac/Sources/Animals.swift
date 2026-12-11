@@ -33,6 +33,7 @@ struct Animal {
     }
     /// As the desk draws it: in its desk outfit.
     var atDesk: Animal { var copy = self; copy.hat = desk[0]; copy.neck = desk[1]; copy.bed = desk[2]; copy.bowl = desk[3]; return copy }
+    mutating func matchDeskOutfit() { desk = [hat, neck, bed, bowl] }
     var sameOutfits: Bool { Self.slots.allSatisfy { wear($0) == wear($0, desk: true) } }
     var art: AnimalArt.Kind { AnimalArt.kinds[kind] }
     var title: String { art.designs[design].title }
@@ -486,10 +487,13 @@ enum AnimalShop {
     static func mine(_ key: String = "animal") -> Animal? {
         guard var a = Animal.parse(Settings.get(key)) else { return nil }
         a.room = room()
+        a.matchDeskOutfit()
         return a
     }
     static func write(_ a: Animal, key: String = "animal") throws {
-        try Settings.setMany((key, a.code), ("animalRoom", a.room.map(String.init).joined(separator: ",")))
+        var dressed = a
+        dressed.matchDeskOutfit()
+        try Settings.setMany((key, dressed.code), ("animalRoom", dressed.room.map(String.init).joined(separator: ",")))
     }
 
     /// The stars count from the first run of v0.10 (user, 2026-12-06: "포인트는 이제부터 시작"), not from every
@@ -838,7 +842,7 @@ enum AnimalPortrait {
         for s in shapes { drawShapeBody(c, s, paint, marks) }
     }
 
-    static func draw(_ a: Animal, mood: String, t: Double, since: Double, box: CGRect, bowlOut: Bool = false, twinkle: Bool = true, look: CGPoint = .zero, treatId: Int = 0) {
+    static func draw(_ a: Animal, mood: String, t: Double, since: Double, box: CGRect, bowlOut: Bool = false, twinkle: Bool = true, look: CGPoint = .zero, treatId: Int = 0, petOffset: CGPoint = .zero) {
         guard let c = NSGraphicsContext.current?.cgContext else { return }
         let k = kinds[a.kind], d = k.designs[a.design]
         let (motionMoves, rawFace, mouth) = motion(mood, t, since, look: look)
@@ -883,6 +887,7 @@ enum AnimalPortrait {
         item("house", a.house, 100, floor, 1, false)
         item("bed", a.bed, 100, floor, 1, false)
         c.saveGState()
+        c.translateBy(x:200 * petOffset.x / box.width,y:200 * petOffset.y / box.height)
         apply(c, CGPoint(x: 100, y: floor), moves["all"]!)
         var idx = 0
         while idx < order.count {

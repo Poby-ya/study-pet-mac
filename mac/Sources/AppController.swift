@@ -744,13 +744,13 @@ final class AppController: NSObject, NSMenuDelegate {
             self.members = list
             self.updateFace()
         }
-        joined.chatSignal = { [weak self,weak joined] channel,host,guest,sid,slot,at in
+        joined.chatSignal = { [weak self,weak joined] channel,host,guest,sid,slot,at,peerName in
             guard let self, self.room === joined else { return }
             if let chat = self.chat, chat.isVisible {
                 if chat.sid == sid { if slot == "cancel" { chat.close() } else { chat.connect(slot) } }; return
             }
             guard guest == self.myId, slot.isEmpty, at + 30000 > Int64(Date().timeIntervalSince1970*1000) else { return }
-            let w = ChatWindow(channel,self.myId,host,guest,self.findMember(host)?.name ?? "친구",sid,at)
+            let w = ChatWindow(channel,self.myId,host,guest,peerName,sid,at,nickname:self.nickname)
             self.chat = w; w.makeKeyAndOrderFront(nil)
         }
         joined.poked = { [weak self, weak joined] poke in
@@ -1041,7 +1041,7 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func inviteChat(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let mate = findMember(id), let channel = room?.channel(of:id) else { return }
         if let chat, chat.isVisible { chat.makeKeyAndOrderFront(nil); return }
-        let w = ChatWindow(channel,myId,myId,id,mate.name,Room.randomId(20),Int64(Date().timeIntervalSince1970*1000))
+        let w = ChatWindow(channel,myId,myId,id,mate.name,Room.randomId(20),Int64(Date().timeIntervalSince1970*1000),nickname:nickname)
         chat = w; w.makeKeyAndOrderFront(nil); w.inviteFriend()
     }
     private func quick(_ mate: Member) -> [(label: String, run: () -> Void)] {

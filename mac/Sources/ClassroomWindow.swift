@@ -54,7 +54,7 @@ final class ClassroomWindow: NSWindow {
             let cell = i
             tile.clicked = { [weak self] tile in
                 guard let self else { return }
-                PixelTheme.appMenu(self.choices(cell)).popUp(positioning: nil, at: NSPoint(x: 0, y: tile.bounds.height + 2), in: tile)
+                PixelTheme.showMenu(self.choices(cell),below:tile)
                 DispatchQueue.main.async { [weak self] in self?.rebuild() } // after a choice the desks show it
             }
             page.addSubview(tile)

@@ -1289,7 +1289,7 @@ enum SelfTest {
             let dressed = bare.with("wall", 6).with("floor", 2).with("win", 4).with("toy", 5).with("tag", 1)
             try? AnimalShop.write(dressed)
             let sent = String(data: (try? JSONSerialization.data(withJSONObject: dressed.data())) ?? Data(), encoding: .utf8) ?? "wall"
-            check(Settings.get("animalRoom") == "6,2,4,5,1,0" && Settings.get("animal") == a.code && AnimalShop.mine()?.room == [6, 2, 4, 5, 1, 0] && dressed.wear("toy") == 5 && !sent.contains("wall"),
+            check(Settings.get("animalRoom") == "6,2,4,5,1,0" && Settings.get("animal") == dressed.code && AnimalShop.mine()?.room == [6, 2, 4, 5, 1, 0] && dressed.wear("toy") == 5 && !sent.contains("wall"),
                   "room: its look is kept beside the pet, never sent to a room")
         } else { check(false, "room: my pet is read back with its room") }
         try? Settings.set("animalRoom", "99,2,x")
@@ -1373,7 +1373,8 @@ enum SelfTest {
         fitted.trying = nil; fitted.build()
         check(fitted.stage.animal?.hat == liveMine.hat && fitted.stars == beforePreview, "pet room: cancellation restores the equipped hat")
         let desk = AnimalRoomWindow(minutes: { 5000 }, start: "dress")
-        desk.deskOutfit = true; desk.build()
+        desk.trying = ("hat",5); desk.build()
+        check(desk.stage.outfitPreview && desk.stage.animal?.atDesk.hat == 5,"pet room: trying one hat updates both views")
         shoot(desk, "pet-room-dress-desk.png")
         // A click up close: a hop, hearts from where it was clicked, and its voice.
         let poked = AnimalRoomWindow(minutes: { 5000 })

@@ -275,7 +275,7 @@ final class Room: @unchecked Sendable {
     private var lastPokeAt: Int64 = -1           // -1 until the first snapshot: pokes already waiting then are stale
 
     /// Called on the main thread with everyone in the room.
-    var chatSignal: ((Room,String,String,String,String,Int64) -> Void)?
+    var chatSignal: ((Room,String,String,String,String,Int64,String) -> Void)?
     private var seenChat: [String:String] = [:]
     var chatRoomId: String { invite.roomId }
     func chatRead(_ path: String) async throws -> [String:Any] {
@@ -571,7 +571,8 @@ final class Room: @unchecked Sendable {
             guard (host == me || guest == me), at + 210000 > Int64(Date().timeIntervalSince1970*1000),
                   Invite.isRoomId(sid), seenChat[guest] != sid+slot else { continue }
             seenChat[guest] = sid+slot
-            DispatchQueue.main.async { if !self.disposed { self.chatSignal?(self,host,guest,sid,slot,at) } }
+            let peerName = members.first(where: { $0.id == (me == host ? guest : host) })?.name ?? "친구"
+            DispatchQueue.main.async { if !self.disposed { self.chatSignal?(self,host,guest,sid,slot,at,peerName) } }
         }
         // Every note waiting for me, oldest first; each taken off the room once read.
         var notes: [Poke] = []

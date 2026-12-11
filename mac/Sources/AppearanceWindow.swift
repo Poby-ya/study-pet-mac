@@ -44,6 +44,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
     private var tabs: [(String, ClosureButton)] = []
     private var ownedOnly = false
     private let preview = NSImageView()
+    private let pinned = AppearanceContent()
     private let body = AppearanceContent()
     private let scroll = NSScrollView()
     private let status = NSTextField(labelWithString: "")
@@ -77,7 +78,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         preview.frame = NSRect(x: 0, y: 48, width: width, height: 230); preview.imageScaling = .scaleNone
         preview.wantsLayer = true; preview.layer?.backgroundColor = Sprites.color(0xF6EEDF).cgColor; root.addSubview(preview)
         scroll.frame = NSRect(x: 0, y: 282, width: width, height: height - 282 - 76); scroll.hasVerticalScroller = true; scroll.drawsBackground = false
-        scroll.documentView = body; root.addSubview(scroll)
+        scroll.documentView = body; root.addSubview(scroll); root.addSubview(pinned)
         let cancel = ClosureButton("취소") { NSApp.stopModal() }; cancel.keyEquivalent = "\u{1b}"
         let reset = ClosureButton("원래 옷으로") { [weak self] in
             guard let self else { return }
@@ -138,23 +139,25 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         return out
     }
 
-    private func rebuild() {
+    private func rebuild(preserveScroll: Bool = false) {
         for (key, tab) in tabs { tab.state = key == group ? .on : .off; tab.needsDisplay = true }
+        let oldOffset = preserveScroll ? scroll.contentView.bounds.minY : 0
+        pinned.subviews.forEach { $0.removeFromSuperview() }
         body.subviews.forEach { $0.removeFromSuperview() }
         var y: CGFloat = 8
         func toggle(_ title: String, _ index: Int, _ labels: [String], at x: CGFloat, width w: CGFloat) {
-            let l = NSTextField(labelWithString: title); l.frame = NSRect(x: x, y: y + 4, width: 60, height: 20); body.addSubview(l)
+            let l = NSTextField(labelWithString: title); l.font = PixelTheme.smallFont(12); l.frame = NSRect(x: x, y: y + 4, width: 60, height: 20); pinned.addSubview(l)
             let t: NSSegmentedControl
             if index == 7 {
                 let images = [0xFFF4EC, 0xFFE0C8, 0xD2A17C, 0x83523E].map { color in NSImage(size: NSSize(width: 28, height: 16), flipped: true) { rect in Sprites.color(color).setFill(); rect.fill(); return true } }
                 t = NSSegmentedControl(images: images, trackingMode: .selectOne, target: self, action: #selector(toggleChanged(_:))); t.selectedSegment = [1, 0, 2, 3].firstIndex(of: values[index]) ?? 0
             } else { t = NSSegmentedControl(labels: labels, trackingMode: .selectOne, target: self, action: #selector(toggleChanged(_:))); t.selectedSegment = values[index] }
-            t.tag = index; t.frame = NSRect(x: x + 60, y: y, width: w, height: 28); body.addSubview(t)
+            t.tag = index; t.frame = NSRect(x: x + 60, y: y, width: w, height: 28); pinned.addSubview(t)
         }
         if group == "character" {
-            let owned = ClosureButton(ownedOnly ? "모두 보기" : "보유만 보기") { [weak self] in self?.ownedOnly.toggle(); self?.rebuild() }
-            owned.frame.origin = NSPoint(x: 16,y:y)
-            body.addSubview(owned); y += 32
+            let owned = ClosureButton("보유만 보기",checkbox:true,on:ownedOnly) { [weak self] in self?.ownedOnly.toggle(); self?.rebuild() }
+            owned.frame.origin = NSPoint(x: 274,y:y+34)
+            pinned.addSubview(owned)
             toggle("캐릭터", 13, ["남자", "여자"], at: 16, width: 110); toggle("쓰는 손", 10, ["오른손", "왼손"], at: 200, width: 120); y += 34
             toggle("피부색", 7, [], at: 16, width: 170); y += 36
         }
@@ -169,9 +172,13 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             chip.bezelStyle = .recessed; chip.state = i == part ? .on : .off; chip.setButtonType(.pushOnPushOff); chip.state = i == part ? .on : .off
             chip.font = PixelTheme.font()
             if x + chip.frame.width > width - 16 { x = 16; y += 28 }
-            chip.frame.origin = NSPoint(x: x, y: y); body.addSubview(chip); x += chip.frame.width + 6
+            chip.frame.origin = NSPoint(x: x, y: y); pinned.addSubview(chip); x += chip.frame.width + 6
         }
         y += 34
+        let top = preview.frame.maxY + 4
+        pinned.frame = NSRect(x:0,y:top,width:width,height:y)
+        scroll.frame = NSRect(x:0,y:pinned.frame.maxY,width:width,height:max(1,status.frame.minY-pinned.frame.maxY-5))
+        y = 8
         let have = LookShop.owned()
         let sections = all[part].sections
         let captionWidth = sections.flatMap { $0.options }.map {
@@ -200,12 +207,14 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
                 }
                 cell.trying = cell.worn && !owned
                 let choice = o, detailKey = o.key ?? section.options.last?.key ?? ""
-                cell.run = { [weak self] in guard let self else { return }; detail = String(detailKey.prefix { !$0.isNumber }); choice.apply(); if values[13] == 0 && values[4] >= 4 { values[4] = 0 }; rebuild() }
+                cell.run = { [weak self] in guard let self else { return }; detail = String(detailKey.prefix { !$0.isNumber }); choice.apply(); if values[13] == 0 && values[4] >= 4 { values[4] = 0 }; rebuild(preserveScroll:true) }
                 body.addSubview(cell)
             }
             y += CGFloat((options.count + columns - 1) / columns) * (cellSize.height + 8)
         }
         body.frame = NSRect(x: 0, y: 0, width: width - 16, height: max(y + 8, scroll.frame.height))
+        scroll.contentView.scroll(to:NSPoint(x:0,y:min(oldOffset,max(0,body.frame.height-scroll.contentSize.height))))
+        scroll.reflectScrolledClipView(scroll.contentView)
         drawPreview()
         let cost = unowned().reduce(0) { $0 + LookShop.price($1) }, balance = AnimalShop.balance(minutes)
         applyButton.title = cost == 0 ? "적용" : "\(AnimalShop.star)\(cost.formatted())에 사서 입히기"

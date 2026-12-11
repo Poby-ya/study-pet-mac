@@ -14,7 +14,7 @@ final class StudyRooms {
     private var disposed = false
     private(set) var selected: String
     var changed: (([Member]) -> Void)?
-    var chatSignal: ((Room,String,String,String,String,Int64) -> Void)?
+    var chatSignal: ((Room,String,String,String,String,Int64,String) -> Void)?
     var poked: ((Poke) -> Void)?
     var choices: [(id: String, name: String)] {
         channels.map { (id: $0.key, name: $0.value.name.isEmpty ? "방 · " + String($0.key.suffix(4)) : $0.value.name) }.sorted { $0.name == $1.name ? $0.id < $1.id : $0.name < $1.name }
@@ -82,7 +82,7 @@ final class StudyRooms {
                 self.snapshots[id] = members
                 self.changed?(Self.merge(Array(self.snapshots.values)))
             }
-            channel.chatSignal = { [weak self] r,h,g,s,slot,at in if let self, !self.disposed, self.channels[id] === r { self.chatSignal?(r,h,g,s,slot,at) } }
+            channel.chatSignal = { [weak self] r,h,g,s,slot,at,name in if let self, !self.disposed, self.channels[id] === r { self.chatSignal?(r,h,g,s,slot,at,name) } }
             channel.poked = { [weak self] poke in if let self, !self.disposed, self.channels[id] != nil { self.poked?(poke) } }
             if let status { channel.publish(status) }
             if !viewingDevice.isEmpty { channel.setViewing(viewingDevice, true) }

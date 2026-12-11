@@ -1,10 +1,10 @@
 import AppKit
 
 /// The room transports the invitation. Only the two participants open a stream for its messages.
-final class ChatWindow: NSWindow, NSWindowDelegate {
+final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     let sid: String
     private let channel: Room
-    private let me: String, host: String, guest: String, peer: String, friend: String
+    private let me: String, host: String, guest: String, peer: String, friend: String, myName: String
     private var until: Int64, lastSent: Int64 = 0
     private var watcher: Room?, timer: Timer?
     private var slot = "", busy = false, ready = false, finished = false
@@ -15,18 +15,25 @@ final class ChatWindow: NSWindow, NSWindowDelegate {
     private var signal: String { "rooms/\(channel.chatRoomId)/chatInvites/\(guest)" }
     private var path: String { "chatSlots/" + slot }
 
-    init(_ channel: Room, _ me: String, _ host: String, _ guest: String, _ friend: String, _ sid: String, _ at: Int64) {
+    init(_ channel: Room, _ me: String, _ host: String, _ guest: String, _ friend: String, _ sid: String, _ at: Int64, nickname: String = "") {
         self.channel = channel; self.me = me; self.host = host; self.guest = guest; self.sid = sid
         self.friend = friend; self.peer = me == host ? guest : host; self.until = at + 30000
+        self.myName = nickname.isEmpty ? "나" : nickname + " (나)"
         super.init(contentRect: NSRect(x: 0,y: 0,width: 412,height: 308), styleMask: [.titled,.closable], backing: .buffered, defer: false)
         title = friend + " · 3분 채팅"; delegate = self; isReleasedWhenClosed = false; backgroundColor = Planner.paper
         guard let root = contentView else { return }
-        status.font = PixelTheme.smallFont(12); status.frame = NSRect(x: 12,y: 274,width: 388,height: 22); root.addSubview(status)
-        let scroll = NSScrollView(frame:NSRect(x: 12,y: 52,width: 388,height: 212)); scroll.hasVerticalScroller = true
-        history.isEditable = false; history.isRichText = false; history.backgroundColor = Planner.paper
+        let name = NSTextField(labelWithString: friend)
+        name.setAccessibilityLabel("상대 닉네임 " + friend)
+        name.font = PixelTheme.font(16); name.textColor = Self.peerInk
+        name.frame = NSRect(x:12,y:277,width:388,height:22); root.addSubview(name)
+        status.font = PixelTheme.smallFont(12); status.frame = NSRect(x:12,y:251,width:388,height:21); root.addSubview(status)
+        let scroll = NSScrollView(frame:NSRect(x:12,y:52,width:388,height:194)); scroll.hasVerticalScroller = true
+        history.isEditable = false; history.isRichText = true; history.backgroundColor = Sprites.color(0xFFF9EC)
+        history.textContainerInset = NSSize(width:6,height:6)
         history.frame.size.width = scroll.contentSize.width; history.autoresizingMask = [.width]
         history.textContainer?.widthTracksTextView = true; scroll.documentView = history; root.addSubview(scroll)
-        input.frame = NSRect(x: 12,y: 12,width: 284,height: 28); input.isEnabled = false; root.addSubview(input)
+        input.frame = NSRect(x:12,y:12,width:278,height:28); input.isEnabled = false; input.delegate = self
+        input.setAccessibilityLabel("메시지 입력"); root.addSubview(input)
         action = ClosureButton(me == guest ? "수락" : "기다리는 중") { [weak self] in self?.act() }
         action.frame = NSRect(x: 304,y: 12,width: 96,height: 30); action.isEnabled = me == guest; root.addSubview(action)
         refresh(); center()
@@ -40,8 +47,8 @@ final class ChatWindow: NSWindow, NSWindowDelegate {
         let sec = (remaining + 999) / 1000
         let next = Timer(timeInterval:Double((remaining - 1) % 1000 + 1) / 1000,repeats:false) { [weak self] _ in self?.refresh() }
         RunLoop.main.add(next,forMode:.common); timer = next
-        status.stringValue = ready ? String(format: "%@ · %lld:%02lld",friend,sec/60,sec%60)
-            : (me == guest ? friend + "님의 채팅 신청" : "친구의 수락을 기다려요") + " · \(sec)초"
+        status.stringValue = ready ? String(format:"남은 시간 %lld:%02lld",sec/60,sec%60)
+            : (me == guest ? "채팅 신청" : "수락을 기다려요") + " · \(sec)초"
         if ready { action.isEnabled = !busy && now-lastSent >= 2000 }
     }
     private func budget() async throws -> (String,Int) {
@@ -97,19 +104,30 @@ final class ChatWindow: NSWindow, NSWindowDelegate {
     private func receive(_ value: [String:Any]) {
         guard let meta = value["meta"] as? [String:Any], meta["sid"] as? String == sid, value["closed"] as? String != sid else { close(); return }
         until = ((meta["start"] as? NSNumber)?.int64Value ?? 0)+180000
-        guard until > now else { close(); return }; ready = true; action.title = "보내기"; input.isEnabled = true; refresh()
+        guard until > now else { close(); return }
+        let first = !ready
+        ready = true; action.title = "보내기"; input.isEnabled = true; refresh()
+        if first && isKeyWindow { makeFirstResponder(input) }
         let mail = value["mail"] as? [String:Any], messages = mail?[peer] as? [String:[String:Any]] ?? [:]
         for (id,msg) in messages.sorted(by:{ (($0.value["at"] as? NSNumber)?.int64Value ?? 0) < (($1.value["at"] as? NSNumber)?.int64Value ?? 0) }) {
             guard msg["sid"] as? String == sid, let text = msg["text"] as? String else { continue }
-            if seen.insert(id).inserted { line(friend,text) }
+            if seen.insert(id).inserted { line(mine:false,text) }
             if acknowledging.insert(id).inserted {
                 Task { @MainActor in try? await channel.chatPatch([path+"/mail/"+peer+"/"+id:NSNull()]); acknowledging.remove(id) }
             }
         }
     }
-    private func line(_ author: String, _ text: String) {
-        history.textStorage?.append(NSAttributedString(string:author+"  "+text+"\n"))
+    private static let myInk = Sprites.color(0x245C4B), peerInk = Sprites.color(0x4E468C)
+    private func line(mine: Bool, _ text: String) {
+        let author = mine ? myName : friend
+        history.textStorage?.append(NSAttributedString(string:author+"  "+text+"\n",
+            attributes:[.font: NSFont.systemFont(ofSize:13), .foregroundColor: mine ? Self.myInk : Self.peerInk]))
         history.scrollToEndOfDocument(nil)
+    }
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard control === input, ready, selector == #selector(NSResponder.insertNewline(_:)), !textView.hasMarkedText() else { return false }
+        if !busy { send() }
+        return true
     }
     private func send() {
         let message = input.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -122,7 +140,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate {
             do {
                 try await channel.chatPatch([path+"/mail/"+me+"/"+id:["text":message,"sid":sid,"at":Room.serverTime] as [String:Any],
                                              path+"/sent/"+me:["id":id,"at":Room.serverTime] as [String:Any]])
-                guard !finished else { return }; lastSent = now; input.stringValue = ""; line("나",message)
+                guard !finished else { return }; lastSent = now; input.stringValue = ""; line(mine:true,message)
             } catch { status.stringValue = "보내지 못했어요. 잠시 후 다시 시도해 주세요." }
         }
     }
