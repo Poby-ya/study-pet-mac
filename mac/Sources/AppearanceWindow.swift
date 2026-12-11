@@ -275,7 +275,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         if faceOnly && !shoulders { c.slots["neck"]?.enabled = false; c.slots["badge"]?.enabled = false }
         let look = c.legacyLook(read()), head = ["hair","dye","hc","hat","glasses","head","ear","rb"].contains(slot)
         var crop = faceOnly ? NSRect(x:16,y:-5,width:30,height:24) : slot.isEmpty ? NSRect(x: 13,y: -7,width: 36,height: 55) : head ? NSRect(x: 18,y: -7,width: 28,height: 26)
-            : slot == "bt" ? NSRect(x: 19,y: 29,width: 23,height: 18) : NSRect(x: 17,y: 13,width: 27,height: 18)
+            : slot == "bt" ? NSRect(x: 19,y: 26,width: 23,height: 18) : NSRect(x: 17,y: 13,width: 27,height: 18)
         var layers = Sprites.fittingPose(look,faceOnly:faceOnly && !shoulders)
         if shoulders { layers = layers.filter{$0.y<24}.map{Sprites.Layer(Array($0.grid.prefix(24-$0.y)),$0.x,$0.y)} }
         if faceOnly || slot.isEmpty {

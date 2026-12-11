@@ -498,16 +498,16 @@ enum Sprites {
         return layers + shift(top)
     }
 
-    /// A friend on their feet. `leftHand` waves with the other hand, the one a seated friend won't hide.
+    /// A compact standing pose for the fitting room, with the same head and clothing as at the desk.
     static func fittingPose(_ look: Look, faceOnly: Bool) -> [Layer] {
         let (back,head) = headLayers(look,"Open","Smile",7,0)
         var layers = back
         if !faceOnly {
             let shirt = body(look), leg = legs(look,lifted:0)
-            let torso = Array(shirt.prefix(6)) + Array(shirt.dropFirst(4).prefix(3)) + Array(shirt.dropFirst(6))
-            let longLegs = Array(repeating:leg[0],count:4) + Array(leg.prefix(2)) + Array(repeating:leg[1],count:2) + Array(leg.dropFirst(2))
-            layers.append(Layer(longLegs,6,18+torso.count-1))
-            layers.append(arm(look,(10,20),(8,25),(8,29))); layers.append(arm(look,(21,20),(23,25),(23,29)))
+            let torso = Array(shirt.prefix(6)) + Array(shirt.dropFirst(5))
+            let standingLegs = Array(repeating:leg[0],count:2) + Array(leg.prefix(2)) + Array(repeating:leg[1],count:2) + Array(leg.dropFirst(2))
+            layers.append(Layer(standingLegs,6,18+torso.count-1))
+            layers.append(arm(look,(10,20),(8,24),(8,27))); layers.append(arm(look,(21,20),(23,24),(23,27)))
             layers.append(Layer(torso,6,18)); layers.append(Layer(["kssssk","kssssk",".kssk."],13,17))
         }
         layers += head
