@@ -95,7 +95,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         func slot(_ key: String) -> Part {
             let s = Customization.categories.first { $0.key == key }!
             var p = Part(title: s.title, options: [])
-            if s.optional { p.options.append(Option(key: nil, title: "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false }, worn: { [unowned self] in !custom.on(key) })) }
+            if s.optional { p.options.append(Option(key: nil, title: key == "cup" ? "기본 음료" : "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false }, worn: { [unowned self] in !custom.on(key) })) }
             for value in s.values.dropFirst(s.optional ? 1 : 0) {
                 let name = s.art.first { ($0["id"] as? Int) == value }?["title"] as? String ?? Customization.baseTitle(key,value,girl:values[13] == 1)
                 p.options.append(Option(key: key + String(value), title: name,
@@ -312,9 +312,9 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         defer { (custom, values, ribbon) = keep }
         let slot = String((o.key ?? sectionKey ?? "").prefix { !$0.isNumber })
         if slot == "plate" || slot == "bubble" { return displaySample(NSSize(width:96,height:64),slot:slot) }
-        if slot != "theme", group == "classroom" || group == "desk" || slot == "aura", let worn = custom.worn(slot) {
-            let look = read()
-            let grid = slot == "cup" ? Sprites.drinkArt(look,.mug) : Customization.grid(worn)
+        let look = read()
+        let art: [String]? = slot == "cup" ? Sprites.drinkArt(look,.mug) : custom.worn(slot).map(Customization.grid)
+        if slot != "theme", group == "classroom" || group == "desk" || slot == "aura", let grid = art {
             let cell = max(1, floor(min(90 / CGFloat(grid[0].count),58 / CGFloat(grid.count))))
             let image = NSImage(size: NSSize(width: 96, height: 64), flipped: true) { rect in
                 Sprites.color(0xF6EEDF).setFill(); rect.fill()
