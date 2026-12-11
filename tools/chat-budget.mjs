@@ -101,8 +101,13 @@ async function run() {
     }
     const points = [];
     do {
-      const res = await fetch('https://monitoring.googleapis.com/v3/projects/' + encodeURIComponent(project) + '/timeSeries?' + q, {headers});
-      if (!res.ok) throw new Error('Monitoring ' + metric + ' HTTP ' + res.status);
+      const res = await fetch('https://monitoring.googleapis.com/v3/projects/' + encodeURIComponent(project) + '/timeSeries?' + q,
+        {headers, signal:AbortSignal.timeout(20_000)});
+      if (!res.ok) {
+        const error = (await res.json().catch(() => ({}))).error;
+        const reason = error?.details?.find(detail => detail.reason)?.reason ?? error?.status;
+        throw new Error('Monitoring ' + metric + ' HTTP ' + res.status + (reason ? ' (' + reason + ')' : ''));
+      }
       const body = await res.json();
       for (const ts of body.timeSeries || []) for (const pt of ts.points) {
         points.push({time: Date.parse(pt.interval.endTime), value: Number(pt.value.int64Value)});
