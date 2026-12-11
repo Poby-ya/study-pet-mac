@@ -126,7 +126,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         case "character": return [("머리",[slot("hair"),base("hc"),slot("dye")]),("옷",[slot("top"),base("bt"),base("sl")]),("상의 색",[base("tc")]),
                                   ("모자",[slot("hat")]),("장식",[slot("glasses"),slot("head"),base("rb"),slot("ear"),slot("neck"),slot("badge")]),
                                   ("표시",[slot("aura"),slot("bubble"),slot("plate")])]
-        case "desk": return [("책상",[slot("desk")]),("조명",[slot("lamp")]),("소품",[slot("prop"),slot("cup"),slot("pen")]),("가방",[slot("bagShape"),base("bg")])]
+        case "desk": return [("책상",[slot("desk")]),("조명",[slot("lamp")]),("음료",[slot("cup")]),("소품",[slot("prop"),slot("pen")]),("가방",[slot("bagShape"),base("bg")])]
         default: return [("교실",[slot("theme"),slot("floor")]),("벽",[slot("wallLeft"),slot("wall"),slot("clock"),slot("board")]),("창가",[slot("window"),slot("hangingPlant"),slot("lights")])]
         }
     }
