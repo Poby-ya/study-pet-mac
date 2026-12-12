@@ -90,6 +90,7 @@ class PixelButton: NSButton {
                       height: picture.map { $0.size.height + ceil(size.height) + 24 } ?? (kind == .chip || kind == .tab || kind == .check ? 28 : 32))
     }
     override func sizeToFit() { setFrameSize(intrinsicContentSize) }
+    override var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() } // the face fills the frame; the system bezel's margins closed a stack's gaps
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
@@ -217,7 +218,7 @@ final class PixelTable: NSView, NSTableViewDataSource, NSTableViewDelegate {
     init(frame: NSRect, columns: [(title: String, width: CGFloat)]) {
         super.init(frame: frame)
         scroll.frame = bounds.insetBy(dx: 2, dy: 2); scroll.autoresizingMask = [.width, .height]
-        scroll.hasVerticalScroller = true; scroll.borderType = .noBorder; scroll.backgroundColor = PixelTheme.cream; addSubview(scroll)
+        scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.borderType = .noBorder; scroll.backgroundColor = PixelTheme.cream; addSubview(scroll)
         for (i, c) in columns.enumerated() {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(String(i))); column.title = c.title; column.width = c.width; table.addTableColumn(column)
         }

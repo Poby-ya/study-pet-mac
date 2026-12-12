@@ -56,11 +56,14 @@ final class AnimalStage: NSView {
         return point.y >= bounds.height * 0.74 ? "floor" : "wall"
     }
     override var acceptsFirstResponder: Bool { bowlClicked != nil && bowlOut }
+    /// Reached with Tab, so the bowl says what Return does; merely being the window's first view says nothing.
+    private var tabbed = false
+    override func becomeFirstResponder() -> Bool { tabbed = NSApp.currentEvent?.type == .keyDown; needsDisplay = true; return super.becomeFirstResponder() }
+    override func resignFirstResponder() -> Bool { tabbed = false; needsDisplay = true; return super.resignFirstResponder() }
     override func keyDown(with event: NSEvent) {
         if acceptsFirstResponder && [36, 49, 76].contains(Int(event.keyCode)) { bowlClicked?(); return }
         super.keyDown(with: event)
     }
-    var hint = ""
     private(set) var nameRect = NSRect.zero
 
     private enum FxKind { case heart, star, note, steam, petal, sparkle }
@@ -73,7 +76,7 @@ final class AnimalStage: NSView {
     override var isFlipped: Bool { true }
     private var elapsed: Double { Date().timeIntervalSince(started) + 1.5 }
     private var pointer: NSPoint?, look = CGPoint.zero
-    private var pressed = false, touched = false, last = NSPoint.zero, travel: CGFloat = 0
+    private var pressed = false, last = NSPoint.zero, travel: CGFloat = 0
     private var strokeAt = -99.0, strokeFrom = -99.0, particleAt = -99.0
     private var particles: [(at: NSPoint, born: Double, size: CGFloat, drift: CGFloat, kind: FxKind)] = []
     private var said = "", saidAt = -99.0
@@ -139,7 +142,7 @@ final class AnimalStage: NSView {
 
     func doTrick() {
         guard let a = animal else { return }
-        touched = true; trickAt = elapsed; trickTurn = (trickTurn+1)%3
+        trickAt = elapsed; trickTurn = (trickTurn+1)%3
         let origin = NSPoint(x: headAt.x, y: headAt.y - 28)
         spawnBurst(origin, .star, count: 4)
         spawnBurst(NSPoint(x: origin.x, y: origin.y + 8), .note, count: 3)
@@ -149,7 +152,7 @@ final class AnimalStage: NSView {
 
     func quickPat() {
         guard let a = animal else { return }
-        touched = true; quickPatUntil = elapsed + 2.2
+        quickPatUntil = elapsed + 2.2
         spawnBurst(NSPoint(x: headAt.x, y: headAt.y - 22), .heart, count: 4)
         say(a.patLine(lineTurn)); lineTurn += 1
         needsDisplay = true
@@ -157,7 +160,6 @@ final class AnimalStage: NSView {
 
     func celebrateMeal() {
         guard let a = animal else { return }
-        touched = true
         spawnBurst(NSPoint(x: headAt.x, y: headAt.y - 20), .heart, count: 4)
         say(a.mealLine(lineTurn)); lineTurn += 1
         needsDisplay = true
@@ -165,7 +167,6 @@ final class AnimalStage: NSView {
 
     func celebrateTreat(_ treat: AnimalArt.Treat) {
         guard let a = animal else { return }
-        touched = true
         treatId = treat.id; treatReaction = treat.reaction; treatAt = elapsed
         let fx: FxKind = treat.fx == "star" ? .star : treat.fx == "note" ? .note : treat.fx == "steam" ? .steam : treat.fx == "petal" ? .petal : treat.fx == "sparkle" ? .sparkle : .heart
         let origin = NSPoint(x: headAt.x, y: headAt.y - 24)
@@ -177,7 +178,7 @@ final class AnimalStage: NSView {
 
     private func say(_ text: String) { said = text; saidAt = elapsed }
     /// What the pet says after a game or a bet.
-    func speak(_ text: String) { touched = true; say(text); needsDisplay = true }
+    func speak(_ text: String) { say(text); needsDisplay = true }
     private var stroking: Bool { travel >= 14 }
 
     override func mouseDown(with event: NSEvent) {
@@ -190,7 +191,7 @@ final class AnimalStage: NSView {
         if quickActions && fullness && trickBtnRect.contains(p) { doTrick(); return }
         if let feed = bowlClicked, bowlRect.contains(p) { feed(); return }
         if let slot = surface(at: p) { surfaceClicked?(slot); return }
-        pressed = true; touched = true; last = p; travel = 0; strokeFrom = -99
+        pressed = true; last = p; travel = 0; strokeFrom = -99
     }
     override func mouseDragged(with event: NSEvent) { moved(convert(event.locationInWindow, from: nil)) }
     override func mouseMoved(with event: NSEvent) { moved(convert(event.locationInWindow, from: nil)) }
@@ -368,19 +369,13 @@ final class AnimalStage: NSView {
                 PetText.board.withAlphaComponent(0.72 * CGFloat(min(1, litUntil - t))).setStroke(); edge.stroke()
             }
         }
-        if acceptsFirstResponder && (hoverZone == 3 || window?.firstResponder === self) && !bowl.isEmpty {
+        if acceptsFirstResponder && (hoverZone == 3 || tabbed) && !bowl.isEmpty {
             let width = ceil(textWidth("무료 밥 주기", PixelTheme.font())) + 20, height: CGFloat = 26
             let tip = NSRect(x: max(0, min(bounds.width - width, bowl.midX - width / 2)).rounded(), y: (bowl.minY - height).rounded(), width: width, height: height)
             PixelTheme.frame(tip, fill: PixelTheme.picked)
             drawLine("무료 밥 주기", font: PixelTheme.font(), color: PixelTheme.ink, in: tip)
         }
 
-        if !hint.isEmpty && !touched {
-            let hintY: CGFloat = fullness ? 78 : 38
-            let hintW: CGFloat = box.minY < 80 ? max(120, box.minX - 18) : w - 28
-            (hint as NSString).draw(in: NSRect(x: 14, y: hintY, width: hintW, height: 46),
-                                    withAttributes: [.font: PixelTheme.font(), .foregroundColor: Sprites.color(night ? 0xD8D4EC : 0x8C735D)])
-        }
         let ink = PetWindow.ink
 
         // The caption stops short of the corner badge instead of running under it.
@@ -680,7 +675,7 @@ final class AnimalCell: NSView {
     override func draw(_ dirtyRect: NSRect) {
         PixelTheme.petCard(bounds,picked:selected,trying:trying,hovered:hovered)
         if favorite {
-            let tag = NSRect(x: 5, y: 5, width: 34, height: 16)
+            let tag = NSRect(x: 5, y: 5, width: ceil(textWidth("♥최애", PixelTheme.smallFont())) + 8, height: 18)
             PixelTheme.frame(tag, fill: Sprites.color(0xFFE4EC), edge: Sprites.color(0xD9486F))
             drawLine("♥최애", font: PixelTheme.smallFont(), color: Sprites.color(0xD9486F), in: tag)
         } else if sparkle {
@@ -920,7 +915,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         stage.nameTag = a != nil && !previewingKind
         stage.fullness = a != nil && !previewingKind && page != "dress"
         stage.bowlOut = a != nil && !previewingKind
-        stage.hint = ""; stage.editingRoom = page == "dress"; stage.quickActions = page == "home"
+        stage.editingRoom = page == "dress"; stage.quickActions = page == "home"
         stage.caption = a == nil ? "첫 공부 단짝을 맞이해 보세요!"
             : previewingKind ? "\(shown.fullTitle) · 미리 보기"
             : (!a!.name.isEmpty ? "\(a!.name) · \(a!.fullTitle)" : a!.fullTitle)
@@ -966,7 +961,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         if !news.isEmpty { status.stringValue = news; news = "" }
         let hasActions = !buy.isHidden || !other.isHidden
         status.isHidden = status.stringValue.isEmpty
-        let barH: CGFloat = hasActions || !status.isHidden ? 50 : 0
+        let barH: CGFloat = hasActions ? 50 : status.isHidden ? 0 : 32
         let controlsTop = shelfTop
         actionBar.frame = NSRect(x:0,y:controlsTop,width:w,height:barH)
         actionBar.isHidden = barH == 0
@@ -979,7 +974,8 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             button.frame = NSRect(x:right,y:controlsTop+8,width:width,height:32)
             right -= 6
         }
-        status.frame = NSRect(x:16,y:controlsTop+5,width:max(0,right-20),height:max(0,barH-6))
+        let room = NSSize(width: max(0, right - 20), height: max(0, barH - 6)), said = min(room.height, ceil(status.cell?.cellSize(forBounds: NSRect(origin: .zero, size: room)).height ?? 0))
+        status.frame = NSRect(x: 16, y: controlsTop + ((barH - said) / 2).rounded(), width: room.width, height: said)
         let cardsTop = controlsTop + barH + (pinned.isHidden ? 0 : pinned.frame.height)
         scroll.frame = NSRect(x: 0, y: cardsTop, width: w, height: max(1, h - cardsTop))
         newRow()
@@ -1690,7 +1686,7 @@ final class BetBoard: NSView {
     private func slam(_ text: String, _ cx: CGFloat, _ cy: CGFloat, _ size: CGFloat, _ fill: NSColor) {
         // The outline under the letters, not through them: a pixel font's strokes are one pixel thin.
         let font = PixelTheme.font(size), plain = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: fill])
-        let edge = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: Sprites.color(0x3A2A2A), .strokeColor: Sprites.color(0x3A2A2A), .strokeWidth: -25])
+        let edge = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: Sprites.color(0x3A2A2A), .strokeColor: Sprites.color(0x3A2A2A), .strokeWidth: -13])
         let s = plain.size(), at = NSPoint(x: cx - s.width / 2, y: cy - s.height / 2)
         edge.draw(at: at); plain.draw(at: at)
     }
@@ -2093,7 +2089,6 @@ final class AnimalViewWindow: NSWindow {
         title = "\(owner)네 \(name) · 공부 친구"; isReleasedWhenClosed = false; dressPixel(); level = .floating
         let root = PixelPage(frame: NSRect(x: 0, y: 0, width: 440, height: 420)); contentView = root
         stage.frame = NSRect(x: 0, y: 0, width: 440, height: 380)
-        stage.hint = "클릭하면 점프 · 드래그하면 쓰다듬어 줄 수 있어요"
         stage.animal = a; stage.caption = "\(owner)네 \(name)"; stage.corner = a.name.isEmpty ? "" : a.fullTitle; stage.bowlOut = a.bowl != 0
         root.addSubview(stage)
         let bar = OutfitBarView(frame: NSRect(x: 0, y: 380, width: 440, height: 40))

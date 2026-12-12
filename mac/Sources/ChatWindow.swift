@@ -30,7 +30,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         status.lineBreakMode = .byTruncatingTail
         status.frame = NSRect(x:245,y:13,width:155,height:18); root.addSubview(status)
         let page = PixelCard(frame:NSRect(x:12,y:38,width:388,height:220)); root.addSubview(page)
-        let scroll = NSScrollView(frame:page.bounds.insetBy(dx:3,dy:3)); scroll.hasVerticalScroller = true; scroll.borderType = .noBorder
+        let scroll = NSScrollView(frame:page.bounds.insetBy(dx:3,dy:3)); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.borderType = .noBorder
         history.isEditable = false; history.isRichText = true; history.backgroundColor = PixelTheme.cream
         history.textContainerInset = NSSize(width:6,height:6)
         history.frame.size.width = scroll.contentSize.width; history.autoresizingMask = [.width]
