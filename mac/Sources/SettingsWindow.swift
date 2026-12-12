@@ -24,7 +24,7 @@ final class SettingsWindow: NSWindow {
         }
         let reset = ClosureButton("기본 크기(100%)로 되돌리기") { [weak self] in self?.resetSizes() }
         reset.setFrameOrigin(NSPoint(x: 18, y: 220)); page.addSubview(reset)
-        sample.frame = NSRect(x: 0, y: plain + 18, width: width, height: 172); caption.setFrameOrigin(NSPoint(x: ((width - caption.frame.width) / 2).rounded(), y: plain - 4))
+        sample.frame = NSRect(x: 0, y: plain + 18, width: width, height: 190); caption.setFrameOrigin(NSPoint(x: ((width - caption.frame.width) / 2).rounded(), y: plain - 4))
         center()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -39,13 +39,14 @@ final class SettingsWindow: NSWindow {
     private func updatePreview(_ percent: Int) {
         guard let scene = previewScene else { return }
         scene.setDisplaySize(percent)
-        scene.preview(.away,frame:0)
+        scene.preview(.studying,frame:0)
         let canvas = scene.canvasSize
         let size = scene.frame.size
         sample.image = NSImage(size:sample.bounds.size,flipped:true) { rect in
             Sprites.color(0xF6EEDF).setFill(); rect.fill()
             guard let cg = NSGraphicsContext.current?.cgContext else { return false }
-            let scale = min(rect.width/1400,rect.height/1100)
+            // A desk grows with the screen: at this share the largest desk and bubble just fit; the empty headroom is cut off.
+            let scale = rect.height/(0.4*(NSScreen.main?.frame.height ?? 1080))
             let width = size.width*scale, height = size.height*scale
             cg.saveGState()
             cg.translateBy(x:rect.midX-width/2,y:rect.maxY-height-4)

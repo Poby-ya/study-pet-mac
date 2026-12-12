@@ -232,7 +232,6 @@ actor Auth {
 /// rooms/{room}/members/{uid}   = { name, look, style, state, subject, minutes, updated }
 /// rooms/{room}/pokes/{to}      = { from, name, look, style, message, at }
 /// rooms/{room}/notes/{to}/{id} = the same, one per note (v0.7.1): none is overwritten while the app is off
-/// rooms/{room}/dday            = "name|yyyy-MM-dd", the owner's D-day for this room's board (v0.7.1)
 /// requests/{room}/{uid}        = { name, realName, referrer, look, style, at }
 private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
@@ -307,8 +306,6 @@ final class Room: @unchecked Sendable {
 
     /// The room's name as the owner set it; "" until known. Main thread.
     private(set) var name = ""
-    /// The owner's D-day for this room's board ("name|yyyy-MM-dd"), or "". Main thread.
-    private(set) var dday = ""
     private var notesSeen = Set<String>() // each note is shown once, even before its delete lands; room listener only
 
     /// Why the last request failed, or "" while things work. Main thread.
@@ -563,7 +560,7 @@ final class Room: @unchecked Sendable {
     private func applyRoom(_ type: String, _ json: String) {
         guard let e = Room.event(json) else { return }
         tree = Room.applyEvent(tree, type, e.path, e.data)
-        let roomName = Room.str(tree, "name"), roomDday = Room.str(tree, "dday")
+        let roomName = Room.str(tree, "name")
         let members = Room.members(tree)
         for (guest, v) in tree["chatInvites"] as? [String:[String:Any]] ?? [:] {
             let host = Room.str(v,"host"), sid = Room.str(v,"sid"), at = Room.num(v,"at")
@@ -592,7 +589,6 @@ final class Room: @unchecked Sendable {
         DispatchQueue.main.async {
             if self.disposed { return }
             self.name = roomName
-            self.dday = roomDday
             self.changed?(members)
             for note in notes { self.poked?(note) }
             if fresh, let poke { self.poked?(poke) }

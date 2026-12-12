@@ -34,7 +34,6 @@ struct Animal {
     /// As the desk draws it: in its desk outfit.
     var atDesk: Animal { var copy = self; copy.hat = desk[0]; copy.neck = desk[1]; copy.bed = desk[2]; copy.bowl = desk[3]; return copy }
     mutating func matchDeskOutfit() { desk = [hat, neck, bed, bowl] }
-    var sameOutfits: Bool { Self.slots.allSatisfy { wear($0) == wear($0, desk: true) } }
     var art: AnimalArt.Kind { AnimalArt.kinds[kind] }
     var title: String { art.designs[design].title }
     /// "갈색 병아리", not "갈색 병아리 병아리": the design's name already ends with the kind's in most cases.

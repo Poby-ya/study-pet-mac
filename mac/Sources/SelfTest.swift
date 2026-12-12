@@ -337,6 +337,9 @@ enum SelfTest {
         settings.orderFront(nil)
         settings.contentView?.layoutSubtreeIfNeeded()
         save(capture(settings.contentView!), out, "settings.png")
+        let sizeSample = PetWindow(); sizeSample.myName = { "지우" }; sizeSample.newsText = { "말풍선 미리보기" }
+        settings.showPreview(sizeSample)
+        save(capture(settings.contentView!), out, "settings-preview.png")
         settings.close()
         // The install guide's pictures: the invite and join windows as a friend first sees them.
         let (invite, _) = AppController.askAlert("친구에게 받은 초대 코드를 붙여 넣어 주세요.", title: "초대 코드 넣기", value: "")
@@ -566,8 +569,7 @@ enum SelfTest {
 
         // Stage 5: the chalkboard's corner, the same as Windows.
         let nov11 = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 11, hour: 9))!
-        check(PetWindow.parseDday("기말 12/23", today: nov11) == "기말|2026-12-23" && PetWindow.parseDday("1/5", today: nov11) == "D-day|2027-01-05" && PetWindow.parseDday("2/30", today: nov11) == nil && PetWindow.parseDday("", today: nov11) == "", "board: a D-day reads from a name and a date")
-        check(PetWindow.boardCorner(nov11, "기말|2026-12-23") == ["11/11 수", "기말 D-42"], "board: the corner shows the date and the D-day")
+        check(PetWindow.boardDate(nov11) == "11/11 수", "board: the corner shows the date")
         // Stage 2 words, the same as Windows: within 20 characters, recognised for what they are.
         let lines = FriendInteractions.snacks + FriendInteractions.notes + [FriendInteractions.whatStudy, FriendInteractions.thanks, FriendInteractions.celebration(12)]
         check(lines.allSatisfy { $0.count <= 20 }, "words: every new message fits the room's 20 characters")
@@ -1162,8 +1164,6 @@ enum SelfTest {
         for line in ["첫 쪽지", "둘째 쪽지"] { b.leaveNote(owner, ["from": friend, "name": "다라", "look": "boy", "style": "b120310", "message": FriendInteractions.noteMark + line, "at": Room.serverTime]) }
         b.flush()
         check(waitFor { notesAtA.count >= 2 } && Set(notesAtA.map { FriendInteractions.noteText($0.message) }) == ["첫 쪽지", "둘째 쪽지"] && notesAtA.count == 2, "notes: two notes in a row both arrive, once each (\(notesAtA.map { $0.message }))")
-        ownerWrites("PUT", "rooms/\(invite.roomId)/dday", "기말|2026-12-23")
-        check(waitFor { b.dday == "기말|2026-12-23" }, "dday: the room's D-day reaches its members (\(b.dday))")
 
         // What the Windows owner does on naming the room and moving the friend to another one.
         ownerWrites("PUT", "rooms/\(invite.roomId)/name", "1반")

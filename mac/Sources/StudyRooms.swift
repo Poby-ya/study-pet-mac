@@ -25,8 +25,6 @@ final class StudyRooms {
         guard list.count > 1, let index = list.firstIndex(where: { $0.id == selected }) else { return name }
         return "\(index + 1)/\(list.count) ↻  \(list[index].name)"
     }
-    /// The D-day the owner set for the board on show, or "".
-    var dday: String { channels[selected]?.dday ?? "" }
     var error: String { setupError.isEmpty ? channels.values.first(where: { !$0.error.isEmpty })?.error ?? "" : setupError }
     var boardMembers: [Member] { snapshots[selected] ?? [] }
     /// Each room's members under its name, in the order of choices: lists that group friends by room.

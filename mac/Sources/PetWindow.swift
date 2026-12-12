@@ -248,9 +248,6 @@ final class PetWindow: NSPanel {
     var rightSeatmate: () -> Seat? { get { cells[2] } set { cells[2] = newValue } }
     /// The chalkboard; nil hides the whole classroom background.
     var board: () -> (title: String, lines: [String])? = { nil }
-    /// The D-day the owner set for the room on the board; it comes before the one kept on this device.
-    var roomDday: () -> String = { "" }
-    var boardDday: String { let dday = roomDday(); return dday.isEmpty ? Settings.get("dday") : dday }
 
     /// A friend's desk was clicked: its cell.
     var seatClicked: (Int) -> Void = { _ in }
@@ -604,34 +601,10 @@ final class PetWindow: NSPanel {
     }
     static let wishes = ["합격하게 해 주세요 !", "오늘 목표 다 하게 해 주세요 !", "시험 잘 보게 해 주세요 !", "내일도 같이 공부하게 해 주세요 !"]
 
-    /// "11/10 화" and, when one is set, "기말 D-12" (D-day on the day, D+3 after).
-    static func boardCorner(_ now: Date, _ dday: String) -> [String] {
-        let calendar = Calendar.current
-        let parts = calendar.dateComponents([.month, .day, .weekday], from: now)
-        let date = "\(parts.month!)/\(parts.day!) " + String(Array("일월화수목금토")[parts.weekday! - 1])
-        let fields = dday.components(separatedBy: "|")
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-        guard fields.count == 2, let target = f.date(from: fields[1]) else { return [date] }
-        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: target)).day ?? 0
-        return [date, fields[0] + " " + (days == 0 ? "D-day" : days > 0 ? "D-\(days)" : "D+\(-days)")]
-    }
-
-    /// "기말 12/23", "수능 2026-11-19" or a bare date into "name|yyyy-MM-dd"; "" clears it, nil if unreadable.
-    /// A month and day without a year mean the next time it comes round.
-    static func parseDday(_ raw: String, today: Date) -> String? {
-        let text = raw.trimmingCharacters(in: .whitespaces)
-        if text.isEmpty { return "" }
-        guard let m = try? NSRegularExpression(pattern: "^(.*?)\\s*(?:(\\d{4})[-./])?(\\d{1,2})[-./](\\d{1,2})\\s*$").firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
-        func group(_ i: Int) -> String? { Range(m.range(at: i), in: text).map { String(text[$0]) } }
-        let calendar = Calendar.current
-        let thisYear = calendar.component(.year, from: today)
-        guard let month = Int(group(3) ?? ""), let day = Int(group(4) ?? ""), (1...12).contains(month) else { return nil }
-        var year = group(2).flatMap(Int.init) ?? thisYear
-        guard let days = calendar.range(of: .day, in: .month, for: calendar.date(from: DateComponents(year: year, month: month))!), days.contains(day) else { return nil }
-        if group(2) == nil, calendar.date(from: DateComponents(year: year, month: month, day: day))! < calendar.startOfDay(for: today) { year += 1 }
-        var name = (group(1) ?? "").trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "|", with: " ")
-        if name.isEmpty { name = "D-day" } else if name.count > 8 { name = String(name.prefix(8)) }
-        return name + "|" + String(format: "%04d-%02d-%02d", year, month, day)
+    /// "11/10 화"
+    static func boardDate(_ now: Date) -> String {
+        let parts = Calendar.current.dateComponents([.month, .day, .weekday], from: now)
+        return "\(parts.month!)/\(parts.day!) " + String(Array("일월화수목금토")[parts.weekday! - 1])
     }
 
     /// Whose eyes light up as my pet cheers them on: the cell of their desk, -1 nobody.
@@ -1285,7 +1258,7 @@ final class PetWindow: NSPanel {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         let season = seasonNow(now), sky = Self.skyAt(now), scene = windowScene
-        let key = "\(canvasSize)|\(title)|\(lines)|\(sky)|\(season)|\(scene)|\(drift)|\(swing ? 0 : minute)|\(boardFactor)|\(Calendar.current.startOfDay(for: now))|\(boardDday)"
+        let key = "\(canvasSize)|\(title)|\(lines)|\(sky)|\(season)|\(scene)|\(drift)|\(swing ? 0 : minute)|\(boardFactor)|\(Calendar.current.startOfDay(for: now))"
         if roomImage == nil || key != roomKey {
             roomKey = key
             windowGlass = windowRect() ?? .zero
@@ -1393,17 +1366,15 @@ final class PetWindow: NSPanel {
         let faint = PetWindow.chalk.withAlphaComponent(150.0 / 255)
         let textX = slate.minX + 10
         let textW = slate.width - 20
-        let corner = Self.boardCorner(clock(), "")
+        let date = Self.boardDate(clock())
         let cornerFont = NSFont.boldSystemFont(ofSize: 11 * boardFactor)
-        let cornerW = min(textW * 0.4, corner.map { textWidth($0, cornerFont) }.max() ?? 0)
+        let cornerW = min(textW * 0.4, textWidth(date, cornerFont))
         for (n, header) in titleLines.enumerated() {
             drawLine(header, font: .boldSystemFont(ofSize: (n == 0 && titleLines.count > 1 ? 19 : 14) * boardFactor), color: n == 0 ? PetWindow.chalk : faint,
                      in: NSRect(x: textX, y: slate.minY + 6 + CGFloat(n) * boardLine, width: n == 0 ? textW - cornerW - 6 : textW, height: boardLine), align: .center)
         }
-        // The corner: today's date, and under it the D-day kept on this device. Clicks still switch rooms.
-        for (n, text) in corner.enumerated() {
-            drawLine(text, font: cornerFont, color: n == 0 ? faint : Sprites.color(0xF7D774), in: NSRect(x: textX + textW - cornerW, y: slate.minY + 4 + CGFloat(n) * boardLine / 2, width: cornerW, height: boardLine / 2), align: .right)
-        }
+        // The corner: today's date. Clicks still switch rooms.
+        drawLine(date, font: cornerFont, color: faint, in: NSRect(x: textX + textW - cornerW, y: slate.minY + 4, width: cornerW, height: boardLine / 2), align: .right)
         // Each column left-aligned and centred as a block, so lines of any length start together; a friend
         // whose app is on gets a green dot in front (user, 2026-11-20). Windows: DrawClassroom.
         let cellWidth = textW / CGFloat(columns)
@@ -1472,7 +1443,6 @@ final class PetWindow: NSPanel {
         return sceneIndex
     }
     private var windowFrame: Int { (windowScene + Int(clock().timeIntervalSince1970 / 1800)) % Sprites.windowFrames }
-    func nextWindowScene() { sceneIndex = nextScene; redraw() }
 
     // ---- Mouse ----------------------------------------------------------------------
 

@@ -214,7 +214,6 @@ final class AppController: NSObject, NSMenuDelegate {
             if actions.indices.contains(index) { actions[index].run() }
         }
         if !Settings.get("notes").isEmpty { keep(inbox) }
-        pet.roomDday = { [unowned self] in self.room?.dday ?? "" }
         pet.worriedAbout = { [unowned self] name, minutes in
             if self.state == .off { return }
             self.news = Room.withSubjectMarker(name) + " \(minutes)분째 졸고 있어요"; self.newsUntil = Date().addingTimeInterval(AppController.newsSeconds)
@@ -1581,7 +1580,6 @@ final class AppController: NSObject, NSMenuDelegate {
         else {
             let sample = PetWindow()
             sample.board = pet.board
-            sample.roomDday = pet.roomDday
             sample.myName = pet.myName
             sample.newsText = { "말풍선 미리보기" }
             settingsWindow?.showPreview(sample)
