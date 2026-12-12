@@ -330,7 +330,43 @@ enum SelfTest {
         poor.testReset()
         check(poor.testApply.title == "적용" && poor.testApply.isEnabled, "looks: back to the old clothes can be applied")
         poor.orderOut(nil)
+        checkSkinMenu(classroom)
         try? Settings.setMany(("lookOwn", savedLooks.0), ("lookGranted", savedLooks.1))
+    }
+
+    /// Real clicks on the skin drop-down while 캐릭터 꾸미기 runs modally, as it does in the app (user, 2026-12-12: the skin
+    /// would not change on a Mac). Each step waits for the last one's events.
+    private static func checkSkinMenu(_ classroom: PetWindow) {
+        let window = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), classroom: classroom)
+        func find(_ view: NSView?, _ label: String) -> NSView? {
+            guard let view else { return nil }
+            if view.accessibilityLabel() == label { return view }
+            for child in view.subviews { if let found = find(child, label) { return found } }
+            return nil
+        }
+        func click(_ view: NSView) {
+            guard let home = view.window else { return }
+            let at = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                  windowNumber: home.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
+            }
+        }
+        var step = 0, trail = ""
+        let timer = Timer(timeInterval: 0.4, repeats: true) { _ in
+            step += 1
+            let menu = NSApp.windows.filter { $0.isVisible && $0.level == .popUpMenu }
+            switch step {
+            case 1: if let skin = find(window.contentView, "피부색") { trail += "button "; click(skin) }
+            case 2: for panel in menu { if let row = find(panel.contentView, "피부 · 밤색") { trail += "row "; click(row) } }
+            case 3: trail += menu.isEmpty ? "closed " : "still open "; click(window.testApply)
+            default: NSApp.stopModal()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: window)
+        timer.invalidate(); window.orderOut(nil)
+        check(window.testSelected.skin == 3, "looks: the skin drop-down works by mouse in the modal window (skin \(window.testSelected.skin); \(trail))")
     }
 
     static func run(outDir: String?, invite: String?) -> Int32 {
