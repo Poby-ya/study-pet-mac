@@ -359,7 +359,11 @@ enum SelfTest {
             switch step {
             case 1: if let skin = find(window.contentView, "피부색") { trail += "button "; click(skin) }
             case 2: for panel in menu { if let row = find(panel.contentView, "피부 · 밤색") { trail += "row "; click(row) } }
-            case 3: trail += menu.isEmpty ? "closed " : "still open "; click(window.testApply)
+            case 3:
+                var ran = false; let item = ClosureMenuItem("") { ran = true }
+                NSApp.sendAction(item.action!, to: item, from: item)
+                trail += (menu.isEmpty ? "closed " : "still open ") + "shows \((find(window.contentView, "피부색") as? NSPopUpButton)?.titleOfSelectedItem ?? "-"), sendAction \(ran ? "runs" : "is dropped") "
+                print("skin menu: \(trail)"); click(window.testApply)
             default: NSApp.stopModal()
             }
         }

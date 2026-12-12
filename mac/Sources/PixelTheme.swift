@@ -162,7 +162,9 @@ private final class PixelPopup {
         if row.item.submenu != nil { select(depth,index,expand:true); return }
         let item = row.item
         dismiss()
-        if let action = item.action { NSApp.sendAction(action,to:item.target,from:item) }
+        guard let action = item.action else { return }
+        // Straight to the target: while a modal window is up NSApp.sendAction drops a menu item's action, so 피부색 and 쓰는 손 in 캐릭터 꾸미기 did nothing.
+        if let target = item.target as? NSObject { _ = target.perform(action,with:item) } else { NSApp.sendAction(action,to:nil,from:item) }
     }
     private func watchEvents() {
         local = NSEvent.addLocalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown,.keyDown]) { [weak self] event in
