@@ -424,9 +424,14 @@ final class AppController: NSObject, NSMenuDelegate {
 
     private func pickSubject(_ picked: String) {
         if quitting { return }
+        // Asked on its own after the subject (user, 2026-12-12); picking the running subject again just changes the feeling.
+        let felt = FeelingWindow.ask(pet.look, subject: picked)
+        if quitting { return }
+        let same = state != .off && subject == picked
+        if !same || felt > 0 { feel(felt, picked) }
+        if same { publish(); return }
         if deviceSync != nil { if subject != picked { syncChange(state == .off ? "start" : "subject",picked) }; return }
         if state == .off { start(picked); return }
-        if subject == picked { return }
         guard closeSegment() else { state = .paused; pet.setMood(.dozing); publish(); return }
         safely("과목 목록 저장") { try Records.unhide(picked) }
         subject = picked
@@ -437,6 +442,12 @@ final class AppController: NSObject, NSMenuDelegate {
         if state == .studying { openSegment() }
         pet.setMood(state == .studying ? .studying : .dozing)
         publish()
+    }
+
+    private func feel(_ feeling: Int, _ about: String) {
+        safely("감정 저장") { try Settings.set("feeling", feeling == 0 ? "" : String(feeling)); try Feelings.write(Date(), about, feeling) }
+        pet.feeling = feeling; pet.redraw()
+        profileDirty = deviceSync != nil; profileEdit += 1 // before the sync of a start, or the account's old feeling would come back with it
     }
 
     @objc private func beat() {
@@ -497,6 +508,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let mine = Animal.parse(Settings.get("animal"))
         pet.myAnimal = off ? nil : mine
         pet.secondAnimal = off || mine == nil ? nil : AnimalShop.mine("animal2")
+        pet.feeling = Feelings.current // it travels with the profile too
         pet.eggShown = !off && mine == nil
         animalRoom?.reload()
         pet.redraw()
@@ -584,6 +596,19 @@ final class AppController: NSObject, NSMenuDelegate {
         animalViews.removeAll { !$0.isVisible }
         let window = AnimalViewWindow(owner: mate.name, a)
         animalViews.append(window)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private var closeUp: CloseUpWindow?
+    /// 캐릭터 크게 보기: me and my pets, with the friend whose desk was clicked and theirs.
+    @objc private func showCloseUp(_ sender: NSMenuItem) {
+        var people = [CloseUpPerson(name: nickname.isEmpty ? "나" : nickname, look: pet.look, feeling: pet.feeling, pets: [pet.myAnimal, pet.secondAnimal].compactMap { $0 })]
+        if let id = sender.representedObject as? String, let mate = members.first(where: { $0.id == id }) {
+            people.append(CloseUpPerson(name: mate.name, look: mate.look, feeling: mate.feeling, pets: [mate.animal, mate.secondAnimal].compactMap { $0 }))
+        }
+        closeUp?.close()
+        let window = CloseUpWindow(people, scene: pet.windowScene, frame: pet.windowFrame); closeUp = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
@@ -803,6 +828,7 @@ final class AppController: NSObject, NSMenuDelegate {
             "state": state == .studying ? "studying" : state == .paused ? "paused" : "off",
             "subject": state == .off ? "" : subject,
             "minutes": state == .off ? 0 : min(10080, Int(elapsed / 60)), // the room's rules cap it at a week
+            "feeling": state == .off ? 0 : pet.feeling,
             "pet2": pet.secondAnimal.map { $0.data() as Any } ?? "",
             "pet": pet.myAnimal.map { $0.data() as Any } ?? "", // "" takes it off the room
         ]
@@ -980,7 +1006,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let latest = Room.latest(members)
         let here = Room.isHere(mate, latest)
         let now = max(Int64(Date().timeIntervalSince1970 * 1000), latest)
-        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now), animal: mate.animal, secondAnimal: mate.secondAnimal)
+        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now), animal: mate.animal, secondAnimal: mate.secondAnimal, feeling: mate.feeling)
     }
 
     /// `id` (a friend, Classroom.me, or "" for nobody) to desk `cell`; whoever sat there swaps places.
@@ -1060,6 +1086,7 @@ final class AppController: NSObject, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: mate.name, action: nil, keyEquivalent: ""))
         menu.addItem(.separator())
         for action in Self.deskFriendActions(friendActions(mate)) { menu.addItem(action) }
+        let closer = item("캐릭터 크게 보기", #selector(showCloseUp(_:))); closer.representedObject = mate.id; menu.addItem(closer)
         if (second ? mate.secondAnimal : mate.animal) != nil { let view = item("펫 크게 보기", #selector(viewFriendAnimal(_:))); view.representedObject = mate.id; view.tag = second ? 1 : 0; menu.addItem(view) }
         if menu.items.count > 2 { menu.addItem(.separator()) }
         // 자리 비우기 on its own, outside 자리 바꾸기 (user, 2026-12-09); the classroom window keeps it in the list.
@@ -1370,7 +1397,7 @@ final class AppController: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: title, action: nil, keyEquivalent: ""); entry.submenu = sub; menu.addItem(entry)
         }
         menu.addItem(item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)))
-        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("놀이", #selector(openPlay)),
+        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("캐릭터 크게 보기", #selector(showCloseUp(_:))), item("놀이", #selector(openPlay)),
                      item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop))])
         let notes = inbox, unread = notes.filter { !$0.read }.count
         let notesItem = item(unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", #selector(showInbox))

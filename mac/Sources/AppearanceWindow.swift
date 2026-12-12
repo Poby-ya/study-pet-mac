@@ -110,7 +110,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         func slot(_ key: String) -> Part {
             let s = Customization.categories.first { $0.key == key }!
             var p = Part(title: s.title, options: [])
-            if s.optional { p.options.append(Option(key: nil, title: key == "cup" ? "기본 음료" : key == "bagShape" ? "기본 가방" : "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false }, worn: { [unowned self] in !custom.on(key) })) }
+            if s.optional { p.options.append(Option(key: nil, title: ["cup": "기본 음료", "bagShape": "기본 가방", "bottomDye": "원래 색", "shoes": "기본 신발"][key] ?? "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false }, worn: { [unowned self] in !custom.on(key) })) }
             for value in s.values.dropFirst(s.optional ? 1 : 0) {
                 let name = s.art.first { ($0["id"] as? Int) == value }?["title"] as? String ?? Customization.baseTitle(key,value,girl:values[13] == 1)
                 p.options.append(Option(key: key + String(value), title: name,
@@ -128,9 +128,10 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             for value in 0..<count {
                 let name = key == "tc" || key == "hc" ? Customization.baseTitle(key,value,girl:false) : key == "bt" ? (value >= 4 ? "치마 \(value - 3)" : "바지 \(value + 1)") : value == 0 ? "기본" : "\(b.title) \(value)"
                 p.options.append(Option(key: key + String(value), title: name,
-                                        apply: { [unowned self] in values[index] = value; if key == "tc" { custom.slots["fabric"]!.enabled = true; custom.slots["fabric"]!.value = 0 }; if key == "rb" { ribbon = 1 } },
-                                        worn: { [unowned self] in values[index] == value && (key != "tc" || custom.on("fabric") && custom.value("fabric") == 0 || !custom.on("fabric") && custom.topTint == nil) && (key != "rb" || ribbon != 0) }))
+                                        apply: { [unowned self] in values[index] = value; if key == "tc" { custom.slots["fabric"]!.enabled = true; custom.slots["fabric"]!.value = 0 }; if key == "rb" { ribbon = 1 }; if key == "bt" { custom.slots["bottom"]!.enabled = false } },
+                                        worn: { [unowned self] in values[index] == value && (key != "bt" || !custom.on("bottom")) && (key != "tc" || custom.on("fabric") && custom.value("fabric") == 0 || !custom.on("fabric") && custom.topTint == nil) && (key != "rb" || ribbon != 0) }))
             }
+            if key == "bt" { p.options.append(contentsOf: slot("bottom").options.dropFirst()) } // trousers and skirts anyone may wear (2026-12-12)
             if key == "tc" {
                 if custom.worn("top")?["tint"] != nil { p.options.insert(Option(key:nil,title:"옷 고유색",apply:{ [unowned self] in custom.slots["fabric"]!.enabled = false },worn:{ [unowned self] in !custom.on("fabric") && custom.topTint != nil }),at:0) }
                 p.options.append(contentsOf:slot("fabric").options.dropFirst())
@@ -138,7 +139,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             return p
         }
         switch group {
-        case "character": return [("머리",[slot("hair"),base("hc"),slot("dye")]),("옷",[slot("top"),base("bt"),base("sl")]),("상의 색",[base("tc")]),
+        case "character": return [("머리",[slot("hair"),base("hc"),slot("dye")]),("옷",[slot("top"),base("sl")]),("상의 색",[base("tc")]),("하의",[base("bt")]),("하의 색",[slot("bottomDye")]),("신발",[slot("shoes")]),
                                   ("모자",[slot("hat")]),("장식",[slot("glasses"),slot("head"),base("rb"),slot("ear"),slot("neck"),slot("badge")]),
                                   ("표시",[slot("aura"),slot("bubble"),slot("plate")])]
         case "desk": return [("책상",[slot("desk")]),("조명",[slot("lamp")]),("음료",[slot("cup")]),("소품",[slot("prop"),slot("pen")]),("가방",[slot("bagShape"),base("bg")])]
@@ -283,7 +284,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
                 NSRect(x:half+6,y:mid,width:half-12,height:1).fill()
                 let center = NSMutableParagraphStyle(); center.alignment = .center
                 let style: [NSAttributedString.Key:Any] = [.font:PixelTheme.font(),.foregroundColor:Planner.ink,.paragraphStyle:center]
-                let detailTitle = slot == "plate" ? "명패" : slot == "bubble" ? "말풍선" : slot == "aura" ? "공부 효과" : "얼굴 확대"
+                let detailTitle = slot == "plate" ? "명패" : slot == "bubble" ? "말풍선" : slot == "aura" ? "공부 효과" : slot == "shoes" ? "신발 확대" : Self.below(slot) ? "하의 확대" : "얼굴 확대"
                 for (text,x,y) in [("착용 모습",CGFloat(0),size.height-label),(detailTitle,half,mid-label),("앉은 모습",half,size.height-label)] {
                     (text as NSString).draw(in:NSRect(x:x,y:y,width:half,height:label),withAttributes:style)
                 }
@@ -293,7 +294,9 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         preview.image = scene(size, scale: max(2, min(((size.width - 16) / 60).rounded(.down), ((size.height - 8) / 41).rounded(.down))), room: group == "classroom")
     }
     /// The choice tried on in a small picture: the character's head and body, the desk, or the room.
-    private func portrait(_ size: NSSize, look preview: Look, slot: String, faceOnly: Bool = false) -> NSImage {
+    private static func below(_ slot: String) -> Bool { ["bt", "bottom", "bottomDye", "shoes"].contains(slot) }
+    private func portrait(_ size: NSSize, look preview: Look, slot: String, faceOnly asked: Bool = false) -> NSImage {
+        let faceOnly = asked && !Self.below(slot) // the close-up is of the legs
         let shoulders = faceOnly && ["neck","top","tc","fabric","badge","sl"].contains(slot)
         let look: Look
         if faceOnly && !shoulders {
@@ -305,7 +308,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         }
         let head = ["hair","dye","hc","hat","glasses","head","ear","rb"].contains(slot)
         var crop = faceOnly ? NSRect(x:16,y:-5,width:30,height:24) : slot.isEmpty ? NSRect(x: 13,y: -7,width: 36,height: 55) : head ? NSRect(x: 18,y: -7,width: 28,height: 26)
-            : slot == "bt" ? NSRect(x: 19,y: 26,width: 23,height: 18) : NSRect(x: 17,y: 13,width: 27,height: 18)
+            : slot == "shoes" ? NSRect(x: 20,y: 30,width: 21,height: 11) : Self.below(slot) ? NSRect(x: 19,y: 25,width: 23,height: 19) : NSRect(x: 17,y: 13,width: 27,height: 18)
         var layers = Sprites.fittingPose(look,faceOnly:faceOnly && !shoulders)
         if shoulders { layers = layers.filter{$0.y<24}.map{Sprites.Layer(Array($0.grid.prefix(24-$0.y)),$0.x,$0.y)} }
         if faceOnly || slot.isEmpty {

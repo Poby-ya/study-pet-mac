@@ -415,10 +415,10 @@ enum AnimalShop {
     static func earn(_ stars: Int) throws { if !unlimited { try Settings.setMany(extraWith(stars, 0)) } }
     static func lose(_ stars: Int) throws { if !unlimited { try Settings.setMany(extraWith(0, stars)) } }
 
-    /// User, 2026-12-07: a play for every 30 minutes studied today, three a day, and at most ★30 a day from play.
-    static let dailyCap = 30, dailyPlays = 3, playEvery = 30, drawAfter = 30, homeworkStars = 10, homeworkStudy = 120
+    /// Games are free. Only the daily draw and homework have study requirements.
+    static let drawAfter = 30, homeworkStars = 10, homeworkStudy = 120
     static let drew = 1, said = 2, paidStudy = 4, paidSaid = 8, paidFed = 16
-    /// Today's play: "yyyyMMdd:stars given:plays used:flags". Another day's is a fresh one.
+    /// Today's play: "yyyyMMdd:stars given:games won (place):flags". Another day's is a fresh one.
     static func play() -> (day: String, earned: Int, used: Int, flags: Int) {
         let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd"
         let day = f.string(from: Date())
@@ -430,11 +430,12 @@ enum AnimalShop {
         let p = play()
         return ("animalPlay", [p.day, String(p.earned + earned), String(p.used + used), String(p.flags | flags)].joined(separator: ":"))
     }
-    /// Stars from play, as many as today's cap still allows; returns what was really given.
-    @discardableResult static func bonus(_ stars: Int, flags: Int = 0) throws -> Int {
-        let give = max(0, min(stars, dailyCap - play().earned))
-        try Settings.setMany(playWith(earned: give, flags: flags), extraWith(give, 0))
-        return give
+    private static func place(_ game: String) -> Int { ["catch": 1, "shell": 100, "pairs": 10_000][game] ?? 0 }
+    /// How often `game` paid today. Stars have no daily cap (user, 2026-12-12); each win makes that game much harder until tomorrow.
+    static func wins(_ game: String) -> Int { place(game) == 0 ? 0 : play().used / place(game) % 100 }
+    /// Stars from play; from a `game`, a win too.
+    static func bonus(_ stars: Int, flags: Int = 0, game: String = "") throws {
+        try Settings.setMany(playWith(earned: stars, used: stars > 0 && wins(game) < 99 ? place(game) : 0, flags: flags), extraWith(stars, 0))
     }
     /// Whether it was news.
     @discardableResult static func mark(_ flags: Int) throws -> Bool {
@@ -442,26 +443,49 @@ enum AnimalShop {
         try Settings.setMany(playWith(flags: flags))
         return true
     }
-    static func playsLeft(_ todayMinutes: Int) -> Int { max(0, min(dailyPlays, todayMinutes / playEvery) - play().used) }
-    static func usePlay() throws { try Settings.setMany(playWith(used: 1)) }
 
     // What each game pays (Windows matches).
     /// The daily draw from a roll of 0–99: ★5, 10, 20, 30, or 0 for a treat instead.
     static func drawPrize(_ roll: Int) -> Int { roll < 40 ? 5 : roll < 70 ? 10 : roll < 80 ? 20 : roll < 85 ? 30 : 0 }
-    static func catchStars(_ caught: Int) -> Int { min(10, caught / 3) }
-    /// Six pairs: ten stars up to eight tries, one less for each try more, never under five.
-    static func pairStars(_ tries: Int) -> Int { max(5, min(10, 18 - tries)) }
+    static func catchStars(_ caught: Int) -> Int { caught / 3 }
+    /// Ten stars up to two tries more than there are pairs, one less for each try beyond, never under five.
+    static func pairStars(_ tries: Int, pairs: Int = 6) -> Int { max(5, min(10, pairs + 12 - tries)) }
+    // The next round after `wins` today (Windows matches).
+    /// Catching: how long a snack falls and how big the pet is (both times the first round's), and how quickly it follows the mouse: it is getting full.
+    static func catchAt(_ wins: Int) -> (fall: Double, size: Double, speed: Double) { (max(0.1, pow(0.82, Double(wins))), max(0.4, pow(0.93, Double(wins))), max(1, 14 * pow(0.72, Double(wins)))) }
+    static func shellAt(_ wins: Int) -> (boxes: Int, swaps: Int, seconds: Double) { (min(20, 3 + wins + wins * wins / 8), min(40, 7 + 3 * wins), max(0.06, 0.42 * pow(0.82, Double(wins)))) }
+    /// Matching: columns and rows of cards, and the seconds to clear them in (0: no limit).
+    static func pairsAt(_ wins: Int) -> (columns: Int, rows: Int, seconds: Double) {
+        let rounds: [(columns: Int, rows: Int, seconds: Double)] = [(4, 3, 0), (4, 4, 45), (5, 4, 42), (6, 4, 38), (6, 5, 34), (6, 6, 30)]
+        return wins < rounds.count ? rounds[wins] : (8, 5, max(5, 26 * pow(0.8, Double(wins - 6))))
+    }
     static let shellStars = 10
     /// 0 rock, 1 paper, 2 scissors → 0 a draw, 1 I win, 2 I lose.
     static func rps(_ mine: Int, _ theirs: Int) -> Int { (mine - theirs + 3) % 3 }
     /// 가위바위보 GO / STOP (user, 2026-12-09: "재미가 더 중요", 지면 몰수): a win doubles the pot, a draw adds a tenth of it
     /// (at least 1) and keeps the ladder, a loss takes it. Five wins in a row (×32) is the jackpot. Capped far beyond any
     /// balance. Windows matches.
-    static func betPot(_ pot: Int, _ result: Int) -> Int {
-        min(1_000_000_000, result == 1 ? pot * 2 : result == 0 ? pot + max(1, pot / 10) : 0)
+    static func betPot(_ pot: Int, _ result: Int, lucky: Bool = false) -> Int {
+        min(1_000_000_000, result == 1 ? pot * (lucky ? 3 : 2) : result == 0 ? pot + max(1, pot / 10) : 0)
     }
     static let betJackpot = 5
     static func betTimes(_ wins: Int) -> String { "×" + String(1 << wins) }
+    // Growing the fist, like the sword-forging games (user, 2026-12-12); Windows matches.
+    static let fists = ["맨주먹", "돌주먹", "무쇠 주먹", "황금 주먹", "다이아 주먹", "전설의 주먹"]
+    static let fistColors = ["s", "X", "M", "p", "S", "V"]
+    /// 소멸 방지권: a loss counts as a draw, for half the pot. It lasts until this step is won or it has saved the pot; every second win gives one free, for this run only.
+    static func guardPrice(_ pot: Int) -> Int { pot / 2 + pot % 2 }
+    static let freeGuardEvery = 2, luckyOneIn = 8
+    /// What a loss leaves by itself: a twentieth of the pot, never more than half of what was bet.
+    static func dust(_ pot: Int, _ stake: Int) -> Int { min(pot / 20, stake / 2) }
+    private static let refundFlags = [32, 64, 128] // three a day
+    static func refundsLeft() -> Int { let used = play().flags; return refundFlags.filter { used & $0 == 0 }.count }
+    /// Half of a lost stake back, three times a day.
+    static func refund(_ stake: Int) throws {
+        let used = play().flags
+        guard stake >= 2, let free = refundFlags.first(where: { used & $0 == 0 }), try mark(free) else { return }
+        try earn(stake / 2)
+    }
 
     static let boxPrice = 200
     /// 뽑기 상자: something not owned yet among the 300s and 600s.

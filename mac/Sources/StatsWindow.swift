@@ -23,6 +23,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
     private var live: Timer?
     private var periodStarts: [Date] = []
     private let donut = Donut()
+    private let feelings = FeelingsPage()
     private let closed: () -> [Segment]
     private let edit: ((Segment, Date?) -> Void)?
 
@@ -67,7 +68,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
                 return pill
             }
         }
-        pills = pillRow(["과목별", "일별 (30일)", "월별 (12개월)", "최근 기록"], x: 14, y: 90, kind: .normal, in: content) { [weak self] i in self?.tabs.selectTabViewItem(at: i) }
+        pills = pillRow(["과목별", "일별 (30일)", "월별 (12개월)", "최근 기록", "감정"], x: 14, y: 90, kind: .normal, in: content) { [weak self] i in self?.tabs.selectTabViewItem(at: i) }
 
         tabs.tabViewType = .noTabsNoBorder; tabs.delegate = self
         tabs.frame = NSRect(x: 14, y: 130, width: size.width - 28, height: size.height - 142)
@@ -98,6 +99,11 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         }
         tabs.addTabViewItem(page("월별 (12개월)", BarChart(points: months, daily: false)))
         tabs.addTabViewItem(page("최근 기록", recentPage()))
+        let moods = FlippedView(frame: NSRect(x: 0, y: 0, width: 740, height: 400))
+        periods += pillRow(["오늘", "이번 주", "이번 달", "전체"], x: 0, y: 2, kind: .chip, in: moods) { [weak self] i in self?.showPeriod(i) }
+        feelings.frame = donut.frame; feelings.autoresizingMask = [.width, .height]
+        moods.addSubview(feelings); feelings.diary = Feelings.diary()
+        tabs.addTabViewItem(page("감정", moods))
 
         content.addSubview(tabs)
         contentView = content
@@ -108,7 +114,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
     private func restyle() {
         let page = tabs.selectedTabViewItem.map(tabs.indexOfTabViewItem) ?? 0
         for (i, pill) in pills.enumerated() { pill.state = i == page ? .on : .off }
-        for (i, pill) in periods.enumerated() { pill.state = i == periodIndex ? .on : .off }
+        for (i, pill) in periods.enumerated() { pill.state = i % periodStarts.count == periodIndex ? .on : .off }
     }
 
     /// The last hundred finished stretches, newest first; the one picked can be shortened or removed.
@@ -208,7 +214,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
 
     private func showPeriod(_ index: Int) {
         periodIndex = index; restyle()
-        let from = periodStarts[index]
+        let from = periodStarts[index]; feelings.from = from
         var minutes: [String: Double] = [:]
         for (day, subjects) in daily where day >= from && day < until {
             for (subject, m) in subjects { minutes[subject, default: 0] += m }
@@ -229,6 +235,44 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = format
         return f.string(from: date)
+    }
+}
+
+/// How often each feeling was picked, most first, and the latest few beside them (feelings.csv, this Mac only; Windows: PaintFeelings).
+final class FeelingsPage: NSView {
+    var diary: [(at: Date, subject: String, feeling: Feeling)] = [] { didSet { needsDisplay = true } }
+    var from = Date.distantPast { didSet { needsDisplay = true } }
+    private static let stamp: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "M/d HH:mm"; return f }()
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        PixelTheme.frame(bounds)
+        let shown = diary.filter { $0.at >= from }, font = PixelTheme.font(), small = PixelTheme.smallFont(), pencil = Sprites.color(0x827060)
+        if shown.isEmpty {
+            drawLine("아직 고른 감정이 없어요.", font: font, color: pencil, in: NSRect(x: 0, y: bounds.midY - 22, width: bounds.width, height: 20))
+            drawLine("공부를 시작하거나 과목을 바꿀 때 지금 기분을 물어봐요.", font: font, color: pencil, in: NSRect(x: 0, y: bounds.midY + 2, width: bounds.width, height: 20))
+            return
+        }
+        func icon(_ f: Feeling, _ x: CGFloat, _ y: CGFloat) {
+            Sprites.drawPlain([Sprites.Layer(f.icon, 0, 0)], left: x + ((26 - CGFloat(f.icon[0].count) * 2) / 2).rounded(.down), top: y + ((26 - CGFloat(f.icon.count) * 2) / 2).rounded(.down), scale: 2)
+        }
+        let counts = Feelings.all.map { f in (feeling: f, n: shown.filter { $0.feeling.id == f.id }.count) }.filter { $0.n > 0 }.sorted { $0.n > $1.n }
+        let split = (bounds.width * 0.54).rounded(), bar: CGFloat = 148
+        var row = min(32, (bounds.height - 24) / CGFloat(counts.count)), y: CGFloat = 14
+        for c in counts {
+            icon(c.feeling, 16, y)
+            drawLine(c.feeling.title, font: font, color: PixelTheme.ink, in: NSRect(x: 48, y: y + 3, width: bar - 52, height: 20), align: .left)
+            let width = max(4, (split - bar - 56) * CGFloat(c.n) / CGFloat(counts[0].n)).rounded()
+            Sprites.color(0xF3B0C3).setFill(); NSRect(x: bar, y: y + 5, width: width, height: 15).fill()
+            drawLine("\(c.n)번", font: small, color: pencil, in: NSRect(x: bar + width + 5, y: y + 3, width: 50, height: 20), align: .left)
+            y += row
+        }
+        Sprites.color(0xE6D9BF).setFill(); NSRect(x: split, y: 14, width: 2, height: bounds.height - 28).fill()
+        y = 14; row = 30
+        for entry in shown.prefix(max(0, Int((bounds.height - 20) / row))) {
+            icon(entry.feeling, split + 12, y - 2)
+            drawLine("\(Self.stamp.string(from: entry.at)) · \(entry.subject)", font: small, color: PixelTheme.ink, in: NSRect(x: split + 44, y: y + 2, width: bounds.width - split - 54, height: 22), align: .left)
+            y += row
+        }
     }
 }
 

@@ -59,8 +59,8 @@ final class PixelCard: NSView {
 
 /// The chalkboard band dialogs open with: chalk words on the board, a wooden rail under it (Windows: Ui.BoardHeader).
 final class PixelBoard: NSView {
-    private let title: String
-    init(_ title: String, width: CGFloat) { self.title = title; super.init(frame: NSRect(x: 0, y: 0, width: width, height: 48)) }
+    private let title: String, note: String
+    init(_ title: String, width: CGFloat, note: String = "") { self.title = title; self.note = note; super.init(frame: NSRect(x: 0, y: 0, width: width, height: note.isEmpty ? 48 : 66)) }
     required init?(coder: NSCoder) { fatalError("not used") }
     override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
@@ -68,6 +68,7 @@ final class PixelBoard: NSView {
         Sprites.color(0xA8744A).setFill(); NSRect(x: 0, y: bounds.height - 6, width: bounds.width, height: 6).fill()
         Sprites.color(0xC99668).setFill(); NSRect(x: 0, y: bounds.height - 6, width: bounds.width, height: 2).fill()
         drawLine(title, font: PixelTheme.font(24), color: Sprites.color(0xEEF2E6), in: NSRect(x: 14, y: 2, width: bounds.width - 28, height: 38), align: .left)
+        drawLine(note, font: PixelTheme.font(), color: Sprites.color(0xB9CDBF), in: NSRect(x: 14, y: 38, width: bounds.width - 28, height: 18), align: .left)
     }
 }
 

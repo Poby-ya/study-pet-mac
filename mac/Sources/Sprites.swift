@@ -123,6 +123,7 @@ enum Sprites {
     private static let hairColorSet = (colorData["hair"] as! [[String]]).map { $0.map { color($0) } }
     private static let topColorSet = (colorData["tops"] as! [[String]]).map { $0.map { color($0) } }
     private static let bottomColorSet = (colorData["bottoms"] as! [String]).map { color($0) }
+    private static let bottomTones = (colorData["bottomTones"] as! [[String]]).map { $0.map { color($0) } } // shade, accent
     private static let ribbonSet = (colorData["ribbons"] as! [String]).map { color($0) }
     private static let skinSet = (colorData["skins"] as! [String]).map { color($0) }
 
@@ -177,9 +178,9 @@ enum Sprites {
     // ---- Heads ----------------------------------------------------------------------------------
 
     private static let faceData = root["face"] as! [String: Any]
-    private static func face(_ eyes: String, _ mouth: String) -> [String] {
+    private static func face(_ eyes: String, _ mouth: String, marks: [[Any]] = []) -> [String] {
         var rows = (faceData["rows"] as! [String]).map { Array($0) }
-        let parts = [(faceData["eyes"] as! [String: [[Any]]])[eyes]!, (faceData["mouths"] as! [String: [[Any]]])[mouth]!]
+        let parts = [marks, (faceData["eyes"] as! [String: [[Any]]])[eyes]!, (faceData["mouths"] as! [String: [[Any]]])[mouth]!]
         for part in parts {
             for mark in part {
                 let row = mark[0] as! Int, col = mark[1] as! Int
@@ -190,7 +191,7 @@ enum Sprites {
     }
 
     /// Hair hanging behind the face, then the head itself with anything worn on it.
-    private static func headLayers(_ look: Look, _ eyes: String, _ mouth: String, _ x: Int, _ y: Int, lag: Int = 0) -> ([Layer], [Layer]) {
+    private static func headLayers(_ look: Look, _ eyes: String, _ mouth: String, _ x: Int, _ y: Int, lag: Int = 0, marks: [[Any]] = []) -> ([Layer], [Layer]) {
         let custom = look.customization
         let newHair = (custom?.value("hair") ?? 0) >= 8
         let ribbon = look.additions & 1 != 0
@@ -202,7 +203,7 @@ enum Sprites {
         let crown = newHair ? Array(repeating: String(repeating: ".", count: 18), count: 10) : art(style["crown"] as! String)
         var back: [Layer] = []
         if !newHair, let backs = style["back"] as? [[Any]] { for layer in backs { let placed = place(layer); back.append(Layer(placed.grid, placed.x + lag, placed.y)) } }
-        var front = [Layer(crown + face(eyes, mouth), x, y)]
+        var front = [Layer(crown + face(eyes, mouth, marks: marks), x, y)]
         if !newHair {
             if let fronts = style["front"] as? [[Any]] { for layer in fronts { front.append(place(layer)) } }
             if ribbon && style["bow"] != nil { front.append(Layer(art("Bow"), x + 11, y + 1)) }
@@ -236,7 +237,7 @@ enum Sprites {
     /// One torso for sitting and standing; seated, only the part the desk doesn't hide is needed.
     private static func body(_ look: Look, seated: Bool = false) -> [String] {
         var rows = (root["bodies"] as! [[String]])[look.top]
-        if !seated { rows += (root["waist"] as! [String: [String]])[look.skirt ? "skirt" : "pants"]! }
+        if !seated { rows += look.customization?.worn("bottom").map { Array(Customization.grid($0).prefix(3)) } ?? (root["waist"] as! [String: [String]])[look.skirt ? "skirt" : "pants"]! }
         if let custom = look.customization {
             for layer in custom.layers("top") {
                 var cells = rows.map { Array($0) }
@@ -254,12 +255,17 @@ enum Sprites {
 
     /// Legs; a walking step lifts one foot by taking a row out of that leg.
     private static func legs(_ look: Look, lifted: Int) -> [String] {
-        let rows = art(look.skirt ? "BareLegs" : "Trousers")
+        let wear = look.customization?.worn("bottom"), hem = wear?["hem"] as? Int ?? 0 // a skirt's rows hang still over moving legs
+        var rows = wear.map { Array(Customization.grid($0).dropFirst(3)) } ?? art(look.skirt ? "BareLegs" : "Trousers")
+        if let shoes = look.customization?.worn("shoes") {
+            let pair = Customization.grid(shoes).map { Array($0) }, top = shoes["y"] as! Int
+            rows = rows.enumerated().map { i, row in i < top || i < hem ? row : String(row.enumerated().map { x, c in pair[i - top][x] == "." ? c : pair[i - top][x] }) }
+        }
         if lifted == 0 { return rows }
         let from = lifted == 1 ? 0 : 10
         return rows.enumerated().map { i, row in
             var cells = Array(row)
-            let source = Array(i == 0 ? row : i + 1 < rows.count ? rows[i + 1] : String(repeating: ".", count: 20))
+            let source = Array(i < max(1, hem) ? row : i + 1 < rows.count ? rows[i + 1] : String(repeating: ".", count: 20))
             for c in from..<(from + 10) { cells[c] = source[c] }
             return String(cells)
         }
@@ -334,7 +340,7 @@ enum Sprites {
         return all
     }
 
-    static func isKnownColor(_ c: Character) -> Bool { c == "." || palette[c] != nil || "hHAaCJR".contains(c) }
+    static func isKnownColor(_ c: Character) -> Bool { c == "." || palette[c] != nil || "hHAaCJRZ&".contains(c) }
 
     /// What surrounds a desk. `seed` comes from the owner's name, so everyone sees the same
     /// bag and sticker; `lit` turns on the lamp (its light is drawLampGlow and drawLampPool);
@@ -356,6 +362,12 @@ enum Sprites {
         /// Focus mode: the study effect holds still.
         var still = false
         var cover: Int? = nil
+        /// Where the study effect is in its round, in quarters of a second; it never follows the sitter's own moves.
+        var tick = 0
+        /// How they feel (Feelings.all; 0 none), which of its faces shows now (0 their own), and whether its burst is playing instead of the effect.
+        var feeling = 0
+        var face = 0
+        var flare = false
     }
 
     /// The bag on its hook, in the bag colour; a chosen shape (`bagShape`) keeps the backpack's 8x12 box.
@@ -423,7 +435,13 @@ enum Sprites {
         let lag = t < 1 ? (start.x - to.x).signum() : 0
         let headY = lerp(start.y, to.y, t) + (breath && !now.front ? 1 : 0) - lift
         let bodyY = lerp(start.b, to.b, t) - lift
-        let eyes = blink && now.eyes != "Happy" ? "Closed" : now.eyes
+        // How the sitter feels shows on a studying face now and then (Feelings.face), one time with its burst.
+        let feeling = d.studying && !d.away && now.z == 0 ? Feelings.find(d.feeling) : nil
+        let flare = feeling != nil && d.flare && !alert && now.mark == nil
+        let felt = d.face > 0 ? feeling.map { $0.faces[(d.face - 1) % $0.faces.count] } : nil
+        var eyes = blink && now.eyes != "Happy" ? "Closed" : now.eyes
+        if let felt, eyes != "Closed" && eyes != "Happy" { eyes = eyes == "Down" ? felt.down : felt.eyes }
+        let mouth = felt != nil && now.mouth == "Small" ? felt!.mouth : now.mouth
         let holding = start.drink != nil && to.drink != nil
         let kind: Drink = d.drink == .none ? .mug : d.drink
 
@@ -449,7 +467,7 @@ enum Sprites {
         func armsAt(_ layer: Int) -> [Layer] { arms.filter { $0.layer == layer }.map { $0.grid } }
         func shift(_ list: [Layer]) -> [Layer] { list.map { Layer($0.grid, $0.x + dx, $0.y) } }
 
-        let (back, faceLayers) = headLayers(look, eyes, now.mouth, 7 + sway, headY, lag: lag)
+        let (back, faceLayers) = headLayers(look, eyes, mouth, 7 + sway, headY, lag: lag, marks: felt?.marks ?? [])
         var person = [Layer(body(look, seated: bodyY >= 19), 6 + sway, bodyY)]
         if !now.front { person += back + armsAt(0) + faceLayers + armsAt(1) }
         layers += shift(person)
@@ -492,13 +510,39 @@ enum Sprites {
         }
         top += armsAt(3)
         if alert || now.mark != nil { top.append(Layer(art(now.mark == "?" ? "Question" : "Exclaim"), now.mark == "?" ? 28 : 26, 1)) }
-        // A study effect over the head while studying, bobbing a row every other second; never over a "!", "?" or z.
-        else if decor != nil && d.studying && !d.away && now.z == 0, let aura = custom?.worn("aura") {
-            top.append(Layer(Customization.grid(aura), (aura["x"] as? Int ?? 0) + sway, (aura["y"] as? Int ?? 0) - (d.still ? 0 : Calendar.current.component(.second, from: d.clock) % 2) - lift))
+        // A study effect round the head while studying, or the feeling's burst in its place; never over a "!", "?" or z.
+        else if decor != nil && d.studying && !d.away && now.z == 0, let aura = flare ? feeling!.art : custom?.worn("aura") {
+            top += flying(aura, d.tick, still: d.still)
         }
         if !alert && now.z == 1 { top.append(Layer(art("ZBig"), 26, 4)) }
         if !alert && now.z == 2 { top.append(Layer(art("ZSmall"), 24, 7)); top.append(Layer(art("ZBig"), 27, 1)) }
         return layers + shift(top)
+    }
+
+    /// An effect's round (or a feeling's burst) at `tick` quarters of a second; its still picture when nothing may move.
+    static func flying(_ art: [String: Any], _ tick: Int, still: Bool) -> [Layer] {
+        if still, art["grid"] != nil { return [Layer(Customization.grid(art), art["x"] as! Int, art["y"] as! Int)] }
+        let parts = art["parts"] as! [[String]], steps = art["steps"] as! [[Int]]
+        let step = steps[abs(tick) / (art["beat"] as? Int ?? 1) % steps.count]
+        return stride(from: 0, to: step.count, by: 3).map { Layer(parts[step[$0]], step[$0 + 1], step[$0 + 2]) }
+    }
+
+    /// The smallest box round everything these layers draw, in art pixels.
+    static func extent(_ layers: [Layer]) -> (x: Int, y: Int, width: Int, height: Int) {
+        var left = Int.max, top = Int.max, right = Int.min, bottom = Int.min
+        for layer in layers {
+            for (r, row) in layer.grid.enumerated() {
+                for (c, cell) in row.enumerated() where cell != "." { left = min(left, layer.x + c); right = max(right, layer.x + c + 1); top = min(top, layer.y + r); bottom = max(bottom, layer.y + r + 1) }
+            }
+        }
+        return (left, top, right - left, bottom - top)
+    }
+
+    /// Only the head, with the whole expression of a feeling (the cards of FeelingWindow).
+    static func feelingFace(_ look: Look, _ feeling: Feeling) -> [Layer] {
+        let face = feeling.faces[0]
+        let (back, head) = headLayers(look, face.eyes, face.mouth, 7, 0, marks: face.marks)
+        return (back + head).map { Layer($0.grid, $0.x + dx, $0.y) }
     }
 
     /// A compact standing pose for the fitting room, with the same head and clothing as at the desk.
@@ -508,7 +552,12 @@ enum Sprites {
         if !faceOnly {
             let shirt = body(look), leg = legs(look,lifted:0)
             let torso = Array(shirt.prefix(6)) + Array(shirt.dropFirst(5))
-            let standingLegs = Array(repeating:leg[0],count:2) + Array(leg.prefix(2)) + Array(repeating:leg[1],count:2) + Array(leg.dropFirst(2))
+            // Four rows longer than at the desk: a pattern repeats its first two rows, a short skirt shows more leg.
+            let wear = look.customization?.worn("bottom"), hem = wear?["hem"] as? Int ?? 0
+            let standingLegs: [String]
+            if wear == nil { standingLegs = Array(repeating:leg[0],count:2) + Array(leg.prefix(2)) + Array(repeating:leg[1],count:2) + Array(leg.dropFirst(2)) }
+            else if hem > 0 && hem < 5 { standingLegs = Array(leg.prefix(hem)) + Array(repeating:art("BareLegs")[0],count:4) + Array(leg.dropFirst(hem)) }
+            else { standingLegs = Array(leg.prefix(2)) + Array(leg.prefix(2)) + leg }
             layers.append(Layer(standingLegs,6,18+torso.count-1))
             layers.append(arm(look,(10,20),(8,24),(8,27))); layers.append(arm(look,(21,20),(23,24),(23,27)))
             layers.append(Layer(torso,6,18)); layers.append(Layer(["kssssk","kssssk",".kssk."],13,17))
@@ -526,10 +575,10 @@ enum Sprites {
         if !laptop, let p = look.customization?.worn("pen") { let grid = Customization.grid(p); layers.append(Layer(grid,36,26-grid.count)) }
         return layers
     }
-    static func visitor(_ look: Look, _ pose: Visiting, alt: Bool, leftHand: Bool = false, eyes: String = "Open") -> [Layer] {
+    static func visitor(_ look: Look, _ pose: Visiting, alt: Bool, leftHand: Bool = false, eyes: String = "Open", mouth: String? = nil) -> [Layer] {
         let walking = pose == .walk || pose == .carry
         let left = leftHand && (pose == .wave || pose == .cheer)
-        let (back, head) = headLayers(look, eyes, walking ? "Small" : "Smile", 7, 0)
+        let (back, head) = headLayers(look, eyes, mouth ?? (walking ? "Small" : "Smile"), 7, 0)
         var layers = [Layer(body(look), 6, 16), Layer(legs(look, lifted: walking ? (alt ? 1 : 2) : 0), 6, 27)] + back
         let shoulderL = (9, 18), shoulderR = (21, 18)
         if walking {
@@ -1002,7 +1051,10 @@ enum Sprites {
         paints["A"] = tint?[0] ?? dress[0]
         paints["a"] = tint?[1] ?? dress[1]
         paints["C"] = tint?[2] ?? dress[2]
-        paints["J"] = bottomColorSet[look.bottom % 4]
+        let dyed = look.customization?.bottomTint?.map { color($0) }, plain = bottomTones[look.bottom % 4]
+        paints["J"] = dyed?[0] ?? bottomColorSet[look.bottom % 4]
+        paints["Z"] = dyed?[1] ?? plain[0]
+        paints["&"] = dyed?[2] ?? plain[1]
         paints["R"] = ribbonSet[look.ribbon]
         for layer in layers { drawGrid(layer.grid, paints, left: left + CGFloat(layer.x) * scale, top: top + CGFloat(layer.y) * scale, scale: scale) }
     }

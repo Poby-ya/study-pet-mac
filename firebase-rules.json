@@ -372,7 +372,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 14"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 60"
                 },
                 "$other": {
                   ".validate": false
@@ -396,7 +396,7 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 14"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 60"
                 },
                 "$other": {
                   ".validate": false
@@ -423,7 +423,43 @@
                   ".validate": "newData.isBoolean()"
                 },
                 "value": {
-                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 16"
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 60"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "bottom": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 60"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "bottomDye": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 60"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "shoes": {
+                ".validate": "newData.hasChildren(['enabled','value'])",
+                "enabled": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "value": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 60"
                 },
                 "$other": {
                   ".validate": false
@@ -433,6 +469,12 @@
             "$other": {
               ".validate": false
             }
+          }
+        },
+        "feelings": {
+          "$uid": {
+            ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid && root.child('rooms').child($room).child('approved').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).val() == true",
+            ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 60"
           }
         },
         "secondPets": {

@@ -9,6 +9,8 @@ enum SocialProfile {
   ("petSince","animalSince"),
   // Stars from play and lost bets, today's play, the pet room's look, the second pet (2026-12-07).
   ("petExtra","animalExtra"),("petPlay","animalPlay"),("petRoom","animalRoom"),("pet2","animal2"),
+  // Today's feeling, picked with the subject (v0.16).
+  ("feeling","feeling"),
   // The character's bought looks (2026-12-09): merged, never replaced, so no device loses what it was given.
   ("lookOwn","lookOwn")]
  static func capture() -> [String:Any] {Dictionary(uniqueKeysWithValues:fields.map{($0.0,Settings.get($0.1) as Any)})}

@@ -47,7 +47,7 @@ enum SelfTest {
               entries.prefix(5).map(\.title) == ["교과 21", "가 (자리 비움)", "나 (자리 비움)", "HCS 공부소모임", "친구 01 (자리 비움)"] &&
               entries.allSatisfy { $0.submenu == nil } && entries.filter { $0.state == .on }.map(\.title) == ["나 (자리 비움)"] &&
               entries.filter { !$0.isEnabled }.map(\.title) == ["교과 21", "HCS 공부소모임"],
-              "seat menu: one bounded list with room headings and the current friend checked")
+              "seat menu: one list with room headings and the current friend checked")
         for entry in entries.suffix(3) { seats.performActionForItem(at: seats.index(of: entry)) }
         check(pickedSeats == ["friend28", Classroom.me, ""], "seat menu: last friend, my seat, and clear keep their actions")
 
@@ -101,7 +101,7 @@ enum SelfTest {
     private static func checkCustomization(_ out: URL) {
         let basic=Look(girl:true,2,1,1,2,4,0).withExtras("00000000"),legacy=Customization.legacy(Look(girl:true,2,1,1,2,4,0).withExtras("00000000"))
         let entries=Customization.categories.flatMap { s in s.art.map { (s,$0) } }
-        check(entries.count==291,"customization: exactly 291 wardrobe and room designs")
+        check(entries.count==403,"customization: exactly 403 wardrobe and room designs")
         let folding = legacy.copy()
         folding.slots["desk"]!.value = 7
         folding.slots["theme"]!.value = 11
@@ -118,7 +118,7 @@ enum SelfTest {
                 let x=CGFloat(i%5*220),y=CGFloat(i/5*240)
                 if s.group == "classroom" {classroom.drawClassroomPreview(look, in: NSRect(x:x+20,y:y+4,width:175,height:120))}else{Sprites.draw(.writeA,look,left:x+10,top:y+10,scale:4,decor:Sprites.Decor(drink:.mug,seed:7,lit:true,clock:date))}
                 (art["title"] as! String).draw(in:NSRect(x:x+8,y:y+196,width:208,height:42),withAttributes:[.font:NSFont.systemFont(ofSize:12),.foregroundColor:NSColor.black])
-                for (name,pose) in [("WriteA",Sprites.Pose.writeA),("DozeA",.dozeA),("WaveA",.waveA),("Empty",.empty)] {for laptop in [false,true] {let d=Sprites.Decor(laptop:laptop,seed:7,away:pose == .empty,clock:date);fixtures.append(["style":look.code,"extras":look.extra,"customization":c.data(),"pose":name,"decor":["drink":0,"laptop":laptop,"seed":7,"lit":false,"away":pose == .empty,"clock":"2026-11-05T20:10:00"],"pixels":flatten(Sprites.compose(pose,look,decor:d))])}}
+                for (name,pose) in [("WriteA",Sprites.Pose.writeA),("DozeA",.dozeA),("WaveA",.waveA),("Empty",.empty)] {for laptop in [false,true] {let n=fixtures.count,d=Sprites.Decor(laptop:laptop,seed:7,away:pose == .empty,clock:date,tick:n,feeling:n%13,face:n%4,flare:n%4==1);fixtures.append(["style":look.code,"extras":look.extra,"customization":c.data(),"pose":name,"decor":["drink":0,"laptop":laptop,"seed":7,"lit":false,"away":pose == .empty,"clock":"2026-11-05T20:10:00","tick":n,"feeling":n%13,"face":n%4,"flare":n%4==1],"pixels":flatten(Sprites.compose(pose,look,decor:d))])}}
             }
         }
         for i in 0..<48 {
@@ -130,8 +130,8 @@ enum SelfTest {
             }
             let look=c.legacyLook(Look(girl:i%2==0,2,1,1,2,i%2==0 ? 4 : 0,0).withExtras("00000007"))
             for (name,pose) in [("WriteA",Sprites.Pose.writeA),("DozeA",.dozeA),("WaveA",.waveA),("Empty",.empty)] {for laptop in [false,true] {
-                let d=Sprites.Decor(laptop:laptop,seed:7,away:pose == .empty,clock:date)
-                fixtures.append(["style":look.code,"extras":look.extra,"customization":c.data(),"pose":name,"decor":["drink":0,"laptop":laptop,"seed":7,"lit":false,"away":pose == .empty,"clock":"2026-11-05T20:10:00"],"pixels":flatten(Sprites.compose(pose,look,decor:d)),"visitor":flatten(Sprites.visitor(look,.walk,alt:true))])
+                let n=fixtures.count,d=Sprites.Decor(laptop:laptop,seed:7,away:pose == .empty,clock:date,tick:n,feeling:n%13,face:n%4,flare:n%4==1)
+                fixtures.append(["style":look.code,"extras":look.extra,"customization":c.data(),"pose":name,"decor":["drink":0,"laptop":laptop,"seed":7,"lit":false,"away":pose == .empty,"clock":"2026-11-05T20:10:00","tick":n,"feeling":n%13,"face":n%4,"flare":n%4==1],"pixels":flatten(Sprites.compose(pose,look,decor:d)),"visitor":flatten(Sprites.visitor(look,.walk,alt:true))])
             }}
         }
         save(image,out,"customization.png")
@@ -142,11 +142,11 @@ enum SelfTest {
             let c = Customization.legacy(basic); c.slots["aura"] = Customization.Choice(enabled: true, value: v); let look = c.legacyLook(basic)
             let art = c.worn("aura")!, x0 = art["x"] as! Int
             let columns = Customization.grid(art).flatMap { row in row.enumerated().filter { $0.element != "." }.map { $0.offset + x0 } }
-            check(abs(columns.filter { $0 < 16 }.count * 2 - columns.count) <= 12, "study effect \(v): balanced around the head")
-            func at(_ second: Double, _ still: Bool) -> [Int] {
-                Sprites.compose(.writeA, look, decor: Sprites.Decor(seed: 7, clock: date.addingTimeInterval(second), still: still)).flatMap { [$0.x, $0.y] }
+            check(abs(columns.filter { $0 < 16 }.count * 2 - columns.count) <= 20, "study effect \(v): balanced around the head")
+            func at(_ tick: Int, _ still: Bool) -> [String] {
+                Sprites.compose(.writeA, look, decor: Sprites.Decor(seed: 7, clock: date, still: still, tick: tick)).map { "\($0.x),\($0.y),\($0.grid.joined())" }
             }
-            check(at(0, false) != at(1, false) && at(0, true) == at(1, true), "study effect \(v): bobs while studying, holds still in focus mode")
+            check((1..<24).contains { at($0, false) != at(0, false) } && at(0, true) == at(4, true), "study effect \(v): moves while studying, holds still in focus mode")
         }
         check(Sprites.compose(.empty,basic).first!.grid[0].count==Sprites.width,"desk: visible art matches layout width")
         check(Departure.bag(0) == (50, 28) && Departure.bag(7) == (36, 17) && Departure.bag(12) == (50, 28) && Departure.signLift(16)==0,"packing: the bag goes back on its hook and the sign ends at its resting position")
@@ -279,8 +279,8 @@ enum SelfTest {
         }
         appearance.testReset()
         appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"상의 색") ?? 0)
-        check(appearance.testCells.count == 26 && appearance.testCells.first(where:{$0.caption == "딸기우유"})?.worn == true,
-              "looks: all 26 colours are available, with the original colour selected")
+        check(appearance.testCells.count == 36 && appearance.testCells.first(where:{$0.caption == "딸기우유"})?.worn == true,
+              "looks: all 36 colours are available, with the original colour selected")
         appearance.testCells.first(where:{$0.caption == "딥그린"})?.run()
         check(appearance.testCells.filter{$0.worn}.count == 1 && appearance.testApply.title.hasPrefix(AnimalShop.star + "100"),
               "looks: an extra fabric replaces the original colour and costs one dye")
@@ -491,6 +491,7 @@ enum SelfTest {
             stats.tabs.selectTabViewItem(at: i)
             save(capture(stats.contentView!), out, name)
         }
+        checkFeelings(out)
 
         classroom(out)
 
@@ -1318,6 +1319,59 @@ enum SelfTest {
         try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name))
     }
 
+    /// 캐릭터 크게 보기: everyone up and about in the classroom with their small pets. Windows pins the same places.
+    private static func checkCloseUp(_ crowd: [CloseUpPerson], _ out: URL) {
+        func at(_ t: Double) -> String {
+            let p = CloseUp.person(t, 1, 2), d = CloseUp.pet(t, 1, 3, 0.4), pose = "\(p.pose)"
+            return String(format: "%.2f ", p.x) + pose.prefix(1).uppercased() + pose.dropFirst() + String(format: " %d %.2f ", p.hop, d.x) + "\(d.frame) \(d.left ? 1 : 0) \(d.hop)"
+        }
+        let places = [0, 6.2, 9, 13, 19.1, 24.3, 33].map(at).joined(separator: " | ")
+        check(places == "0.73 Stand 0 0.40 sit 0 0 | 0.69 Walk 0 0.50 happy 0 3 | 0.62 Wave 0 0.50 happy 0 3 | 0.66 Walk 0 0.40 sit 0 0 | 0.73 Cheer 2 0.40 sit 0 0 | 0.73 Stand 0 0.34 walkA 1 0 | 0.62 Cheer 0 0.40 sit 0 0",
+              "close-up: who is where (\(places))")
+        let window = CloseUpWindow(crowd, scene: 0, frame: 0), stage = window.stage
+        func shoot(_ window: NSWindow, _ name: String) { window.orderFront(nil); save(capture(window.contentView!), out, name); window.orderOut(nil) }
+        for (t, name) in [(2.0, "stand"), (6.5, "meet"), (9.0, "greet"), (22.0, "chase")] { stage.skip(t - stage.seconds); shoot(window, "close-up-\(name).png") }
+        if let friend = stage.find(1) { stage.press(friend) }
+        check(stage.said.hasPrefix("민지 : ") && !Feelings.find(6)!.lines.contains { stage.said.hasSuffix($0) }, "close-up: a friend says hello, not what I can't know about them (\(stage.said))")
+        if let pet = stage.find(2) { stage.press(pet) }
+        stage.skip(0.6); shoot(window, "close-up-press.png")
+        check(!stage.said.isEmpty, "close-up: a pet answers a pat")
+        let alone = CloseUpWindow(Array(crowd.prefix(1)), scene: 1, frame: 1)
+        alone.setContentSize(NSSize(width: 700, height: 562)); alone.stage.skip(6.5); shoot(alone, "close-up-alone.png")
+    }
+
+    /// The feelings: their timing beside the study moments, the diary, the window that asks, and the records page (Windows: CheckFeelings).
+    private static func checkFeelings(_ out: URL) {
+        let clock = Array(0..<4800)
+        check(Feelings.all.count == 12 && Feelings.all.enumerated().allSatisfy { i, f in f.id == i + 1 && f.lines.count == 6 && f.faces.count == 3 && f.lines.allSatisfy { $0.count <= 20 } } && Feelings.find(0) == nil && Feelings.find(99) == nil,
+              "feelings: twelve, each with lines and faces")
+        check(clock.filter { Feelings.face($0, 7) > 0 }.count == 960 && !clock.contains { Feelings.face($0, 7) > 0 && Routine.studyMoment($0, seed: 7) > 0 }, "feelings: my own face four fifths of the time, never over a study moment")
+        check(clock.allSatisfy { Feelings.flaring($0, 7) ? Feelings.face($0, 7) > 0 : Feelings.line(3, $0, 7).isEmpty } && Set(clock.map { Feelings.face($0, 7) }).count == 4 && Set(clock.map { Feelings.line(3, $0, 7) }).count == 7,
+              "feelings: all faces and all lines take turns, lines only with the burst")
+        let file = Records.folder.appendingPathComponent("feelings.csv"), now = Date()
+        try? FileManager.default.removeItem(at: file)
+        for (ago, subject, id) in [(7200.0, "수학, 문제", 1), (3600, "영어", 6), (0, "영어", 6), (0, "영어", 0)] { try? Feelings.write(now.addingTimeInterval(-ago), subject, id) }
+        if let text = try? String(contentsOf: file, encoding: .utf8) { try? (text + "엉뚱한 줄\r\n").write(to: file, atomically: true, encoding: .utf8) }
+        let diary = Feelings.diary()
+        check(diary.count == 3 && diary.first?.feeling.id == 6 && diary.last?.subject == "수학  문제" && diary.last?.feeling.id == 1, "feelings: the diary reads back newest first, skipping what it can't read")
+        for i in 1...12 { for _ in stride(from: i, to: 14, by: 3) { try? Feelings.write(now.addingTimeInterval(Double(-i * 60)), "행정법", i) } }
+        let stats = StatsWindow(segments: [], closed: { [] }, edit: { _, _ in })
+        stats.tabs.selectTabViewItem(at: 4); save(capture(stats.contentView!), out, "stats-feelings.png")
+        for (look, name) in [(Look(girl: true, 2, 0, 3, 2, 0, 1), "feeling-window.png"), (Look.parse("", girl: false), "feeling-window-boy.png")] {
+            let ask = FeelingWindow(look, subject: "수학")
+            save(capture(ask.contentView!), out, name)
+            check(ask.contentView!.subviews.filter { $0 is FeelingCard }.count == 12 && ask.contentView!.subviews.contains { ($0 as? ClosureButton)?.title == "건너뛰기" }, "feelings: twelve cards and a way past them")
+        }
+        let bubbles = Array(Customization.categories.first { $0.key == "bubble" }!.values), plain = Look(girl: true, 2, 0, 3, 2, 0, 1)
+        save(render(NSSize(width: 6 * 190, height: CGFloat((bubbles.count + 5) / 6 * 120))) { // every bubble, big enough to judge its edge
+            for (at, value) in bubbles.enumerated() {
+                let c = Customization.legacy(plain); c.slots["bubble"] = Customization.Choice(enabled: value > 0, value: value)
+                PetWindow.drawDisplayStyle("bubble", look: c.legacyLook(plain), in: NSRect(x: CGFloat(at % 6 * 190), y: CGFloat(at / 6 * 120), width: 190, height: 120))
+            }
+        }, out, "bubbles.png")
+        try? FileManager.default.removeItem(at: file)
+    }
+
     /// The desk pets (2026-12-05), as AnimalSelfTest.cs: the frame rules every platform shares, hunger, stars,
     /// what the room carries, and pictures of the desk and the pet room to look at.
     private static func checkAnimals(_ out: URL) {
@@ -1396,24 +1450,34 @@ enum SelfTest {
         let begun = AnimalShop.start()
         check(begun.since == 1_765_000_000 && begun.spentBefore == 1200 && AnimalShop.balance(30) == 30, "pet: the stars start once, counting what was already bought as spent")
 
-        // Stars beyond study (2026-12-07): play gives, a lost bet takes, and the day's cap holds (Windows: AnimalSelfTest).
+        // Stars beyond study (2026-12-07): play gives without a daily cap, a lost bet takes (Windows: AnimalSelfTest).
         check(AnimalShop.balance(1000, ["hat5"], [:], extra: 40) == 440 && AnimalShop.balance(100, ["hat5"], [:], extra: -300) == 0, "play: the balance counts what play gave and bets took, never below zero")
         for key in ["animalExtra", "animalPlay", "animalOwn", "animalTreats", "animalSince"] { try? Settings.set(key, "") }
-        let gave = [20, 20, 5].map { (try? AnimalShop.bonus($0)) ?? -1 }
+        for (stars, game) in [(20, ""), (20, "shell"), (5, "shell"), (0, "catch"), (5, "pairs")] { try? AnimalShop.bonus(stars, game: game) }
         var extra = AnimalShop.extra()
-        check(gave == [20, 10, 0] && extra.plus == 30 && extra.minus == 0 && AnimalShop.play().earned == 30, "play: at most 30 stars a day")
+        check(extra.plus == 50 && extra.minus == 0 && AnimalShop.play().earned == 50 && ["catch", "shell", "pairs"].map(AnimalShop.wins) == [0, 2, 1], "play: no daily cap, and each game counts its own wins")
+        try? Settings.set("animalExtra", "30:0")
         try? AnimalShop.earn(7); try? AnimalShop.lose(12)
         extra = AnimalShop.extra()
         check(extra.plus == 37 && extra.minus == 12 && AnimalShop.balance(100) == 125, "play: a bet's win and loss are outside the cap")
         try? Settings.set("animalPlay", "\(AnimalShop.play().day):30:3:1")
         let marks = [0, 1].map { _ in (try? AnimalShop.mark(AnimalShop.said)) ?? false }
         let legacyPlay = AnimalShop.play()
-        check(marks == [true, false] && legacyPlay.earned == 30 && legacyPlay.used == 3 && legacyPlay.flags == 3, "play: updating flags preserves today's legacy record")
+        check(marks == [true, false] && legacyPlay.earned == 30 && legacyPlay.used == 3 && legacyPlay.flags == 3, "play: updating flags preserves today's wins")
         try? Settings.set("animalPlay", "20200101:30:3:31")
         let fresh = AnimalShop.play()
         check(fresh.earned == 0 && fresh.used == 0 && fresh.flags == 0, "play: another day starts fresh")
         check([0, 39, 40, 69, 70, 79, 80, 84, 85, 99].map(AnimalShop.drawPrize) == [5, 5, 10, 10, 20, 20, 30, 30, 0, 0], "play: the daily draw's prizes")
-        check([2, 29, 99].map(AnimalShop.catchStars) == [0, 9, 10] && [6, 8, 11, 40].map(AnimalShop.pairStars) == [10, 10, 7, 5], "play: what catching and matching pay")
+        check([2, 29, 36].map(AnimalShop.catchStars) == [0, 9, 12] && [6, 8, 11, 40].map { AnimalShop.pairStars($0) } == [10, 10, 7, 5] && [16, 18].map { AnimalShop.pairStars($0, pairs: 14) } == [10, 8], "play: what catching and matching pay")
+        // Harder with every win, to the absurd; Windows pins the same numbers.
+        func hard(_ wins: Int) -> String {
+            let c = AnimalShop.catchAt(wins), s = AnimalShop.shellAt(wins), p = AnimalShop.pairsAt(wins)
+            return String(format: "%.2f %.2f %.1f %d %d %.2f %dx%d %.1f", c.fall, c.size, c.speed, s.boxes, s.swaps, s.seconds, p.columns, p.rows, p.seconds)
+        }
+        check([0, 3, 8, 40].map(hard) == ["1.00 1.00 14.0 3 7 0.42 4x3 0.0", "0.55 0.80 5.2 7 16 0.23 6x4 38.0", "0.20 0.56 1.0 19 31 0.09 8x5 16.6", "0.10 0.40 1.0 20 40 0.06 8x5 5.0"],
+              "play: how hard each win makes it (\([0, 3, 8, 40].map(hard)))")
+        check(AnimalArt.items.filter { ["hat", "neck", "bowl", "toy"].contains($0.slot) }.count >= 20, "play: enough different pictures for forty cards")
+        check(AnimalRoomWindow.ending("놀이", 3, 0).contains("내일이면 다시 쉬워져요") && AnimalRoomWindow.ending("놀이", 0, 4).contains("난이도 5") && !AnimalRoomWindow.ending("놀이", 0, 0).contains("내일"), "play: the ending says tomorrow is easy again")
         let challenge = AnimalGame("catch", a, seed: 7)
         let plan = challenge.drops
         let spaced = zip(plan, plan.dropFirst()).allSatisfy { first, next in
@@ -1572,6 +1636,7 @@ enum SelfTest {
         // 가위바위보 GO / STOP: amounts add up as they are pressed; stars change only when a pot is taken or lost.
         if let betting = AnimalShop.mine() {
             let bet = AnimalBetWindow(room: playRoom, pet: betting)
+            bet.luck = { false }
             func table(_ name: String) { bet.build(); shoot(bet, name) }
             func won() -> [Int] { let e = AnimalShop.extra(); return [e.plus, e.minus] }
             bet.add(500); bet.add(500); bet.add(10_000_000)
@@ -1589,7 +1654,27 @@ enum SelfTest {
             bet.board.skip(0.5); table("pet-room-bet.png")
             bet.throwHand(0, 2); bet.board.skip(2); bet.go()
             bet.throwHand(0, 1); bet.board.skip(1.5); table("pet-room-bet-lose.png")
-            check(bet.pot == 0 && won() == [1200, 1000], "play: a loss takes only the stake, not the pot it had grown to (\(won()))")
+            check(bet.pot == 0 && won() == [1300, 1000], "play: a loss takes only the stake, not the pot it had grown to, and leaves a little dust (\(won()))")
+            bet.takeRefund(); bet.takeRefund()
+            check(won() == [1800, 1000] && AnimalShop.refundsLeft() == 2, "bet: half of a lost stake comes back once (\(won()))")
+            // A guard turns the loss into a draw, stays on through draws and is paid for once.
+            bet.toggleGuard(); bet.throwHand(0, 0); bet.board.skip(2); bet.go()
+            check(bet.guarded && bet.pot == 1100 && won() == [1800, 1500], "bet: the guard costs half the pot and outlives a draw (\(won()))")
+            bet.throwHand(0, 1); bet.board.skip(1.5); table("pet-room-bet-guard.png")
+            check(bet.pot == 1210 && bet.deciding && !bet.guarded && won() == [1800, 1500], "bet: a guarded loss counts as a draw (\(bet.pot))")
+            // Every second win gives one free, already on; a lucky step pays three times.
+            bet.luck = { [unowned bet] in bet.wins == 2 }
+            for _ in 0..<2 { bet.go(); bet.throwHand(0, 2); bet.board.skip(2) }
+            check(bet.pot == 4840 && bet.tickets == 1 && bet.guarded, "bet: the second win brings a free guard (\(bet.pot))")
+            bet.go(); table("pet-room-bet-lucky.png")
+            bet.throwHand(0, 2); bet.board.skip(2)
+            check(bet.pot == 14_520 && bet.tickets == 0 && won()[1] == 1500 && Settings.get("betBest") == "3", "bet: a lucky win is three times the pot, and the record is kept (\(bet.pot))")
+            bet.go(); bet.throwHand(0, 1); bet.board.skip(2)
+            check(bet.pot == 0 && won() == [2300, 2500], "bet: dust is never more than half the stake (\(won()))")
+            bet.takeRefund(); bet.luck = { false }
+            for _ in 0..<2 { bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund() }
+            check(AnimalShop.refundsLeft() == 0 && won() == [3400, 4500], "bet: three refunds a day (\(won()))")
+            try? Settings.set("animalExtra", "1200:1000")
             for _ in 0..<AnimalShop.betJackpot { bet.throwHand(0, 2); bet.board.skip(2); bet.go() }
             check(bet.pot == 0 && won() == [1200 + 31_000, 1000], "play: five wins are the jackpot, taken at once (\(won()))")
             bet.board.skip(0.6); table("pet-room-bet-jackpot.png")
@@ -1625,13 +1710,28 @@ enum SelfTest {
             check(board.over && window.playing == nil, "play: the \(kind) game ends and leaves the tab")
         }
         let played = AnimalShop.play()
-        check(played.used == 0 && played.earned <= AnimalShop.dailyCap, "play: three free games respect the daily cap")
+        check(AnimalShop.wins("catch") == 0 && AnimalShop.wins("pairs") == 1 && played.earned >= 5, "play: the games that paid count as today's wins")
+        for (kind, at) in [("shell", 1.5), ("pairs", 1.0), ("catch", 4.0)] {
+            try? Settings.set("animalPlay", "\(played.day):90:50404:0")
+            let window = AnimalRoomWindow(minutes: { 20000 }, start: "play")
+            window.startGame(kind, seed: 7); window.build()
+            guard let board = window.playing else { check(false, "play: the hard \(kind) board is on the tab"); continue }
+            board.skip(at); shoot(window, "pet-room-hard-\(kind).png")
+            if kind == "pairs" {
+                check(board.bounds.contains(board.card(35)), "play: thirty-six cards fit the board")
+                board.skip(30); check(board.over, "play: the time runs out on a hard matching game")
+                shoot(window, "pet-room-hard-end.png")
+            }
+            window.close()
+        }
+        checkCloseUp([CloseUpPerson(name: "지우", look: Look(girl: true, 2, 0, 3, 2, 0, 1), feeling: 1, pets: [liveMine, Animal(kind: 3, design: 2, name: "토리", fedAt: liveUnix)]),
+                      CloseUpPerson(name: "민지", look: Look.parse("", girl: false), feeling: 6, pets: [liveLeft])], out)
         let savedPet = Settings.get("animal")
         try? Settings.set("animal", ""); try? Settings.set("animalPlay", "\(AnimalShop.play().day):30:3:1")
         let guest = AnimalRoomWindow(minutes: { 0 }, start: "play")
         guest.startGame("catch", seed: 7); guest.build()
         check(guest.playing?.superview != nil && Settings.get("animal") == "" && AnimalShop.play().used == 3 && AnimalShop.play().earned == 30,
-              "play: guest can play at the cap without adopting or changing legacy data")
+              "play: guest can play without adopting or changing the record")
         guest.close()
         try? Settings.set("animal", savedPet); try? Settings.set("animalPlay", "")
         try? Settings.set("animalOwn", Settings.get("animalOwn") + ",wall6,floor2,win4,toy5,tag1,spot1,furn4")

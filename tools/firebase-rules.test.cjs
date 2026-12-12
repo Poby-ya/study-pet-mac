@@ -108,6 +108,21 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(set(ref(guest, `rooms/${first}/versions/guest`), 'https://example.com'));
     await assertFails(set(ref(guest, `rooms/${first}/versions/guest`), '1'.repeat(40) + '.0.0'));
 
+    // v0.16: how I feel today, a number beside the members, and the new clothes.
+    const feelingPath = `rooms/${first}/feelings/guest`, feelings = require('../Shared/customization.json').feelings;
+    await assertSucceeds(set(ref(guest, feelingPath), Math.max(...feelings.map(f => f.id))));
+    assert.ok((await get(ref(host, feelingPath))).val() > 0);
+    for (const bad of [0, 1.5, 61, '신나요']) await assertFails(set(ref(guest, feelingPath), bad));
+    await assertFails(set(ref(host, feelingPath), 1));
+    await assertFails(set(ref(outsider, `rooms/${first}/feelings/outsider`), 1));
+    await assertFails(get(ref(outsider, feelingPath)));
+    await assertFails(set(ref(guest, `rooms/${first}/members/guest`), { ...status, feeling: 1 }));
+    await assertSucceeds(set(ref(guest, feelingPath), null));
+    for (const key of ['bottom', 'bottomDye', 'shoes', 'aura', 'bubble', 'fabric']) {
+        await assertSucceeds(set(ref(guest,customPath+'/slots/'+key),{enabled:true,value:highest(key)}));
+        await assertFails(set(ref(guest,customPath+'/slots/'+key),{enabled:true,value:61}));
+    }
+
     // Desk pets (v0.9): mine only, what this version draws, never fed in the future; turning it off deletes it.
     const petPath = `rooms/${first}/pets/guest`, nowSec = Math.floor(Date.now() / 1000);
     const pet = { v: 1, kind: 1, design: 2, name: '뽀삐', fedAt: nowSec - 60, wear: { hat: 3, neck: 1, bed: 0, bowl: 2 }, desk: { hat: 0, neck: 1, bed: 0, bowl: 0 } };

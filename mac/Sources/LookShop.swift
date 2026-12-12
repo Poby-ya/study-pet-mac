@@ -10,7 +10,7 @@ enum LookShop {
         guard let at = key.firstIndex(where: { $0.isNumber }), at != key.startIndex, let value = Int(key[at...]), value != 0 else { return 0 }
         let slot = String(key[..<at])
         if slot == "hair" || slot == "desk", !Customization.categories.first(where: { $0.key == slot })!.values.contains(value) { return 0 }
-        return slot == "desk" || slot == "theme" ? 600 : slot == "hair" || slot == "top" || slot == "fabric" || parts.contains(where: { $0.key == slot }) ? 100 : 300
+        return slot == "desk" || slot == "theme" ? 600 : ["hair", "top", "fabric", "bottom", "bottomDye", "shoes"].contains(slot) || parts.contains(where: { $0.key == slot }) ? 100 : 300
     }
     private static func entries(_ text: String) -> [String] { text.split(separator: ",").map(String.init) }
     private static func bare(_ e: String) -> String { e.hasPrefix("~") ? String(e.dropFirst()) : e }
@@ -19,7 +19,8 @@ enum LookShop {
     static func spent(_ own: String) -> Int { Set(entries(own).filter { !$0.hasPrefix("~") }).reduce(0) { $0 + price($1) } }
     static func worn(_ c: Customization, _ look: Look) -> [String] {
         var keys = Customization.categories.filter { c.on($0.key) }.map { $0.key + String(c.value($0.key)) }
-        keys += ["hc\(look.hairColor)", "bt\(look.bottom)"]
+        keys.append("hc\(look.hairColor)")
+        if !c.on("bottom") { keys.append("bt\(look.bottom)") }
         if !c.on("fabric") || c.value("fabric") == 0 { keys.append("tc\(look.topColor)") }
         if look.additions & 1 != 0 { keys.append("rb\(look.ribbon)") }
         keys += ["sl\(look.sleeve)", "bg\(look.bag)"]

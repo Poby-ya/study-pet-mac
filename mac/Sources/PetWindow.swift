@@ -60,22 +60,24 @@ final class PetWindow: NSPanel {
         /// Their desk pet, from rooms/<room>/pets (none from versions before 0.9 or without the rule).
         var animal: Animal? = nil
         var secondAnimal: Animal? = nil
+        /// How they feel today (Feelings.all), 0 unknown.
+        var feeling = 0
     }
 
     static let ink = Sprites.color(0x3A2E39)
     private static let visitYellow = Sprites.color(0xFFF1A8)
     private static let newsMint = Sprites.color(0xDCF5EA)
     private static let meBlue = Sprites.color(0xD6EAFF) // my bubble among more than three desks
-    private static let wall = Sprites.color(0xF6EEDF)
-    private static let wainscot = Sprites.color(0xE8D9C0)
-    private static let wainscotRail = Sprites.color(0xF3E6D0)
-    private static let wainscotShade = Sprites.color(0xD6C4A6)
+    static let wall = Sprites.color(0xF6EEDF)
+    static let wainscot = Sprites.color(0xE8D9C0)
+    static let wainscotRail = Sprites.color(0xF3E6D0)
+    static let wainscotShade = Sprites.color(0xD6C4A6)
     private static let woodLit = Sprites.color(0xC99668)
     private static let woodDark = Sprites.color(0x8B5E3C)
     private static let floorWood = Sprites.color(0xD2A26E)
-    private static let wood = Sprites.color(0xA8744A)
-    private static let slate = Sprites.color(0x2F5D50)
-    private static let chalk = Sprites.color(0xEEF2E6)
+    static let wood = Sprites.color(0xA8744A)
+    static let slate = Sprites.color(0x2F5D50)
+    static let chalk = Sprites.color(0xEEF2E6)
     private static let plateFace = Sprites.color(0x4A3326)
     private static let plateTop = Sprites.color(0x7A563E)
     private static let plateText = Sprites.color(0xFFE9B8)
@@ -595,7 +597,7 @@ final class PetWindow: NSPanel {
     /// passing by right now, the same on every screen.
     private func skyNow(_ now: Date) -> (weather: Int, kind: Int, phase: Double) {
         let sky = Self.skyAt(now), day = Sprites.dayIndex(now)
-        let weather = Sprites.sceneWeather(windowScene, day: day, season: seasonNow(now), sky: sky)
+        let weather = Sprites.sceneWeather(windowScene, day: day, season: Self.seasonNow(now), sky: sky)
         let event = Sprites.sceneCalm(windowScene) ? (kind: 0, phase: 0.0) : Sprites.skyEvent(now.timeIntervalSince1970, sky: sky, rainDay: weather == 1)
         return (weather, event.kind, event.phase)
     }
@@ -619,6 +621,10 @@ final class PetWindow: NSPanel {
     private var unixSeconds: Int64 { Int64(clock().timeIntervalSince1970.rounded(.down)) }
 
     private var moment: Int { !focus && mood == .studying && visitTick < 0 && outgoingTick < 0 && arrivalTick < 0 && sendOffSide == 0 && forcedMoment == 0 && moodSeconds * 4 >= lookUntil ? Routine.studyMoment(tick, seed: routineSeed) : 0 }
+    /// How I feel today (Feelings.all; 0 skipped): now and then on my face while studying.
+    var feeling = 0
+    private var emoting: Bool { feeling > 0 && !focus && mood == .studying && visitTick < 0 && outgoingTick < 0 && arrivalTick < 0 && sendOffSide == 0 && forced < 0 }
+    private var flaring: Bool { emoting && Feelings.flaring(tick, routineSeed) }
     private var momentText: String { Routine.line(moment, Routine.momentFrame(tick, seed: routineSeed), laptop: laptop) }
 
     // One swatch may be skipped to avoid matching the shirt.
@@ -766,8 +772,9 @@ final class PetWindow: NSPanel {
                 if lit { Sprites.drawLampGlow(left: x, top: floorY, scale: scale, lamp: seat.look.customization?.value("lamp") ?? 0, night: night) }
                 let seed = Self.seatSeed(seat)
                 let seatBlend = blendOf(i).track(pose, animationSeconds * 4)
+                let showsFeeling = !focus && !cheered && seatForcedFrame(i) < 0
                 Sprites.draw(pose, seat.look, left: x, top: floorY, scale: scale,
-                             decor: Sprites.Decor(drink: seat.drink, laptop: seat.laptop, seed: seed, lit: lit, away: !seat.here || arriving >= 0, packed: leavingTicks[i] >= 4 || arriving >= 4, minutes: seat.here ? seat.minutes : -1, studying: seat.here && !seat.dozing, still: focus), from: seatBlend.from, blend: seatBlend.blend, breath: Routine.breathing(frameCount, seed: seed), blink: Routine.blinking(frameCount, seed: seed))
+                             decor: Sprites.Decor(drink: seat.drink, laptop: seat.laptop, seed: seed, lit: lit, away: !seat.here || arriving >= 0, packed: leavingTicks[i] >= 4 || arriving >= 4, minutes: seat.here ? seat.minutes : -1, studying: seat.here && !seat.dozing, still: focus, tick: frameCount + seed, feeling: seat.feeling, face: showsFeeling ? Feelings.face(frameCount, seed) : 0, flare: showsFeeling && Feelings.flaring(frameCount, seed)), from: seatBlend.from, blend: seatBlend.blend, breath: Routine.breathing(frameCount, seed: seed), blink: Routine.blinking(frameCount, seed: seed))
                 if cheered && outgoingRetort.isEmpty && !FriendInteractions.noFlames(outgoingText) { Sprites.drawFlameEyes(left: x, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
                 if !gone && leavingTicks[i] < 0 && arriving < 0 { effects.append((x, row, seatMoment(seat), Routine.momentPhase(animationSeconds * 4, seed: seed))) }
                 drawNameplate(seat.name, deskX: x, custom: seat.look.customization)
@@ -787,7 +794,7 @@ final class PetWindow: NSPanel {
                 if myLamp { lamps.append(myX); Sprites.drawLampGlow(left: myX, top: floorY, scale: scale, lamp: look.customization?.value("lamp") ?? 0, night: night) }
                 let myBlend = blendOf(-1).track(shownPose, animationSeconds * 4)
                 Sprites.draw(shownPose, mood == .leaving ? departureLook ?? look : look, left: myX, top: floorY, scale: scale, alert: tapping && !pat, lift: tap && !pat ? 1 : 0,
-                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0, still: focus, cover: coverIndex), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
+                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0, still: focus, cover: coverIndex, tick: frameCount, feeling: feeling, face: emoting ? Feelings.face(tick, routineSeed) : 0, flare: flaring), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
                 if cheering && visitTick >= 6 && visitTick <= 16 && mood == .studying && !outgoing && !visitText.contains("업데이트") && visitRetort.isEmpty && !FriendInteractions.noFlames(visitText) { Sprites.drawFlameEyes(left: myX, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
                 // The tapping arm goes over my pet, or only a stub of it would show.
                 if tapping {
@@ -872,8 +879,9 @@ final class PetWindow: NSPanel {
             if !updateText.isEmpty { edge = drawBubble(updateText, cx: (outgoing ? outX : myX) + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: PetWindow.newsMint, below: below(stackRow)) }
         }
         else {
+            let murmur = flaring ? Feelings.line(feeling, tick, routineSeed) : ""
             let talk = mood == .dozing ? Routine.sleepTalk(tick, seed: Self.nameSeed(myName()), restSeconds: moodSeconds) : ""
-            if mood != .away && (arrivalTick < 0 || !updateText.isEmpty) { edge = say(!updateText.isEmpty ? updateText : sendOffSide != 0 ? "잘 가 !" : forced >= 0 ? (forcedLine.isEmpty ? Routine.line(forcedMoment, forced, laptop: laptop) : forcedLine) : !talk.isEmpty ? talk : moment == 0 ? bubbleText() : momentText, myX + mid, myRow, updateText.isEmpty ? narrow : canvasSize.width - 2, myFill, updateText.isEmpty ? look : nil) }
+            if mood != .away && (arrivalTick < 0 || !updateText.isEmpty) { edge = say(!updateText.isEmpty ? updateText : sendOffSide != 0 ? "잘 가 !" : forced >= 0 ? (forcedLine.isEmpty ? Routine.line(forcedMoment, forced, laptop: laptop) : forcedLine) : !talk.isEmpty ? talk : moment != 0 ? momentText : !murmur.isEmpty ? murmur : bubbleText(), myX + mid, myRow, updateText.isEmpty ? narrow : canvasSize.width - 2, myFill, updateText.isEmpty ? look : nil) }
             for i in 0..<Self.maxCells {
                 if let seat = seatNow[i] { let talk = seat.here && seat.dozing ? Routine.sleepTalk(frameCount, seed: Self.seatSeed(seat), restSeconds: restSeconds(i)) : ""; _ = say(leavingTicks[i] >= 0 && leavingTicks[i] < 18 ? "다녀올게요!" : !talk.isEmpty ? talk : seat.text,
                                                     cellX(i) + (seat.here || leavingTicks[i] >= 0 ? mid : 34 * scale), rowOf(i), narrow, .white, seat.look) }
@@ -1076,12 +1084,17 @@ final class PetWindow: NSPanel {
         let width: CGFloat = board || shape == "heart" ? 2.5 : 1.5
         let radius = shape == "memo" || board ? 0.5 : shape == "cloud" ? box.height / 2 : min(box.height / 2, CGFloat(ornament?["radius"] as? Int ?? 12))
 
-        let outline = NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius)
+        let border = ornament?["border"] as? String ?? ""
+        let outline = borderPath(box, max(1, radius), border)
         outline.lineWidth = width
         inside.setFill()
         outline.fill()
         edge.setStroke()
+        if border == "dash" { outline.setLineDash([3 * width, 2 * width], count: 2, phase: 0) }
         outline.stroke()
+        if border == "double" {
+            let inner = NSBezierPath(roundedRect: box.insetBy(dx: 3, dy: 3), xRadius: max(1, radius - 3), yRadius: max(1, radius - 3)); inner.lineWidth = 1; inner.stroke()
+        }
         let root = below ? box.minY + 1 : box.maxY - 1
         if shape == "cloud" {
             // Overlapping puffs from one rounded end to the other, and a trail of two little puffs instead of a pointed tail.
@@ -1103,6 +1116,12 @@ final class PetWindow: NSPanel {
             tail.line(to: NSPoint(x: cx + 6, y: root))
             tail.lineWidth = width
             tail.fill()
+            if border == "spike" || border == "wave" { // the tail starts at the tips of the teeth; those behind it go
+                let lip = root + (below ? -3 : 3)
+                NSRect(x: cx - 6, y: min(root, lip), width: 12, height: 4).fill()
+                tail.removeAllPoints(); tail.move(to: NSPoint(x: cx - 6, y: lip)); tail.line(to: NSPoint(x: cx, y: tipY)); tail.line(to: NSPoint(x: cx + 6, y: lip))
+                tail.fill()
+            }
             tail.stroke()
         }
         if let ornament {
@@ -1122,6 +1141,43 @@ final class PetWindow: NSPanel {
             NSBezierPath(ovalIn: NSRect(x: hx, y: hy - s / 2, width: s, height: s)).fill()
             let point = NSBezierPath(); point.move(to: NSPoint(x: hx - s, y: hy + 0.1 * s)); point.line(to: NSPoint(x: hx + s, y: hy + 0.1 * s)); point.line(to: NSPoint(x: hx, y: hy + 1.2 * s)); point.close(); point.fill()
         }
+    }
+
+    /// The edge of a bubble with a `border` (tools/art-display.cjs): teeth or waves all the way round, stairs at the corners, or a ticket's two bites (Windows: BorderPath).
+    private static func borderPath(_ b: NSRect, _ r: CGFloat, _ border: String) -> NSBezierPath {
+        var points: [NSPoint] = []
+        switch border {
+        case "spike", "wave":
+            // Round the box clockwise from its top-left, `s` along it: side k, then the corner after it.
+            let w = b.width - 2 * r, h = b.height - 2 * r, quarter = .pi * r / 2, round = 2 * (w + h) + 4 * quarter
+            let teeth = max(8, Int((round / (border == "spike" ? 7 : 9)).rounded())), fine = border == "spike" ? 2 : 6
+            let corners = [NSPoint(x: b.minX + r, y: b.minY + r), NSPoint(x: b.maxX - r, y: b.minY + r), NSPoint(x: b.maxX - r, y: b.maxY - r), NSPoint(x: b.minX + r, y: b.maxY - r)]
+            for i in 0..<(teeth * fine) {
+                var s = round * CGFloat(i) / CGFloat(teeth * fine)
+                let reach = r + 3 * (border == "spike" ? CGFloat(i % 2) : sin(.pi * CGFloat(i % fine) / CGFloat(fine)))
+                for k in 0..<4 {
+                    let side = k % 2 == 0 ? w : h, a = CGFloat(k - 1) * .pi / 2
+                    if s <= side { points.append(NSPoint(x: corners[k].x + reach * cos(a) - s * sin(a), y: corners[k].y + reach * sin(a) + s * cos(a))); break }
+                    s -= side
+                    if s <= quarter || k == 3 { let at = corners[(k + 1) % 4]; points.append(NSPoint(x: at.x + reach * cos(a + s / r), y: at.y + reach * sin(a + s / r))); break }
+                    s -= quarter
+                }
+            }
+        case "pixel":
+            let u: CGFloat = 3, l = b.minX, t = b.minY, e = b.maxX, o = b.maxY
+            let corners: [(CGFloat, CGFloat)] = [(l + 2 * u, t), (e - 2 * u, t), (e - 2 * u, t + u), (e - u, t + u), (e - u, t + 2 * u), (e, t + 2 * u),
+                (e, o - 2 * u), (e - u, o - 2 * u), (e - u, o - u), (e - 2 * u, o - u), (e - 2 * u, o), (l + 2 * u, o),
+                (l + 2 * u, o - u), (l + u, o - u), (l + u, o - 2 * u), (l, o - 2 * u), (l, t + 2 * u), (l + u, t + 2 * u), (l + u, t + u), (l + 2 * u, t + u)]
+            points = corners.map { NSPoint(x: $0.0, y: $0.1) }
+        case "ticket":
+            let bite: CGFloat = 4, turns = (0...12).map { CGFloat($0) * .pi / 12 }
+            points = [NSPoint(x: b.minX, y: b.minY), NSPoint(x: b.maxX, y: b.minY)] + turns.map { NSPoint(x: b.maxX - bite * sin($0), y: b.midY - bite * cos($0)) }
+                + [NSPoint(x: b.maxX, y: b.maxY), NSPoint(x: b.minX, y: b.maxY)] + turns.map { NSPoint(x: b.minX + bite * sin($0), y: b.midY + bite * cos($0)) }
+        default: return NSBezierPath(roundedRect: b, xRadius: r, yRadius: r)
+        }
+        let path = NSBezierPath(); path.move(to: points[0])
+        for point in points.dropFirst() { path.line(to: point) }
+        path.close(); return path
     }
 
     static func drawDisplayStyle(_ slot: String, look: Look, in area: NSRect) {
@@ -1259,7 +1315,7 @@ final class PetWindow: NSPanel {
         let swing = look.customization.map { $0.on("clock") && $0.value("clock") == 1 } ?? false
         let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
-        let season = seasonNow(now), sky = Self.skyAt(now), scene = windowScene
+        let season = Self.seasonNow(now), sky = Self.skyAt(now), scene = windowScene
         let key = "\(canvasSize)|\(title)|\(lines)|\(sky)|\(season)|\(scene)|\(drift)|\(swing ? 0 : minute)|\(boardFactor)|\(Calendar.current.startOfDay(for: now))"
         if roomImage == nil || key != roomKey {
             roomKey = key
@@ -1294,7 +1350,7 @@ final class PetWindow: NSPanel {
         let now = clock()
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
-        drawClassroom(title, lines, withClock: true, sky: Self.skyAt(now), season: seasonNow(now),
+        drawClassroom(title, lines, withClock: true, sky: Self.skyAt(now), season: Self.seasonNow(now),
                       scene: windowScene, drift: Int(now.timeIntervalSince1970 / 6) % 100000, wearing: wearing, into: bounds)
     }
 
@@ -1430,21 +1486,21 @@ final class PetWindow: NSPanel {
         Sprites.drawMonthDecor(Int(glass.width / scale), sky: sky, season: season, month: Calendar.current.component(.month, from: clock()), left: glass.minX, top: glass.minY, scale: scale)
         return look.customization?.drawWindowDecor(look, glass, pixel: scale) ?? 0
     }
-    private func seasonNow(_ now: Date) -> Int {
+    static func seasonNow(_ now: Date) -> Int {
         let stored = Int(Settings.get("season")) ?? -1
-        return (0..<4).contains(stored) ? stored : Self.seasonAt(now)
+        return (0..<4).contains(stored) ? stored : seasonAt(now)
     }
 
     private var sceneIndex = Int.random(in: 0..<Sprites.windowScenes)
     private var nextScene: Int { (sceneIndex + Int.random(in: 1..<Sprites.windowScenes)) % Sprites.windowScenes }
     private var sceneBucket = -1
     /// The classroom theme's colour for `part`, nil in the usual classroom.
-    private var windowScene: Int {
+    var windowScene: Int {
         let bucket = Int(clock().timeIntervalSince1970 / 1800)
         if sceneBucket != bucket { sceneBucket = bucket; sceneIndex = nextScene }
         return sceneIndex
     }
-    private var windowFrame: Int { (windowScene + Int(clock().timeIntervalSince1970 / 1800)) % Sprites.windowFrames }
+    var windowFrame: Int { (windowScene + Int(clock().timeIntervalSince1970 / 1800)) % Sprites.windowFrames }
 
     // ---- Mouse ----------------------------------------------------------------------
 

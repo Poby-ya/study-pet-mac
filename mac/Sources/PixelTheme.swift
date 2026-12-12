@@ -72,10 +72,9 @@ enum PixelTheme {
     }
 }
 
-/// Cap just the seat picker so rooms and friends share one list without taking over the screen.
-final class SeatChoiceMenu: NSMenu {
-    static let maximumHeight: CGFloat = 320
-}
+/// The seat picker: as tall as the screen allows, and its scroll bar always shows when that isn't enough
+/// (320 points hid most friends, user 2026-12-12).
+final class SeatChoiceMenu: NSMenu {}
 
 /// Draws the same cream rows, ink border and warm selection as the Windows context menu.
 /// The items and actions come from the same AppKit menu that drives the native status bar.
@@ -105,8 +104,7 @@ private final class PixelPopup {
         let available = screen.visibleFrame
         let rows = items.map { PixelMenuRow($0) }
         let height = rows.reduce(CGFloat(0)) { $0 + $1.rowHeight } + 8
-        let heightLimit = menu is SeatChoiceMenu ? min(available.height, SeatChoiceMenu.maximumHeight) : available.height
-        let visibleHeight = min(height, heightLimit)
+        let visibleHeight = min(height, available.height)
         let seatScroller = menu is SeatChoiceMenu && height > visibleHeight
         let gutter = seatScroller ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
         let width = min(available.width, max(156, rows.map(\.requiredWidth).max() ?? 0) + gutter)

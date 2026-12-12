@@ -37,7 +37,9 @@ final class Customization: Equatable {
         return c
     }
     func copy() -> Customization {let c=Customization();c.slots=slots;return c}
-    func data(shared: Bool=false) -> [String:Any] { var result: [String:Any]=[:];for s in Self.categories where !shared || (s.group != "classroom" && (s.key != "fabric" || on("fabric"))) {let v=slots[s.key]!;var entry: [String:Any]=["enabled":v.enabled,"value":v.value];if !shared{entry["locked"]=v.locked};result[s.key]=entry};return ["version":1,"slots":result] }
+    /// Slots newer than the first room rules go out only when used, so a plain look still passes older rules.
+    private static let later: Set<String> = ["fabric","bottom","bottomDye","shoes"]
+    func data(shared: Bool=false) -> [String:Any] { var result: [String:Any]=[:];for s in Self.categories where !shared || (s.group != "classroom" && (!Self.later.contains(s.key) || on(s.key))) {let v=slots[s.key]!;var entry: [String:Any]=["enabled":v.enabled,"value":v.value];if !shared{entry["locked"]=v.locked};result[s.key]=entry};return ["version":1,"slots":result] }
     var json: String {String(data:try! JSONSerialization.data(withJSONObject:data(),options:.sortedKeys),encoding:.utf8)!}
     static func ==(a: Customization,b: Customization) -> Bool {a.json == b.json}
     func on(_ key: String) -> Bool { slots[key]!.enabled }
@@ -70,6 +72,8 @@ final class Customization: Equatable {
     var dye: String? { on("dye") ? Self.categories.first{$0.key == "dye"}?.art.first{$0["id"] as? Int == value("dye")}?["color"] as? String : nil }
     /// A seasonal top's own colours (main, shade, accent), which the sleeves take too.
     var topTint: [String]? { worn(on("fabric") ? "fabric" : "top")?["tint"] as? [String] }
+    /// The bottom's dye (main, shade, accent); nil keeps the look's own four colours.
+    var bottomTint: [String]? { worn("bottomDye")?["tint"] as? [String] }
     var hatCut: Int? { on("hat") && (1...2).contains(value("hat")) ? 4 : on("hat") ? Self.categories.first{$0.key == "hat"}?.art.first{$0["id"] as? Int == value("hat")}?["cut"] as? Int : nil }
     /// The hat goes on over an earmuff's band, and hides a hairpin.
     func headLayers(_ x: Int,_ y: Int) -> [Sprites.Layer] { let covered=hatCut != nil;return ["head","ear","glasses","hat","neck","badge"].filter{!(covered && $0 == "head")}.flatMap{layers($0,x,y)} }
