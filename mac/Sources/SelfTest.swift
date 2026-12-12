@@ -1642,7 +1642,7 @@ enum SelfTest {
                 let supply = AnimalShop.supply(); if supply < 0 { break }
                 let first = AnimalBetWindow(room: playRoom, pet: betting)
                 check(first.have[supply] == 1 && first.on[supply] == (supply != AnimalShop.peekItem) && AnimalShop.supply() == supply, "bet: the day's item waits in the window")
-                if supplies.isEmpty { first.add(500); first.toggle(AnimalShop.peekItem); shoot(first, "pet-room-bet-supply.png") }
+                if supplies.isEmpty { first.add(500); first.toggle(AnimalShop.peekItem); first.build(); shoot(first, "pet-room-bet-supply.png") }
                 first.close(); supplies.append(supply); try? AnimalShop.takeSupply()
             }
             try? Settings.set("animalExtra", "") // what the picture's glasses cost
