@@ -7,6 +7,7 @@ struct Member {
     var subject = ""
     var state = "off" // studying, paused, off
     var girl = false
+    var backdrop: [String:Any]? = nil
     var customization: [String:Any]? = nil
     var extra = ""
     var version = ""
@@ -277,15 +278,15 @@ final class Room: @unchecked Sendable {
     /// Called on the main thread with everyone in the room.
     var chatSignal: ((Room,String,String,String,String,Int64,String) -> Void)?
     private var seenChat: [String:String] = [:]
-    var chatRoomId: String { invite.roomId }
+    var channelId: String { invite.roomId }
     func chatRead(_ path: String) async throws -> [String:Any] {
         let data = try await Room.call("GET", invite.url(path, try await token()), nil)
         return try JSONSerialization.jsonObject(with: Data(data.utf8), options: [.fragmentsAllowed]) as? [String:Any] ?? [:]
     }
-    func chatPatch(_ fields: [String:Any]) async throws {
+    func patchTree(_ fields: [String:Any]) async throws {
         _ = try await Room.call("PATCH", invite.url("", try await token()), Room.json(fields))
     }
-    func watchChat(_ path: String, changed: @escaping ([String:Any]) -> Void) -> Room {
+    func watchTree(_ path: String, changed: @escaping ([String:Any]) -> Void) -> Room {
         let watcher = Room(invite: invite, me: me, token: token, followSeat: false, listenToRoom: false)
         watcher.listeners.append(Task.detached { [weak watcher] in
             guard let watcher else { return }
@@ -345,6 +346,7 @@ final class Room: @unchecked Sendable {
 
     func publish(_ status: [String: Any]) {
         var member = status
+        let backdrop = member.removeValue(forKey: "backdrop")
         let custom = member.removeValue(forKey: "customization")
         let extra = member.removeValue(forKey: "extra")
         let desk = member.removeValue(forKey: "desk") as? Int
@@ -378,6 +380,7 @@ final class Room: @unchecked Sendable {
                 self.sentLock.lock(); self.sent[path] = nil; self.sentLock.unlock()
             })
         }
+        if let backdrop { side("\(roomPath)/classrooms/\(me)", backdrop) }
         if let custom { side("\(roomPath)/customization/\(me)", custom) }
         if let extra { side("\(roomPath)/wardrobe/\(me)", extra) }
         side("\(roomPath)/versions/\(me)", Updater.current)
@@ -629,6 +632,7 @@ final class Room: @unchecked Sendable {
 
     static func members(_ tree: [String: Any]) -> [Member] {
         let all = tree["members"] as? [String: Any] ?? [:]
+        let classrooms = tree["classrooms"] as? [String:[String:Any]] ?? [:]
         let customizations=tree["customization"] as? [String:[String:Any]] ?? [:]
         let wardrobe = tree["wardrobe"] as? [String: String] ?? [:]
         let versions = tree["versions"] as? [String: String] ?? [:]
@@ -644,7 +648,7 @@ final class Room: @unchecked Sendable {
             let desk = Int(num(desks, id))
             let ok = desk >= 0 && desk < 100
             return Member(id: id, name: str(m, "name"), subject: str(m, "subject"), state: str(m, "state"), girl: str(m, "look") == "girl",
-                          customization:customizations[id],extra: wardrobe[id] ?? "", version: versions[id] ?? "", style: str(m, "style"), minutes: Int(num(m, "minutes")), updated: num(m, "updated"),
+                          backdrop: classrooms[id], customization:customizations[id],extra: wardrobe[id] ?? "", version: versions[id] ?? "", style: str(m, "style"), minutes: Int(num(m, "minutes")), updated: num(m, "updated"),
                           viewingAt: viewing[id]?.values.flatMap { $0.values.map(\.int64Value) }.max() ?? 0,
                           drink: ok ? Sprites.Drink(rawValue: desk % 10) ?? .none : .none, laptop: ok && desk / 10 == 1,
                           // A waiting note first: it's what the desk shows (a post-it).

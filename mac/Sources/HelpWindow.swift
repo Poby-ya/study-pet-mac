@@ -11,7 +11,7 @@ final class HelpWindow: NSWindow, NSWindowDelegate {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         title = "사용 설명서 · 공부 친구"
         isReleasedWhenClosed = false; delegate = self; dressPixel()
-        minSize = NSSize(width: 560, height: 420)
+        minSize = NSSize(width: 560, height: CGFloat(sections.count * 38 + 48))
         let page = PixelPage(); contentView = page
         for (i, section) in sections.enumerated() {
             let tab = ClosureButton(section.0, kind: .tab) { [weak self] in self?.show(i) }

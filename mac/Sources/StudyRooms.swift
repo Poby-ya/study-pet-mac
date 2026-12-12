@@ -8,6 +8,8 @@ final class StudyRooms {
     private var channels: [String: Room] = [:]
     private var snapshots: [String: [Member]] = [:]
     private var monitor: Room?
+    private(set) var gifts: GiftBox?
+    var giftsChanged: ((String) -> Void)?
     private var status: [String: Any]?
     private var viewingDevice = ""
     private var setupError = ""
@@ -46,6 +48,9 @@ final class StudyRooms {
                 setupError = ""
                 sync(ids)
                 monitor = Room(invite: invite, me: me, token: token, followSeat: false, watchAccess: true, listenToRoom: false)
+                if let monitor {
+                    gifts = GiftBox(monitor, me) { [weak self] name in self?.giftsChanged?(name) }
+                }
                 var hasIndex = !legacy
                 monitor?.accessChanged = { [weak self] ids in
                     if !ids.isEmpty { hasIndex = true }
@@ -109,7 +114,7 @@ final class StudyRooms {
         let list = choices
         if list.count > 1 { try select(list[((list.firstIndex { $0.id == selected } ?? -1) + 1) % list.count].id) }
     }
-    func publish(_ value: [String: Any]) { status = value; channels.values.forEach { $0.publish(value) } }
+    func publish(_ value: [String: Any]) { gifts?.shareOwned(); status = value; channels.values.forEach { $0.publish(value) } }
     func setViewing(_ device: String, _ viewing: Bool) {
         guard !device.isEmpty, viewing || !viewingDevice.isEmpty else { return }
         viewingDevice = viewing ? device : ""
@@ -129,5 +134,5 @@ final class StudyRooms {
         Task.detached { for task in pending { await task.value }; done.signal() }
         _ = done.wait(timeout: .now() + 2)
     }
-    func dispose() { setViewing(viewingDevice, false); disposed = true; monitor?.dispose(); channels.values.forEach { $0.dispose() } }
+    func dispose() { setViewing(viewingDevice, false); disposed = true; gifts?.dispose(); monitor?.dispose(); channels.values.forEach { $0.dispose() } }
 }

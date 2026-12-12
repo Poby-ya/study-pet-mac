@@ -471,6 +471,48 @@
             }
           }
         },
+        "classrooms": {
+          "$uid": {
+            ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid && root.child('rooms').child($room).child('approved').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).val() == true",
+            ".validate": "newData.hasChildren(['scene','frame'])",
+            "floor": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+            },
+            "window": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+            },
+            "clock": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 4"
+            },
+            "wall": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 13"
+            },
+            "theme": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 11"
+            },
+            "hangingPlant": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 3"
+            },
+            "lights": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 3"
+            },
+            "wallLeft": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 13"
+            },
+            "board": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 6"
+            },
+            "scene": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 10"
+            },
+            "frame": {
+              ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 3"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
         "feelings": {
           "$uid": {
             ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid && root.child('rooms').child($room).child('approved').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).val() == true",
@@ -786,6 +828,50 @@
           "$segment": {
             ".validate": "newData.hasChildren(['start','end','subject']) && newData.child('start').isNumber() && newData.child('end').isNumber() && newData.child('end').val() >= newData.child('start').val() && newData.child('subject').isString() && newData.child('subject').val().length <= 16"
           }
+        }
+      }
+    },
+    "giftBoxes": {
+      "$uid": {
+        ".read": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid",
+        "owned": {
+          "$item": {
+            ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid",
+            ".validate": "newData.val() == true && $item.matches(/^(top([1-9]|[12][0-9])|bottom([1-9]|1[0-9]|2[0-4])|shoes([1-9]|1[0-9]|20)|hat([1-9]|[1-4][0-9]|50)|glasses[1-4]|neck([1-9]|1[0-8])|badge[1-4]|head[1-9]|ear([1-9]|1[0-2])|theme([1-9]|1[01])|wall([1-9]|1[0-3])|lamp([1-9]|10)|prop([1-9]|1[0-2])|cup([1-9]|1[0-4]))$/)"
+          }
+        },
+        "sent": {
+          "$to": {
+            "$item": {
+              ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid && !data.exists() && newData.exists() && $to != $uid",
+              ".validate": "newData.isString() && newData.parent().parent().parent().parent().child($to).child('received').child($item).child('from').val() == $uid && newData.parent().parent().parent().parent().child($to).child('received').child($item).child('box').val() == newData.val() && newData.parent().parent().parent().child('revision').isNumber() && newData.parent().parent().parent().child('revision').val() != data.parent().parent().parent().child('revision').val()"
+            }
+          }
+        },
+        "received": {
+          "$item": {
+            ".write": "auth != null && !data.exists() && newData.exists() && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == newData.child('from').val() && $uid != newData.child('from').val() && root.child('rooms').child(newData.child('room').val()).child('approved').child($uid).val() == true && root.child('rooms').child(newData.child('room').val()).child('approved').child(newData.child('from').val()).val() == true && !data.parent().parent().child('owned').child($item).exists()",
+            ".validate": "newData.hasChildren(['from','room','box','name']) && $item.matches(/^(top([1-9]|[12][0-9])|bottom([1-9]|1[0-9]|2[0-4])|shoes([1-9]|1[0-9]|20)|hat([1-9]|[1-4][0-9]|50)|glasses[1-4]|neck([1-9]|1[0-8])|badge[1-4]|head[1-9]|ear([1-9]|1[0-2])|theme([1-9]|1[01])|wall([1-9]|1[0-3])|lamp([1-9]|10)|prop([1-9]|1[0-2])|cup([1-9]|1[0-4]))$/) && newData.parent().parent().parent().child(newData.child('from').val()).child('sent').child($uid).child($item).val() == newData.child('box').val()",
+            "from": {
+              ".validate": "newData.isString()"
+            },
+            "room": {
+              ".validate": "newData.isString()"
+            },
+            "box": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9]{20}$/)"
+            },
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 12 && newData.val() == root.child('rooms').child(newData.parent().child('room').val()).child('members').child(newData.parent().child('from').val()).child('name').val()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "revision": {
+          ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid && newData.exists()",
+          ".validate": "newData.isNumber() && newData.val() == (data.exists() ? data.val() + 1 : 1)"
         }
       }
     },

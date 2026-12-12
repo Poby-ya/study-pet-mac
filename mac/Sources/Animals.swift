@@ -397,7 +397,7 @@ enum AnimalShop {
     static func balance(_ minutes: Int) -> Int {
         if unlimited { return unlimitedStars }
         let e = extra()
-        return balance(minutes, Array(owned()), treats(), spentBefore: start().spentBefore, extra: e.plus - e.minus - LookShop.spent()) // the character's looks share the wallet
+        return balance(minutes, Array(owned()), treats(), spentBefore: start().spentBefore, extra: e.plus - e.minus - LookShop.spent() - GiftBox.spent) // the character's looks share the wallet
     }
 
     // ---- Stars beyond study (2026-12-07): the daily draw, games, homework, a bet, the lucky box (Windows: AnimalShop) ----

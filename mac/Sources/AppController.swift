@@ -600,15 +600,48 @@ final class AppController: NSObject, NSMenuDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    private var closeUp: CloseUpWindow?
-    /// 캐릭터 크게 보기: me and my pets, with the friend whose desk was clicked and theirs.
-    @objc private func showCloseUp(_ sender: NSMenuItem) {
-        var people = [CloseUpPerson(name: nickname.isEmpty ? "나" : nickname, look: pet.look, feeling: pet.feeling, pets: [pet.myAnimal, pet.secondAnimal].compactMap { $0 })]
-        if let id = sender.representedObject as? String, let mate = members.first(where: { $0.id == id }) {
-            people.append(CloseUpPerson(name: mate.name, look: mate.look, feeling: mate.feeling, pets: [mate.animal, mate.secondAnimal].compactMap { $0 }))
+    private var giftWindow: GiftWindow?
+    @objc private func showReceived() {
+        let history = room?.gifts?.history ?? []
+        let panel = NSAlert(); panel.messageText = "받은 선물"
+        panel.informativeText = history.isEmpty ? "아직 받은 선물이 없어요" : "받은 물건은 캐릭터 꾸미기에서 쓸 수 있어요"
+        if !history.isEmpty {
+            let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:360,height:200))
+            let text = NSTextView(frame:scroll.bounds); text.isEditable = false; text.font = PixelTheme.font()
+            text.string = history.joined(separator:"\n\n"); text.isVerticallyResizable = true
+            scroll.documentView = text; scroll.hasVerticalScroller = true; panel.accessoryView = scroll
         }
+        panel.runModal()
+    }
+    private func showGifts(_ mate: Member) {
+        guard let box = room?.gifts, box.ready, let channel = room?.channel(of:mate.id) else {
+            alert("선물함에 연결하지 못했어요. 방 연결과 서버 설정을 확인해 주세요."); return
+        }
+        updateProps()
+        if let giftWindow, giftWindow.busy { giftWindow.makeKeyAndOrderFront(nil); return }
+        giftWindow?.close()
+        giftWindow = GiftWindow(mate, balance:{ [weak self] in AnimalShop.balance(self?.studiedMinutes ?? 0) }) { [weak self] keys in
+            guard let self, self.room?.gifts === box, self.room?.channel(of:mate.id) === channel else { return "방 연결이 바뀌었어요. 다시 방문해 주세요." }
+            return await box.send(channel,mate.id,self.nickname,keys,self.studiedMinutes)
+        }
+        giftWindow?.makeKeyAndOrderFront(nil)
+    }
+    private var closeUp: CloseUpWindow?
+    private func visitActions(_ menu: NSMenu, _ mate: Member, second: Bool = false) {
+        let visit = item("교실 놀러가기", #selector(showCloseUp(_:))); visit.representedObject = mate.id; menu.addItem(visit)
+        if (second ? mate.secondAnimal : mate.animal) != nil {
+            let view = item("펫 크게 보기", #selector(viewFriendAnimal(_:)))
+            view.representedObject = mate.id; view.tag = second ? 1 : 0; menu.addItem(view)
+        }
+        menu.addItem(.separator())
+    }
+    @objc private func showCloseUp(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, id != myId, let mate = findMember(id) else { return }
+        let visitor = CloseUpPerson(name: nickname.isEmpty ? "나" : nickname, look: pet.look, feeling: pet.feeling,
+                                    pets: [pet.myAnimal, pet.secondAnimal].compactMap { $0 }, scene: pet.windowScene, frame: pet.windowFrame)
         closeUp?.close()
-        let window = CloseUpWindow(people, scene: pet.windowScene, frame: pet.windowFrame); closeUp = window
+        let window = CloseUpWindow(visitor, .host(mate)) { [weak self] in self?.showGifts(mate) }
+        closeUp = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
@@ -772,6 +805,11 @@ final class AppController: NSObject, NSMenuDelegate {
             self.members = list
             self.updateFace()
         }
+        joined.giftsChanged = { [weak self, weak joined] name in
+            guard let self, self.room === joined else { return }
+            if !name.isEmpty { self.pet.showFeedback(name + "님이 선물을 보냈어요"); self.animalChanged() }
+            else { self.animalRoom?.reload() }
+        }
         joined.chatSignal = { [weak self,weak joined] channel,host,guest,sid,slot,at,peerName in
             guard let self, self.room === joined else { return }
             if let chat = self.chat, chat.isVisible {
@@ -825,6 +863,7 @@ final class AppController: NSObject, NSMenuDelegate {
             "style": pet.look.code,
             "extra": pet.look.extra,
             "customization": (pet.look.customization ?? Customization.legacy(pet.look)).data(shared:true),
+            "backdrop": CloseUpPerson.background(pet.look, pet.windowScene, pet.windowFrame),
             "state": state == .studying ? "studying" : state == .paused ? "paused" : "off",
             "subject": state == .off ? "" : subject,
             "minutes": state == .off ? 0 : min(10080, Int(elapsed / 60)), // the room's rules cap it at a week
@@ -1076,7 +1115,10 @@ final class AppController: NSObject, NSMenuDelegate {
 
     // The menu bar keeps these actions; the desk's hover buttons already offer both.
     static func deskFriendActions(_ actions: [NSMenuItem]) -> [NSMenuItem] {
-        actions.filter { $0.action != #selector(callMember(_:)) && $0.action != #selector(leaveNote(_:)) }
+        chatFirst(actions.filter { $0.action != #selector(callMember(_:)) && $0.action != #selector(leaveNote(_:)) })
+    }
+    private static func chatFirst(_ actions: [NSMenuItem]) -> [NSMenuItem] {
+        actions.sorted { $0.action == #selector(inviteChat(_:)) && $1.action != #selector(inviteChat(_:)) }
     }
 
     /// The right-click menu on a friend's desk (its cell); nil when nobody sits there.
@@ -1085,10 +1127,10 @@ final class AppController: NSObject, NSMenuDelegate {
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: mate.name, action: nil, keyEquivalent: ""))
         menu.addItem(.separator())
-        for action in Self.deskFriendActions(friendActions(mate)) { menu.addItem(action) }
-        let closer = item("캐릭터 크게 보기", #selector(showCloseUp(_:))); closer.representedObject = mate.id; menu.addItem(closer)
-        if (second ? mate.secondAnimal : mate.animal) != nil { let view = item("펫 크게 보기", #selector(viewFriendAnimal(_:))); view.representedObject = mate.id; view.tag = second ? 1 : 0; menu.addItem(view) }
-        if menu.items.count > 2 { menu.addItem(.separator()) }
+        visitActions(menu, mate, second:second)
+        let actions = Self.deskFriendActions(friendActions(mate))
+        for action in actions { menu.addItem(action) }
+        if !actions.isEmpty { menu.addItem(.separator()) }
         // 자리 비우기 on its own, outside 자리 바꾸기 (user, 2026-12-09); the classroom window keeps it in the list.
         let seats = seatChoices(cell)
         if let clear = seats.items.last, clear.title == "자리 비우기", clear.action != nil { seats.removeItem(clear); menu.addItem(clear) }
@@ -1397,11 +1439,11 @@ final class AppController: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: title, action: nil, keyEquivalent: ""); entry.submenu = sub; menu.addItem(entry)
         }
         menu.addItem(item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)))
-        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("캐릭터 크게 보기", #selector(showCloseUp(_:))), item("놀이", #selector(openPlay)),
+        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("놀이", #selector(openPlay)),
                      item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop))])
         let notes = inbox, unread = notes.filter { !$0.read }.count
         let notesItem = item(unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", #selector(showInbox))
-        group("기록", [item("공부 기록", #selector(showStats)), notesItem])
+        group("기록", [item("공부 기록", #selector(showStats)), notesItem, item("받은 선물", #selector(showReceived))])
 
         let share = NSMenu()
         if Settings.get("pending") == "1" {
@@ -1420,7 +1462,8 @@ final class AppController: NSObject, NSMenuDelegate {
             let viewItem = NSMenuItem(title: "칠판 방 선택", action: nil, keyEquivalent: ""); viewItem.submenu = views; share.addItem(viewItem)
             let calls = NSMenu()
             for friend in members.filter({ $0.id != myId }).sorted(by: { $0.name < $1.name }) {
-                let actions = NSMenu(); for action in friendActions(friend) { actions.addItem(action) }
+                let actions = NSMenu(); visitActions(actions,friend)
+                for action in Self.chatFirst(friendActions(friend)) { actions.addItem(action) }
                 let call = NSMenuItem(title: "\(friend.name) (\(Self.friendStatus(friend)))", action: nil, keyEquivalent: ""); call.submenu = actions; calls.addItem(call)
             }
             let callItem = NSMenuItem(title: "친구 부르기", action: nil, keyEquivalent: ""); callItem.submenu = calls; share.addItem(callItem)

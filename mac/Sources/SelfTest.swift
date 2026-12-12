@@ -18,6 +18,8 @@ enum SelfTest {
         let trayActions = [NSMenuItem(title: "부르기…", action: NSSelectorFromString("callMember:"), keyEquivalent: ""),
                            NSMenuItem(title: "쪽지 남기기…", action: NSSelectorFromString("leaveNote:"), keyEquivalent: ""),
                            NSMenuItem(title: "3분 채팅 신청", action: NSSelectorFromString("inviteChat:"), keyEquivalent: "")]
+        let cheer = NSMenuItem(title:"응원하기",action:nil,keyEquivalent:"")
+        check(AppController.deskFriendActions([cheer]+trayActions).map(\.title) == ["3분 채팅 신청","응원하기"],"desk: chat precedes study actions")
         check(AppController.deskFriendActions(trayActions).map(\.title) == ["3분 채팅 신청"] &&
               AppController.deskFriendActions(Array(trayActions.prefix(2))).isEmpty && trayActions.count == 3,
               "friend desk: hover messages stay off the right-click menu, menu bar actions remain")
@@ -379,7 +381,9 @@ enum SelfTest {
         Records.folder = out.appendingPathComponent("data")
         try? FileManager.default.removeItem(at: Records.folder)
 
-        check(HelpWindow.sections().count == 10, "help: ten offline sections are bundled")
+        let helpSections = HelpWindow.sections()
+        check(helpSections.count == 11 && helpSections.contains { $0.0 == "교실 놀러가기" && $0.1.contains("인생네컷") && $0.1.contains("선물하기") },
+              "help: all eleven sections including classroom visits, photos and gifts are bundled")
         checkCustomization(out)
         checkRevision(out)
         checkRecords()
@@ -1319,25 +1323,58 @@ enum SelfTest {
         try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name))
     }
 
-    /// 캐릭터 크게 보기: everyone up and about in the classroom with their small pets. Windows pins the same places.
     private static func checkCloseUp(_ crowd: [CloseUpPerson], _ out: URL) {
-        func at(_ t: Double) -> String {
-            let p = CloseUp.person(t, 1, 2), d = CloseUp.pet(t, 1, 3, 0.4), pose = "\(p.pose)"
-            return String(format: "%.2f ", p.x) + pose.prefix(1).uppercased() + pose.dropFirst() + String(format: " %d %.2f ", p.hop, d.x) + "\(d.frame) \(d.left ? 1 : 0) \(d.hop)"
-        }
-        let places = [0, 6.2, 9, 13, 19.1, 24.3, 33].map(at).joined(separator: " | ")
-        check(places == "0.73 Stand 0 0.40 sit 0 0 | 0.69 Walk 0 0.50 happy 0 3 | 0.62 Wave 0 0.50 happy 0 3 | 0.66 Walk 0 0.40 sit 0 0 | 0.73 Cheer 2 0.40 sit 0 0 | 0.73 Stand 0 0.34 walkA 1 0 | 0.62 Cheer 0 0.40 sit 0 0",
-              "close-up: who is where (\(places))")
-        let window = CloseUpWindow(crowd, scene: 0, frame: 0), stage = window.stage
+        let c = Customization.legacy(crowd[1].look)
+        c.slots["theme"]!.value = 3; c.slots["lights"] = Customization.Choice(enabled:true,value:1)
+        let bg = CloseUpPerson.background(crowd[1].look.withCustomization(c),6,2)
+        let mate = Member(name:"민지",backdrop:bg,feeling:6)
+        var host = CloseUpPerson.host(mate); host.pets = crowd[1].pets
+        check(host.look.customization?.value("theme") == 3 && host.scene == 6 && host.frame == 2 && bg["hair"] == nil && bg["wall"] == nil &&
+              CloseUpPerson.host(Member()).look.customization?.value("theme") == 0,"visit: separate backdrop and legacy default")
+        check(CloseUp.person(0.6,0,0).pose == .wave && CloseUp.person(0.6,1,0).pose == .stand &&
+              CloseUp.person(5.5,1,3).x == 0.61 && CloseUp.pet(4.25,1,3,0.4).frame == "actA" &&
+              CloseUp.pet(22.7,0,1,0.11).frame == "happy" && CloseUp.pet(36,1,3,0.4).frame == "sleepA","visit: greeting, pets and walking together")
+        let window = CloseUpWindow(crowd[0],host) {}, stage = window.stage
         func shoot(_ window: NSWindow, _ name: String) { window.orderFront(nil); save(capture(window.contentView!), out, name); window.orderOut(nil) }
-        for (t, name) in [(2.0, "stand"), (6.5, "meet"), (9.0, "greet"), (22.0, "chase")] { stage.skip(t - stage.seconds); shoot(window, "close-up-\(name).png") }
+        for (t, name) in [(2.0,"stand"),(4.5,"meet"),(5.6,"greet"),(15.0,"chase"),(22.0,"call")] { stage.skip(t - stage.seconds); shoot(window,"close-up-\(name).png") }
         if let friend = stage.find(1) { stage.press(friend) }
-        check(stage.said.hasPrefix("민지 : ") && !Feelings.find(6)!.lines.contains { stage.said.hasSuffix($0) }, "close-up: a friend says hello, not what I can't know about them (\(stage.said))")
+        check(stage.said == "민지 : 왔어?" && window.owner == 1, "visit: first greeting at the friend's")
         if let pet = stage.find(2) { stage.press(pet) }
-        stage.skip(0.6); shoot(window, "close-up-press.png")
-        check(!stage.said.isEmpty, "close-up: a pet answers a pat")
-        let alone = CloseUpWindow(Array(crowd.prefix(1)), scene: 1, frame: 1)
-        alone.setContentSize(NSSize(width: 700, height: 562)); alone.stage.skip(6.5); shoot(alone, "close-up-alone.png")
+        stage.skip(0.6); shoot(window,"close-up-press.png")
+        check(stage.said.hasSuffix(crowd[0].pets[0].sound), "visit: a pet answers a pat")
+        window.switchRoom(); stage.skip(5); shoot(window,"close-up-home.png")
+        check(window.owner == 0 && stage.find(1) != nil,"visit: switch rooms and keep the friend")
+        window.switchRoom(); check(window.owner == 1,"visit: switch back")
+        let booth = PhotoBooth([crowd[0],host])
+        shoot(booth,"visit-booth.png")
+        if let image = booth.printImage { save(image,out,"visit-print.png") }
+        check(booth.printImage?.pixelsWide == 864 && booth.printImage?.pixelsHigh == 2160 &&
+              (0..<4).allSatisfy { PhotoBooth.cutAt(432,CGFloat(270+$0*474)) == $0 } &&
+              PhotoBooth.cutAt(432,500) == nil && PhotoBooth.cutAt(432,2000) == nil, "booth: four selectable portraits, gaps and names outside")
+        let options = booth.openPicker(2)
+        shoot(booth,"visit-poses.png")
+        check(options.count == 24, "booth: 24 friend poses")
+        options.first { $0.title == "선글라스" }?.performClick(nil)
+        check(booth.poses == [0,1,23,2], "booth: pick one pose by name")
+        booth.openPicker(2).first { $0.title == "장난꾸러기" }?.performClick(nil)
+        booth.changePose(2); booth.nextFrame()
+        let picked = booth.poses
+        booth.selectMode(1)
+        shoot(booth,"visit-couple-booth.png")
+        if let image = booth.printImage { save(image,out,"visit-couple.png") }
+        check(booth.poses == [8,9,10,11] && booth.frameIndex == 3, "booth: couple starts with its own portraits and frame")
+        booth.changePose(0); booth.selectMode(0)
+        check(picked == [0,1,5,2] && picked == booth.poses && booth.frameIndex == 1, "booth: switching modes preserves edits")
+        let tall = Customization.legacy(host.look)
+        tall.slots["hat"] = Customization.Choice(enabled:true,value:40)
+        let tallBooth = PhotoBooth([CloseUpPerson(name:"가나다라마바사아자차카타",look:tall.legacyLook(host.look)),
+                                    CloseUpPerson(name:"민지",look:host.look)])
+        tallBooth.changePose(0); tallBooth.nextFrame()
+        if let image = tallBooth.printImage { save(image,out,"visit-hat.png") }
+        let gift = GiftWindow(mate,balance:{500}) { _ in "" }; shoot(gift,"visit-gift.png")
+        let parcel = GiftBox.pack("room","a","b","민지","box",["top1","hat2"],0)
+        check(parcel.count == 5 && parcel["giftBoxes/b/received/top1"] != nil && GiftBox.total(["b":["top1":"box","hat2":"box"]]) == 400 &&
+              LookShop.spent(LookShop.merge("~top1","~top1,~hat2")) == 0,"gifts: paired receipts, only sender spends")
     }
 
     /// The feelings: their timing beside the study moments, the diary, the window that asks, and the records page (Windows: CheckFeelings).

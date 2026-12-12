@@ -108,6 +108,46 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(set(ref(guest, `rooms/${first}/versions/guest`), 'https://example.com'));
     await assertFails(set(ref(guest, `rooms/${first}/versions/guest`), '1'.repeat(40) + '.0.0'));
 
+    // Gifts are private and all-or-nothing. Linked devices must use the latest purchase revision.
+    const box = 'a'.repeat(20);
+    const gift = (key, to='host', from='guest') => ({
+      [`giftBoxes/${from}/sent/${to}/${key}`]:box,
+      [`giftBoxes/${to}/received/${key}`]:{from,room:first,name:status.name,box}
+    });
+    const revision = 'giftBoxes/guest/revision';
+    const pair = {...gift('top1'),...gift('hat50'),[revision]:1};
+    await assertFails(update(ref(outsider),pair));
+    await assertFails(update(ref(host),pair));
+    await assertFails(update(ref(guest),{...gift('top1','guest'),[revision]:1}));
+    await assertFails(update(ref(guest),{...gift('top1','outsider'),[revision]:1}));
+    await assertFails(update(ref(guest),{...gift('top30'),[revision]:1}));
+    await assertFails(set(ref(guest,'giftBoxes/host/received/top1'),pair['giftBoxes/host/received/top1']));
+    await assertFails(set(ref(guest,'giftBoxes/guest/sent/host/top1'),box));
+    await assertFails(update(ref(guest),gift('top1')));
+    await assertSucceeds(update(ref(guest),pair));
+    await assertFails(update(ref(guest),{...gift('top2'),[revision]:1}));
+    await assertFails(update(ref(guest),{...pair,[revision]:2}));
+    await assertFails(get(ref(guest,'giftBoxes/host')));
+    await assertFails(get(ref(host,'giftBoxes/guest')));
+    await assertFails(set(ref(guest,'giftBoxes/guest/sent/host/top1'),null));
+    await assertSucceeds(set(ref(host,'giftBoxes/host/owned/shoes1'),true));
+    await assertFails(update(ref(guest),{...gift('top2'),...gift('shoes1'),[revision]:2}));
+    assert.deepEqual((await get(ref(guest,'giftBoxes/guest/sent/host'))).val(),{top1:box,hat50:box});
+    assert.equal((await get(ref(host,'giftBoxes/host/received/top1'))).val().name,status.name);
+    await assertFails(set(ref(guest,revision),null));
+    await env.withSecurityRulesDisabled(context => set(ref(context.database(),'deviceAccounts/guestPhone'),{account:'guest'}));
+    const phone = db('guestPhone');
+    await assertSucceeds(get(ref(phone,'giftBoxes/guest')));
+    const racing = await Promise.allSettled([guest,phone].map((device,i)=>update(ref(device),{...gift('hat'+(i+1)),[revision]:2})));
+    assert.equal(racing.filter(r=>r.status==='fulfilled').length,1);
+    assert.equal((await get(ref(guest,revision))).val(),2);
+    const classroom = 'rooms/'+first+'/classrooms/guest';
+    const bg = {scene:10,frame:3,...Object.fromEntries(designs.filter(s=>s.group==='classroom').map(s=>[s.key,highest(s.key)]))};
+    await assertSucceeds(set(ref(guest,classroom),bg));
+    await assertFails(set(ref(host,classroom),bg));
+    await assertFails(set(ref(guest,classroom+'/theme'),highest('theme')+1));
+    await assertFails(set(ref(guest,classroom+'/locks'),true));
+    await assertFails(get(ref(outsider,classroom)));
     // v0.16: how I feel today, a number beside the members, and the new clothes.
     const feelingPath = `rooms/${first}/feelings/guest`, feelings = require('../Shared/customization.json').feelings;
     await assertSucceeds(set(ref(guest, feelingPath), Math.max(...feelings.map(f => f.id))));

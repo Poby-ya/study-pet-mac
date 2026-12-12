@@ -4,21 +4,56 @@ import AppKit
 struct CloseUpPerson {
     var name: String, look: Look, feeling = 0
     var pets: [Animal] = []
+    var scene = 0, frame = 0
+    static func background(_ look: Look, _ scene: Int, _ frame: Int) -> [String:Int] {
+        let c = look.customization ?? Customization.legacy(look)
+        var data = ["scene":scene, "frame":frame]
+        for slot in Customization.categories where slot.group == "classroom" && c.on(slot.key) { data[slot.key] = c.value(slot.key) }
+        return data
+    }
+    static func host(_ mate: Member) -> CloseUpPerson {
+        let look = mate.look, c = look.customization ?? Customization.legacy(look)
+        func read(_ key: String) -> Int { mate.backdrop?[key] as? Int ?? -1 }
+        for slot in Customization.categories where slot.group == "classroom" && slot.values.contains(read(slot.key)) {
+            c.slots[slot.key] = Customization.Choice(enabled:true, value:read(slot.key))
+        }
+        func index(_ key: String, _ count: Int) -> Int { (0..<count).contains(read(key)) ? read(key) : 0 }
+        return CloseUpPerson(name: mate.name, look: look.withCustomization(c), feeling: mate.feeling,
+            pets: [mate.animal, mate.secondAnimal].compactMap { $0 }, scene: index("scene", Sprites.windowScenes), frame: index("frame", Sprites.windowFrames))
+    }
 }
 
-/// 캐릭터 크게 보기 (user, 2026-12-12): me on my feet in my classroom, with the friend whose desk was clicked if any,
-/// and everyone's small pixel pets playing in front. Only drawn here; nothing is sent. Windows: CloseUpWindow.
 final class CloseUpWindow: NSWindow {
     let stage: CloseUpStage
-    init(_ people: [CloseUpPerson], scene: Int, frame windowFrame: Int) {
-        stage = CloseUpStage(people)
-        let size = NSSize(width: CloseUp.width * 5, height: CloseUp.height * 5)
+    private let room: CloseUpRoom
+    private var booth: PhotoBooth?
+    var owner: Int { room.owner }
+    func switchRoom() { room.owner = 1 - room.owner }
+    init(_ visitor: CloseUpPerson, _ host: CloseUpPerson, gifts: @escaping () -> Void) {
+        let people = [visitor, host]
+        stage = CloseUpStage(people); room = CloseUpRoom(people)
+        let size = NSSize(width: CloseUp.width * 5, height: CloseUp.height * 5 + 48)
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        title = people.map(\.name).joined(separator: ", ") + " 크게 보기 · 공부 친구"
-        isReleasedWhenClosed = false; dressPixel(); contentMinSize = NSSize(width: 360, height: 330)
+        title = host.name + "의 교실 놀러가기 · 공부 친구"
+        isReleasedWhenClosed = false; dressPixel(); contentMinSize = NSSize(width: 390, height: 378)
         let page = PixelPage(frame: NSRect(origin: .zero, size: size)); contentView = page
-        let room = CloseUpRoom(people, scene, windowFrame)
-        for view in [room, stage] { view.frame = page.bounds; view.autoresizingMask = [.width, .height]; page.addSubview(view) }
+        for view in [room, stage] as [NSView] {
+            view.frame = NSRect(x:0,y:0,width:size.width,height:size.height-48)
+            view.autoresizingMask = [.width, .height]; page.addSubview(view)
+        }
+        let swap = ClosureButton("교실 바꾸기") { [weak self] in self?.switchRoom() }
+        let photo = ClosureButton("인생네컷", kind:.primary) { [weak self] in
+            guard let self else { return }
+            self.booth?.close()
+            self.booth = PhotoBooth(people); self.booth?.makeKeyAndOrderFront(nil)
+        }
+        let give = ClosureButton("선물하기", gifts)
+        let buttons = [swap, photo, give]
+        var x = (size.width - buttons.reduce(CGFloat(0)) { $0 + $1.frame.width } - 16) / 2
+        for button in buttons {
+            button.setFrameOrigin(NSPoint(x:x, y:size.height-40)); button.autoresizingMask = [.minXMargin,.maxXMargin,.minYMargin]
+            page.addSubview(button); x += button.frame.width + 8
+        }
         center()
     }
 }
@@ -34,24 +69,30 @@ enum CloseUp {
         }
         return (path[path.count - 1].x, 0)
     }
-    static func home(_ who: Int, _ people: Int) -> Double { people == 1 ? 0.36 : who == 0 ? 0.27 : 0.73 }
-    /// Every 24 s: stand, walk over (to the friend, or across the room alone), greet, walk back, stand, cheer the pets on.
-    static func person(_ t: Double, _ who: Int, _ people: Int) -> (x: Double, pose: Sprites.Visiting, alt: Bool, hop: Int) {
-        let start = home(who, people), there = people == 1 ? 0.64 : who == 0 ? 0.38 : 0.62
-        let u = t.truncatingRemainder(dividingBy: 24), alt = Int((t * 4).rounded(.down)) % 2 == 0
-        let (x, way) = along(u, [(0, start), (5, start), (8, there), (12, there), (15, start), (24, start)])
-        let pose: Sprites.Visiting = way != 0 ? .walk : u >= 8 && u < 12 ? (Int((t / 24).rounded(.down)) % 2 == 0 ? .wave : .cheer) : u >= 18 && u < 22 ? .cheer : .stand
-        return (x, pose, alt, pose == .cheer ? hop(t) : 0)
+    static func home(_ who: Int) -> Double { who == 0 ? 0.27 : 0.73 }
+    static func person(_ t: Double, _ who: Int, _ pets: Int) -> (x: Double, pose: Sprites.Visiting, alt: Bool, hop: Int) {
+        let u = t.truncatingRemainder(dividingBy: 40), alt = Int(t * 4) % 2 == 0
+        let (x, way) = along(u, [(0,0.27),(3,0.27),(5,0.39),(10,0.39),(12,0.27),(24,0.27),(27,0.38),(31,0.38),(34,0.27),(40,0.27)])
+        let turn = u - Double(who) * 1.1
+        let pose: Sprites.Visiting
+        if way != 0 { pose = .walk }
+        else if (0.4..<1.5).contains(turn) || (5..<6.5).contains(u) || (17..<18.1).contains(turn) || (pets > 0 && (20..<22).contains(u)) { pose = .wave }
+        else if (7..<8).contains(turn) || (28..<29).contains(u) || (pets > 0 && (22..<23).contains(turn)) { pose = .cheer }
+        else { pose = .stand }
+        return (who == 0 ? x : 1 - x, pose, alt, pose == .cheer ? hop(turn) : 0)
     }
-    /// Pet i of `pets`, resting at `rest`. Every 16 s by turns: all meet in the middle and hop, or chase each other round the room.
     static func pet(_ t: Double, _ i: Int, _ pets: Int, _ rest: Double) -> (x: Double, frame: String, left: Bool, hop: Int) {
-        let u = t.truncatingRemainder(dividingBy: 16), slot = 0.5 + (Double(i) - Double(pets - 1) / 2) * 0.17, late = Double(i) * 0.4
-        let step = Int((t * 8).rounded(.down)) % 2 == 0, meet = Int((t / 16).rounded(.down)) % 2 == 0
-        let (x, way) = meet ? along(u, [(0, rest), (4, rest), (6, slot), (10, slot), (12, rest), (16, rest)])
-            : along(u, [(0, rest), (3 + late, rest), (5.5 + late, 0.92), (9 + late, 0.08), (11.5 + late, rest), (16, rest)])
-        if way != 0 { return (x, step ? "walkA" : "walkB", way < 0, 0) }
-        if meet && u >= 6 && u < 10 { return (x, "happy", false, hop(t + Double(i) * 0.15)) }
-        return (x, (t + Double(i) * 1.7).truncatingRemainder(dividingBy: 4.5) < 0.25 ? "blink" : "sit", false, 0)
+        let u = t.truncatingRemainder(dividingBy: 40), slot = 0.5 + (Double(i) - Double(pets - 1) / 2) * 0.17
+        let late = Double(i) * 0.4, side = rest < 0.5 ? 1.0 : -1.0
+        let near = rest + side * 0.04, follow = rest + side * 0.15
+        let (x, way) = along(u, [(0,rest),(2,rest),(4,slot),(9,slot),(11,rest),(12+late,rest),(14+late,0.91),
+            (17+late,0.09),(19+late,rest),(21,rest),(22,near),(24,near),(27.4,follow),(31.4,follow),(34.4,rest),(40,rest)])
+        if way != 0 { return (x, Int(t * 8) % 2 == 0 ? "walkA" : "walkB", way < 0, 0) }
+        if (4..<5.5).contains(u) { return (x, (Int(u * 4) + i) % 2 == 0 ? "actA" : "actB", x > 0.5, 0) }
+        let answer = u - (rest < 0.5 ? 22.5 : 23.1)
+        if (6..<7).contains(u-late) || (0..<0.85).contains(answer) || (28..<29).contains(u) { return (x, "happy", x > 0.5, hop(u-late)) }
+        if (35..<39).contains(u) { return (x, Int(u) % 2 == 0 ? "sleepA" : "sleepB", x > 0.5, 0) }
+        return (x, (t + Double(i) * 1.7).truncatingRemainder(dividingBy: 4.5) < 0.25 ? "blink" : "sit", x > 0.5, 0)
     }
     static func hop(_ t: Double) -> Int { Int((abs(sin(.pi * t * 2)) * 4).rounded(.down)) }
     /// How many screen points a drawing pixel takes, the room in those pixels, and the odd points left over at the top of the wall.
@@ -61,14 +102,15 @@ enum CloseUp {
     }
 }
 
-/// My classroom without its desks: chalkboard, window, clock, what hangs on the walls, and more floor to play on.
+/// The selected classroom without its desks: chalkboard, window, clock, what hangs on the walls, and more floor to play on.
 /// Its own layer: only the view outside moves, every six seconds.
-private final class CloseUpRoom: NSView {
-    private let people: [CloseUpPerson], scene: Int, frames: Int
+final class CloseUpRoom: NSView {
+    private let people: [CloseUpPerson]
+    var owner = 1 { didSet { needsDisplay = true } }
     private var timer: Timer?
     override var isFlipped: Bool { true }
-    init(_ people: [CloseUpPerson], _ scene: Int, _ frames: Int) {
-        self.people = people; self.scene = scene; self.frames = frames
+    init(_ people: [CloseUpPerson]) {
+        self.people = people
         super.init(frame: .zero); wantsLayer = true
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -83,7 +125,7 @@ private final class CloseUpRoom: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let (scale, w, h, low) = CloseUp.fit(bounds.size)
         if w < 20 || h < 60 { return }
-        let now = Date(), look = people[0].look, c = look.customization
+        let now = Date(), look = people[owner].look, c = look.customization
         let floor = low + CGFloat(h - CloseUp.floor) * scale, rail = floor - CGFloat(CloseUp.wainscot) * scale
         func fill(_ color: NSColor, _ r: NSRect) { color.setFill(); r.fill() }
         let shade = c?.themeColor("shade") ?? PetWindow.wainscotShade
@@ -95,7 +137,7 @@ private final class CloseUpRoom: NSView {
         Customization.drawFloor(NSRect(x: 0, y: floor, width: bounds.width, height: bounds.height - floor), scale, c?.on("floor") == true, fill: c?.themeColor("floor"), seam: c?.themeColor("seam"), tile: c?.floorTile)
         let sky = PetWindow.skyAt(now), season = PetWindow.seasonNow(now)
         let wide = w * 56 / 100, high = h - CloseUp.floor - CloseUp.wainscot - 3 - 17, left = CGFloat((w - wide) / 2) * scale, top = low + 17 * scale
-        Sprites.drawWindow(wide, high, sky: sky, season: season, left: left, top: top, scale: scale, scene: scene, drift: Int(now.timeIntervalSince1970 / 6) % 100_000, frame: frames)
+        Sprites.drawWindow(wide, high, sky: sky, season: season, left: left, top: top, scale: scale, scene: people[owner].scene, drift: Int(now.timeIntervalSince1970 / 6) % 100_000, frame: people[owner].frame)
         Sprites.drawMonthDecor(wide, sky: sky, season: season, month: Calendar.current.component(.month, from: now), left: left, top: top, scale: scale)
         let hanging = c?.drawWindowDecor(look, NSRect(x: left, y: top, width: CGFloat(wide) * scale, height: CGFloat(high) * scale), pixel: scale) ?? 0
         if let c { c.drawClock(look, 4 * scale, max(top, hanging), scale / 2, now) } else {
@@ -105,18 +147,19 @@ private final class CloseUpRoom: NSView {
         let side = w * 22 / 100, board = NSRect(x: CGFloat(side) * scale, y: low + 2 * scale, width: CGFloat(w - side * 2) * scale, height: 12 * scale), slate = board.insetBy(dx: scale, dy: scale)
         fill(PetWindow.ink, board.insetBy(dx: -1, dy: -1)); fill(c?.boardColor("wood") ?? PetWindow.wood, board); fill(c?.boardColor("slate") ?? PetWindow.slate, slate)
         // The chalkboard keeps its own letters, like the one behind the desks.
-        drawLine(people.map(\.name).joined(separator: " · ") + "의 교실", font: .boldSystemFont(ofSize: 5.5 * scale), color: PetWindow.chalk, in: slate)
+        drawLine(owner == 0 ? "내 교실" : people[owner].name + "의 교실", font: .boldSystemFont(ofSize: 5.5 * scale), color: PetWindow.chalk, in: slate)
     }
 }
 
 final class CloseUpStage: NSView {
-    private static let hellos = ["안녕 !", "오늘도 화이팅 !", "헤헤", "같이 있으니까 좋다 !"]
+    private static let lines = [["잠깐 놀러 왔어", "뭐 공부해?", "나도 좀 쉬어야지", "이따 같이 하자"],
+                                ["왔어?", "여기 앉아", "잠깐 쉬는 중이야", "한 장만 더 보고"]]
     private let people: [CloseUpPerson], pets: [(pet: Animal, home: Double)]
     private let started = Date()
     private var skipped = 0.0, timer: Timer?, tracking: NSTrackingArea?
     private var t: Double { Date().timeIntervalSince(started) + skipped }
     // The last one clicked: people first, then pets; what they say and since when.
-    private var clicked = -1, turn = 0, clickedAt = -9.0, words = ""
+    private var clicked = -1, turns = Array(repeating: 0, count: 6), clickedAt = -9.0, words = ""
     private var hits: [(at: NSRect, who: Int)] = []
     var said: String { t - clickedAt < 2.5 ? words : "" }
     override var isFlipped: Bool { true }
@@ -125,10 +168,10 @@ final class CloseUpStage: NSView {
         self.people = people
         // Beside their owner: the first on the outer side, the second on the inner.
         var all: [(pet: Animal, home: Double)] = []
-        for (who, p) in people.enumerated() { for (i, pet) in p.pets.enumerated() { all.append((pet.atDesk, CloseUp.home(who, people.count) + ((who == 0) == (i == 0) ? -0.16 : 0.16))) } }
+        for (who, p) in people.enumerated() { for (i, pet) in p.pets.enumerated() { all.append((pet.atDesk, CloseUp.home(who) + ((who == 0) == (i == 0) ? -0.16 : 0.16))) } }
         pets = all
         super.init(frame: .zero); wantsLayer = true
-        setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel(people.map(\.name).joined(separator: ", ") + " 크게 보기")
+        setAccessibilityElement(true); setAccessibilityRole(.image); setAccessibilityLabel(people.map(\.name).joined(separator: ", ") + " 교실 놀러가기")
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     deinit { timer?.invalidate() }
@@ -155,13 +198,12 @@ final class CloseUpStage: NSView {
     override func mouseDown(with event: NSEvent) { press(convert(event.locationInWindow, from: nil)) }
     func press(_ at: NSPoint) {
         guard let who = under(at) else { return }
-        clicked = who; clickedAt = t; turn += 1
+        clicked = who; clickedAt = t; let turn = turns[who]; turns[who] += 1
         if who >= people.count {
             let pet = pets[who - people.count].pet
-            words = (pet.name.isEmpty ? pet.art.title : pet.name) + " : " + pet.patLine(turn)
-        } else { // only I know why I feel like this: a friend just says hello
-            let lines = who == 0 ? Feelings.find(people[0].feeling)?.lines ?? Self.hellos : Self.hellos
-            words = people[who].name + " : " + lines[turn % lines.count]
+            words = (pet.name.isEmpty ? pet.art.title : pet.name) + " : " + [pet.sound, "한 번 더?", "졸려…"][turn % 3]
+        } else {
+            words = people[who].name + " : " + Self.lines[who][turn % Self.lines[who].count]
         }
         needsDisplay = true
     }
@@ -181,8 +223,14 @@ final class CloseUpStage: NSView {
             NSBezierPath(ovalIn: NSRect(x: (CGFloat(x) - wide / 2) * scale, y: low + CGFloat(y - 2) * scale, width: wide * scale, height: 4 * scale)).fill()
         }
         for (i, p) in people.enumerated() {
-            var (at, pose, alt, hop) = CloseUp.person(now, i, people.count); let x = Int((at * Double(w) + 0.5).rounded(.down))
-            if i == clicked && now - clickedAt < 1.6 { pose = .cheer; hop = CloseUp.hop(now - clickedAt) }
+            var (at, pose, alt, hop) = CloseUp.person(now, i, pets.count)
+            var x = Int((at * Double(w) + 0.5).rounded(.down))
+            let u = now.truncatingRemainder(dividingBy:40)
+            let approach = max(0, min(1, min((u - 3) / 2, (12 - u) / 2)))
+            x += (i == 0 ? 1 : -1) * Int(((Double(w) * 0.11 - 12) * approach).rounded())
+            let elapsed = now - clickedAt
+            if clicked < 2 && (0..<0.9).contains(elapsed - (i == clicked ? 0 : 0.55)) { pose = .wave; hop = 0 }
+            else if clicked >= 2 && elapsed < 1.5 && (pets[clicked - 2].home < 0.5) == (i == 0) { pose = .cheer; hop = 0 }
             // Now and then the feeling shows: its face, and its picture floating up beside the head.
             let since = (now + Double(i) * 5).truncatingRemainder(dividingBy: 12), felt = since < 5 ? Feelings.find(p.feeling) : nil
             let face = felt.map { $0.faces[Int(now / 12) % $0.faces.count] }, blink = (now + Double(i) * 1.7).truncatingRemainder(dividingBy: 4.5) < 0.2
@@ -195,9 +243,16 @@ final class CloseUpStage: NSView {
                 Sprites.drawPlain([Sprites.Layer(felt.icon, 0, 0)], left: CGFloat(x + (i == 0 ? -13 - felt.icon[0].count : 13)) * scale, top: low + CGFloat(feet - 30 - Int(since * 2)) * scale, scale: scale)
             }
         }
+        if (5.2..<6.4).contains(now.truncatingRemainder(dividingBy: 40)) {
+            Sprites.drawHeart(left: CGFloat(w/2 - 3) * scale, top: low + CGFloat(feet-40) * scale, scale: scale)
+        }
         for (i, (pet, home)) in pets.enumerated() {
             var (at, frame, back, hop) = CloseUp.pet(now, i, pets.count, home); let x = Int((at * Double(w) + 0.5).rounded(.down)) - AnimalArt.width / 2
             let patted = people.count + i == clicked ? now - clickedAt : 99
+            if clicked >= 0 && patted == 99 && (0.55..<1.45).contains(now - clickedAt) &&
+                (clicked < 2 ? (home < 0.5) == (clicked == 0) : (clicked - 1) % pets.count == i) {
+                frame = "happy"; hop = CloseUp.hop(now - clickedAt)
+            }
             if patted < 1.5 { frame = "happy"; back = false; hop = CloseUp.hop(patted) }
             // The cushion stays home: they are here to play.
             let top = ground - AnimalArt.height - hop
@@ -206,12 +261,18 @@ final class CloseUpStage: NSView {
             shown(people.count + i, x, top, AnimalArt.width, AnimalArt.height)
             let head = pet.art.head[frame] ?? (x: 8, y: 0)
             for heart in Animal.patHearts(patted) {
-                let ox = CGFloat(x + head.x + heart.x) * scale, oy = low + CGFloat(top + head.y - 6 + heart.y) * scale
+                let ox = CGFloat(x + (back ? AnimalArt.width - 1 - head.x : head.x) + heart.x) * scale, oy = low + CGFloat(top + head.y - 6 + heart.y) * scale
                 if heart.big { Sprites.drawHeart(left: ox - 3 * scale, top: oy - 3 * scale, scale: scale) } else { Sprites.drawArt("HeartSmall", left: ox - 2 * scale, top: oy - 2 * scale, scale: scale) }
             }
         }
+        let relay = (now.truncatingRemainder(dividingBy:40) - 6) / 0.4
+        if pets.count > 1 && relay >= 0 && relay < Double(pets.count-1) {
+            let cx = (0.5 + (relay - Double(pets.count-1)/2) * 0.17) * Double(w)
+            let cy = Double(ground-AnimalArt.height-6) - 6 * abs(sin(relay * .pi))
+            Sprites.drawArt("HeartSmall",left:CGFloat(cx.rounded()-2)*scale,top:low+CGFloat(cy.rounded())*scale,scale:scale)
+        }
         guard let speaker else { return }
-        let font = PixelTheme.font(), line = ceil(textWidth(said, font)) + 20
+        let font = PixelTheme.font(), line = min(bounds.width-8,ceil(textWidth(said, font)) + 20)
         let bubble = NSRect(x: max(4, min(bounds.width - line - 4, speaker.midX - line / 2)).rounded(), y: max(4, speaker.minY - 30 - (clicked >= people.count ? 9 * scale : scale)).rounded(), width: line, height: 28)
         PixelTheme.frame(bubble, fill: .white); drawLine(said, font: font, color: PetWindow.ink, in: bubble)
     }

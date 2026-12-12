@@ -12,7 +12,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private let history = NSTextView(), input = PixelField(frame: NSRect(x:12,y:266,width:284,height:32)), status = NSTextField(labelWithString: "")
     private var action: ClosureButton!
     private var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
-    private var signal: String { "rooms/\(channel.chatRoomId)/chatInvites/\(guest)" }
+    private var signal: String { "rooms/\(channel.channelId)/chatInvites/\(guest)" }
     private var path: String { "chatSlots/" + slot }
 
     init(_ channel: Room, _ me: String, _ host: String, _ guest: String, _ friend: String, _ sid: String, _ at: Int64, nickname: String = "") {
@@ -69,8 +69,8 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         Task { @MainActor in
             do {
                 _ = try await budget(); guard !finished else { return }
-                try await channel.chatPatch([signal:["host":host,"sid":sid,"at":Room.serverTime] as [String:Any]])
-                if finished { try? await channel.chatPatch([signal+"/cancel":sid]) }
+                try await channel.patchTree([signal:["host":host,"sid":sid,"at":Room.serverTime] as [String:Any]])
+                if finished { try? await channel.patchTree([signal+"/cancel":sid]) }
             } catch { failure(error) }
         }
     }
@@ -88,9 +88,9 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 for _ in 0..<2 {
                     for choice in ["0","1"] {
                         let (day,count) = try await budget(); guard !finished && now < until else { return }
-                        let meta: [String:Any] = ["host":host,"guest":guest,"room":channel.chatRoomId,"sid":sid,"start":Room.serverTime]
+                        let meta: [String:Any] = ["host":host,"guest":guest,"room":channel.channelId,"sid":sid,"start":Room.serverTime]
                         let use: [String:Any] = ["day":day,"count":count+1,"sid":sid,"slot":choice,"at":Room.serverTime]
-                        do { try await channel.chatPatch(["chatSlots/"+choice:["meta":meta],"chatUse":use,signal+"/slot":choice]) }
+                        do { try await channel.patchTree(["chatSlots/"+choice:["meta":meta],"chatUse":use,signal+"/slot":choice]) }
                         catch { continue }
                         if finished { try? await end(choice) } else { connect(choice) }; return
                     }
@@ -103,7 +103,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     func connect(_ choice: String) {
         guard !finished, watcher == nil, ["0","1"].contains(choice) else { return }
         slot = choice; until = now+180000
-        watcher = channel.watchChat(path) { [weak self] in self?.receive($0) }
+        watcher = channel.watchTree(path) { [weak self] in self?.receive($0) }
     }
     func receive(_ value: [String:Any]) {
         guard let meta = value["meta"] as? [String:Any], meta["sid"] as? String == sid, value["closed"] as? String != sid else { close(); return }
@@ -117,7 +117,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             guard msg["sid"] as? String == sid, let text = msg["text"] as? String else { continue }
             if seen.insert(id).inserted { line(mine:false,text) }
             if acknowledging.insert(id).inserted {
-                Task { @MainActor in try? await channel.chatPatch([path+"/mail/"+peer+"/"+id:NSNull()]); acknowledging.remove(id) }
+                Task { @MainActor in try? await channel.patchTree([path+"/mail/"+peer+"/"+id:NSNull()]); acknowledging.remove(id) }
             }
         }
     }
@@ -150,7 +150,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         Task { @MainActor in
             defer { busy = false; input.isEditable = true }
             do {
-                try await channel.chatPatch([path+"/mail/"+me+"/"+id:["text":message,"sid":sid,"at":Room.serverTime] as [String:Any],
+                try await channel.patchTree([path+"/mail/"+me+"/"+id:["text":message,"sid":sid,"at":Room.serverTime] as [String:Any],
                                              path+"/sent/"+me:["id":id,"at":Room.serverTime] as [String:Any]])
                 guard !finished else { return }; lastSent = now; input.stringValue = ""; line(mine:true,message)
             } catch { status.stringValue = "보내지 못했어요" }
@@ -158,10 +158,10 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     private func end(_ number: String) async throws {
         let root = "chatSlots/"+number
-        try await channel.chatPatch([root+"/closed":sid,root+"/mail":NSNull()])
+        try await channel.patchTree([root+"/closed":sid,root+"/mail":NSNull()])
     }
     func windowWillClose(_ notification: Notification) {
         finished = true; history.string = ""; input.stringValue = ""; seen.removeAll(); timer?.invalidate(); timer = nil; watcher?.dispose(); watcher = nil
-        Task { @MainActor in if slot.isEmpty { try? await channel.chatPatch([signal+"/cancel":sid]) } else { try? await end(slot) } }
+        Task { @MainActor in if slot.isEmpty { try? await channel.patchTree([signal+"/cancel":sid]) } else { try? await end(slot) } }
     }
 }
