@@ -9,7 +9,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private var watcher: Room?, timer: Timer?
     private var slot = "", busy = false, ready = false, finished = false
     private var seen = Set<String>(), acknowledging = Set<String>()
-    private let history = NSTextView(), input = NSTextField(), status = NSTextField(labelWithString: "")
+    private let history = NSTextView(), input = PixelField(frame: NSRect(x:12,y:266,width:284,height:32)), status = NSTextField(labelWithString: "")
     private var action: ClosureButton!
     private var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
     private var signal: String { "rooms/\(channel.chatRoomId)/chatInvites/\(guest)" }
@@ -20,25 +20,25 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         self.friend = friend; self.peer = me == host ? guest : host; self.until = at + 30000
         self.myName = nickname.isEmpty ? "나" : nickname + " (나)"
         super.init(contentRect: NSRect(x: 0,y: 0,width: 412,height: 308), styleMask: [.titled,.closable], backing: .buffered, defer: false)
-        title = friend + " · 3분 채팅"; delegate = self; isReleasedWhenClosed = false; backgroundColor = Planner.paper
-        guard let root = contentView else { return }
-        let name = NSTextField(labelWithString: friend)
+        title = friend + " · 3분 채팅"; delegate = self; isReleasedWhenClosed = false; dressPixel()
+        let root = PixelPage(); contentView = root
+        let name = PixelTheme.label(friend, font: PixelTheme.font(18), color: Self.peerInk)
         name.setAccessibilityLabel("상대 닉네임 " + friend)
-        name.font = PixelTheme.font(16); name.textColor = Self.peerInk
         name.lineBreakMode = .byTruncatingTail
-        name.frame = NSRect(x:12,y:279,width:230,height:22); root.addSubview(name)
-        status.font = PixelTheme.smallFont(12); status.alignment = .right
+        name.frame = NSRect(x:12,y:8,width:230,height:24); root.addSubview(name)
+        status.font = PixelTheme.font(); status.textColor = PixelTheme.ink; status.alignment = .right
         status.lineBreakMode = .byTruncatingTail
-        status.frame = NSRect(x:249,y:279,width:151,height:21); root.addSubview(status)
-        let scroll = NSScrollView(frame:NSRect(x:12,y:52,width:388,height:222)); scroll.hasVerticalScroller = true
-        history.isEditable = false; history.isRichText = true; history.backgroundColor = Sprites.color(0xFFF9EC)
+        status.frame = NSRect(x:245,y:13,width:155,height:18); root.addSubview(status)
+        let page = PixelCard(frame:NSRect(x:12,y:38,width:388,height:220)); root.addSubview(page)
+        let scroll = NSScrollView(frame:page.bounds.insetBy(dx:3,dy:3)); scroll.hasVerticalScroller = true; scroll.borderType = .noBorder
+        history.isEditable = false; history.isRichText = true; history.backgroundColor = PixelTheme.cream
         history.textContainerInset = NSSize(width:6,height:6)
         history.frame.size.width = scroll.contentSize.width; history.autoresizingMask = [.width]
-        history.textContainer?.widthTracksTextView = true; scroll.documentView = history; root.addSubview(scroll)
-        input.frame = NSRect(x:12,y:12,width:278,height:28); input.isEnabled = false; input.delegate = self
-        input.font = PixelTheme.font(13); input.setAccessibilityLabel("메시지 입력"); root.addSubview(input)
+        history.textContainer?.widthTracksTextView = true; scroll.documentView = history; page.addSubview(scroll)
+        input.isEnabled = false; input.delegate = self
+        input.setAccessibilityLabel("메시지 입력"); root.addSubview(input)
         action = ClosureButton(me == guest ? "수락" : "기다리는 중") { [weak self] in self?.act() }
-        action.frame = NSRect(x: 304,y: 12,width: 96,height: 30); action.isEnabled = me == guest; root.addSubview(action)
+        action.frame = NSRect(x: 304,y: 266,width: 96,height: 32); action.isEnabled = me == guest; root.addSubview(action)
         refresh(); center()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -76,7 +76,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     private func failure(_ error: Error) {
         guard !finished else { return }
-        close(); let alert = NSAlert(); alert.messageText = "3분 채팅"; alert.informativeText = describe(error); alert.runModal()
+        close(); let alert = PixelAlert(); alert.messageText = "3분 채팅"; alert.informativeText = describe(error); alert.runModal()
     }
     private func act() {
         guard !busy else { return }
@@ -105,7 +105,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         slot = choice; until = now+180000
         watcher = channel.watchChat(path) { [weak self] in self?.receive($0) }
     }
-    private func receive(_ value: [String:Any]) {
+    func receive(_ value: [String:Any]) {
         guard let meta = value["meta"] as? [String:Any], meta["sid"] as? String == sid, value["closed"] as? String != sid else { close(); return }
         until = ((meta["start"] as? NSNumber)?.int64Value ?? 0)+180000
         guard until > now else { close(); return }
@@ -121,12 +121,20 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             }
         }
     }
+    private static let spaced: NSParagraphStyle = { let p = NSMutableParagraphStyle(); p.lineSpacing = 2; p.paragraphSpacing = 4; return p }()
     private static let myInk = Sprites.color(0x245C4B), peerInk = Sprites.color(0x4E468C)
-    private func line(mine: Bool, _ text: String) {
+    func line(mine: Bool, _ text: String) {
         let author = mine ? myName : friend
         history.textStorage?.append(NSAttributedString(string:author+"  "+text+"\n",
-            attributes:[.font: PixelTheme.font(13), .foregroundColor: mine ? Self.myInk : Self.peerInk]))
+            attributes:[.font: PixelTheme.font(), .paragraphStyle: Self.spaced, .foregroundColor: mine ? Self.myInk : Self.peerInk]))
         history.scrollToEndOfDocument(nil)
+    }
+    /// Typing and pasting stop at the room's 80, once a syllable is done.
+    func controlTextDidChange(_ note: Notification) {
+        guard (input.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        var text = input.stringValue
+        while text.utf16.count > 80 { text.removeLast() }
+        if text != input.stringValue { input.stringValue = text }
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard control === input, ready, selector == #selector(NSResponder.insertNewline(_:)), !textView.hasMarkedText() else { return false }
@@ -136,7 +144,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private func send() {
         let message = input.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !message.isEmpty, now < until, now-lastSent >= 2000 else { return }
-        guard message.utf16.count <= 80 else { status.stringValue = "한 번에 80자까지 보낼 수 있어요."; return }
+        guard message.utf16.count <= 80 else { return }
         busy = true; input.isEditable = false; action.isEnabled = false
         let id = Room.randomId(20)
         Task { @MainActor in
@@ -145,7 +153,7 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 try await channel.chatPatch([path+"/mail/"+me+"/"+id:["text":message,"sid":sid,"at":Room.serverTime] as [String:Any],
                                              path+"/sent/"+me:["id":id,"at":Room.serverTime] as [String:Any]])
                 guard !finished else { return }; lastSent = now; input.stringValue = ""; line(mine:true,message)
-            } catch { status.stringValue = "보내지 못했어요. 잠시 후 다시 시도해 주세요." }
+            } catch { status.stringValue = "보내지 못했어요" }
         }
     }
     private func end(_ number: String) async throws {

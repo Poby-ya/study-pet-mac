@@ -1,6 +1,7 @@
 import AppKit
 
 let app = NSApplication.shared
+app.appearance = NSAppearance(named: .aqua) // our paper stays cream in Dark Mode, so the words on it must stay dark
 let arguments = CommandLine.arguments
 if arguments.count == 4 && arguments[1] == "--release-probe" { exit(ReleaseChannel.probe(arguments[2], expected: arguments[3])) }
 if arguments.count > 1 && arguments[1] == "--selftest" {

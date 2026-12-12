@@ -353,6 +353,8 @@ enum Sprites {
         var growth = -1
         var books = -1
         var studying = true
+        /// Focus mode: the study effect holds still.
+        var still = false
     }
 
     /// The bag on its hook, in the bag colour; a chosen shape (`bagShape`) keeps the backpack's 8x12 box.
@@ -491,7 +493,7 @@ enum Sprites {
         if alert || now.mark != nil { top.append(Layer(art(now.mark == "?" ? "Question" : "Exclaim"), now.mark == "?" ? 28 : 26, 1)) }
         // A study effect over the head while studying, bobbing a row every other second; never over a "!", "?" or z.
         else if decor != nil && d.studying && !d.away && now.z == 0, let aura = custom?.worn("aura") {
-            top.append(Layer(Customization.grid(aura), (aura["x"] as? Int ?? 0) + sway, (aura["y"] as? Int ?? 0) - Calendar.current.component(.second, from: d.clock) % 2 - lift))
+            top.append(Layer(Customization.grid(aura), (aura["x"] as? Int ?? 0) + sway, (aura["y"] as? Int ?? 0) - (d.still ? 0 : Calendar.current.component(.second, from: d.clock) % 2) - lift))
         }
         if !alert && now.z == 1 { top.append(Layer(art("ZBig"), 26, 4)) }
         if !alert && now.z == 2 { top.append(Layer(art("ZSmall"), 24, 7)); top.append(Layer(art("ZBig"), 27, 1)) }

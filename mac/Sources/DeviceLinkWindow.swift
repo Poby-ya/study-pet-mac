@@ -1,10 +1,10 @@
 import AppKit
 
 final class DeviceLinkWindow: NSWindow {
-    private let status = NSTextField(wrappingLabelWithString: "")
-    private let code = NSTextField(string: "")
+    private let status = PixelTheme.label("", wraps: true)
+    private let code = PixelField(frame: NSRect(x: 16, y: 40, width: 300, height: 32))
     private let issued = NSTextField(labelWithString: "")
-    private let expiry = NSTextField(labelWithString: "")
+    private let expiry = PixelTheme.label("")
     private var copyButton: NSButton?
     private var expiration: Int64 = 0
     private var countdown: Timer?
@@ -17,33 +17,33 @@ final class DeviceLinkWindow: NSWindow {
     private let finishForLink: () -> Bool
     init(connected: @escaping () -> Void, finishForLink: @escaping () -> Bool) {
         self.connected = connected; self.finishForLink = finishForLink
-        super.init(contentRect:NSRect(x:0,y:0,width:500,height:420),styleMask:[.titled,.closable],backing:.buffered,defer:false)
-        title = "계정·기기 연결"; isReleasedWhenClosed = false; backgroundColor = Planner.paper
-        func section(_ title: String, y: CGFloat, height: CGFloat) -> NSBox {
-            let box = NSBox(frame:NSRect(x:20,y:y,width:460,height:height))
-            box.title = title
-            contentView?.addSubview(box)
-            return box
+        super.init(contentRect:NSRect(x:0,y:0,width:500,height:404),styleMask:[.titled,.closable],backing:.buffered,defer:false)
+        title = "계정·기기 연결"; isReleasedWhenClosed = false; dressPixel()
+        let page = PixelPage(); contentView = page
+        func section(_ title: String, y: CGFloat, height: CGFloat) -> PixelCard {
+            let card = PixelCard(frame:NSRect(x:18,y:y,width:464,height:height))
+            let head = PixelTheme.label(title, color: PetText.board); head.setFrameOrigin(NSPoint(x:16,y:14)); card.addSubview(head)
+            page.addSubview(card)
+            return card
         }
-        let source = section("이 기기의 기록을 새 기기로 연결",y:213,height:185)
-        let target = section("다른 기기의 기록을 이 기기로 연결",y:77,height:120)
+        let source = section("이 기기의 기록을 새 기기로 연결",y:18,height:172), target = section("다른 기기의 기록을 이 기기로 연결",y:202,height:126)
         let rows = (try? Records.load()) ?? []
-        let count = NSTextField(wrappingLabelWithString:"이 기기 기록 \(rows.count)개 · 처음 연결할 때 가져오고 원본은 백업해요.\n새 기기에서 코드를 입력한 뒤 이 기기에서 승인하세요.")
-        count.frame = NSRect(x:16,y:96,width:422,height:52); source.contentView?.addSubview(count)
-        let create = PixelButton(title:"연결 코드 만들기",target:self,action:#selector(createCode))
-        create.frame = NSRect(x:14,y:57,width:146,height:32); source.contentView?.addSubview(create)
-        issued.font = .monospacedSystemFont(ofSize:17,weight:.semibold); issued.isSelectable = true
-        issued.frame = NSRect(x:18,y:17,width:148,height:25); source.contentView?.addSubview(issued)
-        let copy = PixelButton(title:"복사",target:self,action:#selector(copyCode))
-        copy.frame = NSRect(x:168,y:14,width:64,height:28); copy.isHidden = true; source.contentView?.addSubview(copy); copyButton = copy
-        expiry.frame = NSRect(x:248,y:17,width:80,height:25); source.contentView?.addSubview(expiry)
-        code.frame = NSRect(x:16,y:50,width:280,height:28); code.placeholderString = "다른 기기에서 받은 코드 10자리"; target.contentView?.addSubview(code)
-        let use = PixelButton(title:"연결 요청",target:self,action:#selector(useCode))
-        use.frame = NSRect(x:14,y:12,width:100,height:30); target.contentView?.addSubview(use)
-        status.frame = NSRect(x:24,y:14,width:450,height:51); contentView?.addSubview(status); center()
+        let count = PixelTheme.label("이 기기 기록 \(rows.count)개 · 처음 연결할 때 가져오고 원본은 백업해요.\n새 기기에서 코드를 입력한 뒤 이 기기에서 승인하세요.", wraps: true)
+        count.frame = NSRect(x:16,y:38,width:432,height:40); source.addSubview(count)
+        let create = ClosureButton("연결 코드 만들기", kind: .primary) { [weak self] in self?.createCode() }
+        create.setFrameOrigin(NSPoint(x:16,y:84)); source.addSubview(create)
+        issued.font = .monospacedSystemFont(ofSize:18,weight:.semibold); issued.textColor = PixelTheme.ink; issued.isSelectable = true
+        issued.frame = NSRect(x:16,y:130,width:148,height:25); source.addSubview(issued)
+        let copy = ClosureButton("복사") { [weak self] in self?.copyCode() }
+        copy.setFrameOrigin(NSPoint(x:170,y:126)); copy.isHidden = true; source.addSubview(copy); copyButton = copy
+        expiry.frame = NSRect(x:250,y:134,width:80,height:18); source.addSubview(expiry)
+        code.placeholderString = "받은 코드 10자리"; code.setAccessibilityLabel("다른 기기에서 받은 연결 코드"); target.addSubview(code)
+        let use = ClosureButton("연결 요청") { [weak self] in self?.useCode() }
+        use.setFrameOrigin(NSPoint(x:16,y:82)); target.addSubview(use)
+        status.frame = NSRect(x:20,y:340,width:460,height:50); page.addSubview(status); center()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
-    @objc private func copyCode() {
+    private func copyCode() {
         guard !issued.stringValue.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(issued.stringValue,forType:.string)
@@ -78,7 +78,7 @@ final class DeviceLinkWindow: NSWindow {
         sync = DeviceSync(invite:invite,auth:auth)
     }
     private func startTimer() { timer?.invalidate(); timer = Timer.scheduledTimer(withTimeInterval:2.5,repeats:true) { [weak self] _ in Task { @MainActor in guard let self, self.isVisible else { return }; self.run { try await self.check() } } } }
-    @objc private func createCode() { run {
+    private func createCode() { run {
         guard self.finishForLink() else { return }
         try await self.prepare(); guard let sync = self.sync, let auth = self.auth else { return }
         try await sync.pull()
@@ -95,9 +95,9 @@ final class DeviceLinkWindow: NSWindow {
         self.updateExpiry()
         self.status.stringValue = "새 기기에 위 코드를 입력하세요. 연결 요청이 오면 승인할 수 있어요."; self.startTimer()
     } }
-    @objc private func useCode() { run {
+    private func useCode() { run {
         guard Settings.get("cloudSync") != "1" else { throw RoomError("이미 연결된 기기예요.") }
-        let alert = NSAlert(); alert.messageText = "이 기기의 기록을 백업하고 원래 계정의 기록을 불러올까요?"; alert.addButton(withTitle:"연결"); alert.addButton(withTitle:"취소"); guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let alert = PixelAlert(); alert.messageText = "이 기기의 기록을 백업하고 원래 계정의 기록을 불러올까요?"; alert.addButton(withTitle:"연결"); alert.addButton(withTitle:"취소"); guard alert.runModal() == .alertFirstButtonReturn else { return }
         self.requested = self.code.stringValue.replacingOccurrences(of:"-",with:"").trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
         guard matches(self.requested,"^[A-Z0-9]{10}$") else { throw RoomError("연결 코드 10자리를 확인해 주세요.") }
         guard self.finishForLink() else { return }
@@ -112,7 +112,7 @@ final class DeviceLinkWindow: NSWindow {
         guard DeviceSync.now-DeviceSync.num(pair,"created") <= 600000 else { timer?.invalidate(); clearOffer(); throw RoomError("코드가 만료됐어요.") }
         if !offered.isEmpty {
             let candidate = DeviceSync.str(pair,"candidate"); guard !candidate.isEmpty && pair["accepted"] == nil else { return }; timer?.invalidate()
-            let alert = NSAlert(); alert.messageText = "요청 기기 " + String(candidate.prefix(6)) + "…"; alert.informativeText = "직접 입력한 기기가 맞으면 연결을 승인하세요."; alert.addButton(withTitle:"승인"); alert.addButton(withTitle:"거절")
+            let alert = PixelAlert(); alert.messageText = "요청 기기 " + String(candidate.prefix(6)) + "…"; alert.informativeText = "직접 입력한 기기가 맞으면 연결을 승인하세요."; alert.addButton(withTitle:"승인"); alert.addButton(withTitle:"거절")
             guard alert.runModal() == .alertFirstButtonReturn else { _ = try await sync.request("pairings/"+key,"DELETE"); clearOffer(); status.stringValue = "연결을 거절했어요."; return }
             _ = try await sync.request("","PATCH",["deviceAccounts/"+candidate:["account":sync.account,"pair":key],"pairings/"+key+"/accepted":true]); clearOffer(); status.stringValue = "연결을 승인했어요. 같은 자리와 기록을 사용해요."
         } else if pair["accepted"] as? Bool == true {

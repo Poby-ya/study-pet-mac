@@ -65,7 +65,7 @@ final class Customization: Equatable {
     /// The first row of hair that shows under the hat; nil without a hat or under an open one, like a crown.
     /// The design worn in a slot (its json entry), or nil when the slot is off or unknown.
     func worn(_ key: String) -> [String:Any]? { guard let s = slots[key], s.enabled else { return nil }; return Self.categories.first{$0.key == key}?.art.first{$0["id"] as? Int == s.value} }
-    static func grid(_ art: [String:Any]) -> [String] { art["grid"] as? [String] ?? [] }
+    static func grid(_ art: [String:Any], _ key: String = "grid") -> [String] { art[key] as? [String] ?? [] }
     /// A point dye: the hair's highlight takes this colour, as "#rrggbb".
     var dye: String? { on("dye") ? Self.categories.first{$0.key == "dye"}?.art.first{$0["id"] as? Int == value("dye")}?["color"] as? String : nil }
     /// A seasonal top's own colours (main, shade, accent), which the sleeves take too.

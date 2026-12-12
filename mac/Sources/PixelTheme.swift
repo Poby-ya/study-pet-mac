@@ -2,6 +2,7 @@ import AppKit
 import CoreText
 
 enum PixelTheme {
+    static let ink = Sprites.color(0x4A3426)
     private static func register(_ resource: String) -> String? {
         guard let url = Bundle.main.url(forResource: resource, withExtension: "ttf"),
               let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor],
@@ -11,11 +12,15 @@ enum PixelTheme {
     }
     private static let family = register("pixel-font")
     private static let smallFamily = register("pixel-font-small")
-    static func smallFont(_ size: CGFloat = 11) -> NSFont {
-        smallFamily.flatMap { NSFont(name:$0,size:size) } ?? font(size)
+    /// Galmuri9, sharp only at 10 and 15 points: the size asked for goes to the nearest of them.
+    static func smallFont(_ wanted: CGFloat = 10) -> NSFont {
+        let size = max(5, (wanted / 5).rounded() * 5)
+        return smallFamily.flatMap { NSFont(name:$0,size:size) } ?? font(size)
     }
-    static func font(_ size: CGFloat = 12) -> NSFont {
-        family.flatMap { NSFont(name:$0,size:size) } ?? NSFont.systemFont(ofSize:size,weight:.medium)
+    /// Galmuri11 Bold, sharp only at 12, 18 and 24 points.
+    static func font(_ wanted: CGFloat = 12) -> NSFont {
+        let size = max(6, (wanted / 6).rounded() * 6)
+        return family.flatMap { NSFont(name:$0,size:size) } ?? NSFont.systemFont(ofSize:size,weight:.medium)
     }
     static func showMenu(_ menu: NSMenu, at point: NSPoint = NSEvent.mouseLocation) {
         PixelPopup.show(menu,at:point)
@@ -25,21 +30,7 @@ enum PixelTheme {
         let bottom = view.isFlipped ? view.bounds.maxY : view.bounds.minY
         showMenu(menu,at:window.convertPoint(toScreen:view.convert(NSPoint(x:0,y:bottom),to:nil)))
     }
-    static func card(_ bounds: NSRect, picked: Bool, trying: Bool, hovered: Bool = false) {
-        let face = trying ? 0xFFE9F0 : picked ? 0xFFE6A0 : hovered ? 0xFFFFFF : 0xFFF9EC
-        func fill(_ rect: NSRect, _ color: Int) {
-            Sprites.color(color).setFill()
-            rect.insetBy(dx:2,dy:0).fill(); rect.insetBy(dx:0,dy:2).fill()
-        }
-        fill(bounds,0x4A3426)
-        let inner = NSRect(x:2,y:2,width:bounds.width-4,height:bounds.height-6)
-        fill(inner,face)
-        if trying {
-            let path=NSBezierPath(rect:inner.insetBy(dx:2,dy:2))
-            path.setLineDash([3,2],count:2,phase:0); path.lineWidth=1.5
-            Sprites.color(0xD65C7E).setStroke(); path.stroke()
-        }
-    }
+    /// A choice: a raised card, yellow when picked, dashed pink while trying on (Windows: PixelStyle.DrawCard).
     static func petCard(_ bounds: NSRect, picked: Bool, trying: Bool, hovered: Bool) {
         let face = trying ? 0xFFE9F0 : picked ? 0xFFE8A6 : hovered ? 0xFFFFFF : 0xFFF9EC
         raised(bounds, face:face, lip:2, flipped:true)
@@ -51,9 +42,8 @@ enum PixelTheme {
             outline.stroke()
         }
     }
-    static func raised(_ rect: NSRect, face: Int, lip: CGFloat, flipped: Bool, sunk: Bool = false) {
+    static func raised(_ rect: NSRect, face: Int, light: Int? = nil, shade: Int? = nil, lip: CGFloat, flipped: Bool, sunk: Bool = false, lit: Bool = false) {
         let step: CGFloat = 2
-        let ink = Sprites.color(0x4A3426)
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         if !flipped {
@@ -71,26 +61,14 @@ enum PixelTheme {
         if !sunk { notch(shell.offsetBy(dx:0,dy:lip)) }
         notch(shell)
         let inner = shell.insetBy(dx:step,dy:step)
-        let paint = Sprites.color(face)
+        let plain = Sprites.color(face), paint = lit ? plain.blended(withFraction:0.25,of:.white) ?? plain : plain
         paint.setFill(); inner.fill()
-        (paint.blended(withFraction:0.6,of:.white) ?? paint).setFill()
+        (light.map { Sprites.color($0) } ?? paint.blended(withFraction:0.6,of:.white) ?? paint).setFill()
         NSRect(x:inner.minX,y:inner.minY,width:inner.width-step,height:step).fill()
         NSRect(x:inner.minX,y:inner.minY,width:step,height:inner.height-step).fill()
-        (paint.blended(withFraction:0.12,of:ink) ?? paint).setFill()
+        (shade.map { Sprites.color($0) } ?? paint.blended(withFraction:0.12,of:ink) ?? paint).setFill()
         NSRect(x:inner.minX+step,y:inner.maxY-step,width:inner.width-step,height:step).fill()
         NSRect(x:inner.maxX-step,y:inner.minY+step,width:step,height:inner.height-step).fill()
-    }
-    static func button(_ rect: NSRect, active: Bool, pressed: Bool, enabled: Bool) {
-        let face = enabled ? active ? 0xFFCB4C : 0xFFF9EC : 0xE3D8C2
-        let box = rect.insetBy(dx:1,dy:1)
-        Sprites.color(0x4A3426).setFill()
-        NSRect(x:box.minX+2,y:box.minY,width:max(0,box.width-4),height:box.height).fill()
-        NSRect(x:box.minX,y:box.minY+2,width:box.width,height:max(0,box.height-4)).fill()
-        Sprites.color(face).setFill(); box.insetBy(dx:2,dy:2).fill()
-        Sprites.color(pressed ? 0xD29C66 : 0xFFFFFF).setFill()
-        NSRect(x:box.minX+2,y:box.minY+2,width:box.width-4,height:2).fill()
-        Sprites.color(0xD29C66).setFill()
-        NSRect(x:box.minX+2,y:box.maxY-4,width:box.width-4,height:2).fill()
     }
 }
 
@@ -122,7 +100,7 @@ private final class PixelPopup {
         let available = screen.visibleFrame
         let rows = items.map { PixelMenuRow($0) }
         let width = min(available.width, max(156, rows.map(\.requiredWidth).max() ?? 0))
-        let height = rows.reduce(CGFloat(0)) { $0 + $1.rowHeight } + 4
+        let height = rows.reduce(CGFloat(0)) { $0 + $1.rowHeight } + 8
         let visibleHeight = min(height, available.height)
         let preferredX = point.x + width > available.maxX ? (leftOf ?? point.x) - width : point.x
         let x = max(available.minX,min(preferredX,available.maxX-width))
@@ -130,14 +108,15 @@ private final class PixelPopup {
         let frame = NSRect(x:x,y:y,width:width,height:visibleHeight)
         let panel = NSPanel(contentRect:frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         panel.isReleasedWhenClosed = false; panel.level = .popUpMenu; panel.hasShadow = true
+        panel.worksWhenModal = true // a drop-down inside 캐릭터 꾸미기, which runs modally
         panel.backgroundColor = Sprites.color(0x4A3426)
-        let scroll = NSScrollView(frame:NSRect(x:1,y:1,width:width-2,height:visibleHeight-2))
+        let scroll = NSScrollView(frame:NSRect(x:2,y:2,width:width-4,height:visibleHeight-4))
         scroll.drawsBackground = true; scroll.backgroundColor = Sprites.color(0xFFF9EC)
         scroll.hasVerticalScroller = height > visibleHeight
-        let document = FlippedView(frame:NSRect(x:0,y:0,width:scroll.contentSize.width,height:height-2))
+        let document = FlippedView(frame:NSRect(x:0,y:0,width:scroll.contentSize.width,height:height-4))
         scroll.documentView = document
         let depth = levels.count
-        var top: CGFloat = 1
+        var top: CGFloat = 2
         for (index,row) in rows.enumerated() {
             row.frame = NSRect(x:0,y:top,width:document.bounds.width,height:row.rowHeight)
             top += row.rowHeight
@@ -233,7 +212,7 @@ private final class PixelMenuRow: NSView {
         let flags: [(NSEvent.ModifierFlags,String)] = [(.control,"⌃"),(.option,"⌥"),(.shift,"⇧"),(.command,"⌘")]
         return flags.filter { item.keyEquivalentModifierMask.contains($0.0) }.map { $0.1 }.joined() + item.keyEquivalent.uppercased()
     }
-    var requiredWidth: CGFloat { ceil(textWidth(item.title,PixelTheme.smallFont(13))) + ceil(textWidth(tail,.systemFont(ofSize:12))) + 57 }
+    var requiredWidth: CGFloat { ceil(textWidth(item.title,PixelTheme.smallFont(15))) + ceil(textWidth(tail,.systemFont(ofSize:12))) + 60 }
     init(_ item: NSMenuItem) {
         self.item = item
         super.init(frame:.zero)
@@ -261,14 +240,11 @@ private final class PixelMenuRow: NSView {
         }
         if highlighted {
             ink.setFill(); bounds.insetBy(dx:1,dy:0).fill()
-            Sprites.color(0xFFE6A0).setFill(); bounds.insetBy(dx:2,dy:1).fill()
+            PixelTheme.picked.setFill(); bounds.insetBy(dx:2,dy:1).fill()
         }
         let paint = selectable ? ink : muted
         let tailWidth = ceil(textWidth(tail,.systemFont(ofSize:12))) + 10
-        let style = NSMutableParagraphStyle(); style.lineBreakMode = .byTruncatingTail
-        let font = PixelTheme.smallFont(13)
-        (item.title as NSString).draw(in:NSRect(x:31,y:5,width:max(0,bounds.width-36-tailWidth),height:20),
-            withAttributes:[.font:font,.foregroundColor:paint,.paragraphStyle:style])
+        drawLine(item.title,font:PixelTheme.smallFont(15),color:paint,in:NSRect(x:31,y:0,width:max(0,bounds.width-36-tailWidth),height:bounds.height),align:.left)
         if item.state != .off { drawLine(item.state == .mixed ? "–" : "✓",font:.systemFont(ofSize:13),color:paint,in:NSRect(x:0,y:0,width:24,height:26)) }
         drawLine(tail,font:.systemFont(ofSize:12),color:paint,in:NSRect(x:bounds.width-tailWidth,y:0,width:tailWidth-5,height:26),align:.right)
     }
@@ -286,35 +262,5 @@ final class PixelWoodBar: NSView {
                 NSRect(x:x,y:y,width:13,height:1).fill()
             }
         }
-    }
-}
-
-class PixelButton: NSButton {
-    var pixelFace = true
-    var raisedLip: CGFloat?
-    var raisedFace = 0xFFF6E2
-    override var intrinsicContentSize: NSSize {
-        guard pixelFace else { return super.intrinsicContentSize }
-        let width = ceil((title as NSString).size(withAttributes:[.font:PixelTheme.font()]).width) + 18
-        return NSSize(width:max(width,super.intrinsicContentSize.width),height:max(26,super.intrinsicContentSize.height))
-    }
-    override func sizeToFit() {
-        super.sizeToFit()
-        if pixelFace { setFrameSize(intrinsicContentSize) }
-    }
-    override func draw(_ dirtyRect: NSRect) {
-        guard pixelFace && image == nil else { super.draw(dirtyRect); return }
-        let pressed = cell?.isHighlighted == true
-        let active = state == .on || keyEquivalent == "\r"
-        if let lip = raisedLip {
-            let face = isEnabled ? active ? 0xFFCB4C : raisedFace : 0xE3D8C2
-            PixelTheme.raised(bounds,face:face,lip:lip,flipped:isFlipped,sunk:pressed || !isEnabled)
-        } else { PixelTheme.button(bounds,active:active,pressed:pressed,enabled:isEnabled) }
-        let p = NSMutableParagraphStyle(); p.alignment = .center; p.lineBreakMode = .byTruncatingTail
-        let attrs: [NSAttributedString.Key:Any] = [.font:PixelTheme.font(), .foregroundColor:Sprites.color(isEnabled ? 0x4A3426 : 0xA39581), .paragraphStyle:p]
-        let text = title as NSString, h = text.size(withAttributes:attrs).height
-        let nudge = raisedLip.map { (pressed || !isEnabled ? $0 : -$0) / 2 * (isFlipped ? 1 : -1) } ?? (pressed ? 1 : 0)
-        text.draw(in:NSRect(x:4,y:floor((bounds.height-h)/2)+nudge,width:bounds.width-8,height:h+1),withAttributes:attrs)
-        if window?.firstResponder === self { NSColor.keyboardFocusIndicatorColor.setStroke(); NSBezierPath(rect:bounds.insetBy(dx:4,dy:4)).stroke() }
     }
 }

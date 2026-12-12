@@ -792,7 +792,7 @@ final class PetWindow: NSPanel {
                 let seed = Self.seatSeed(seat)
                 let seatBlend = blendOf(i).track(pose, animationSeconds * 4)
                 Sprites.draw(pose, seat.look, left: x, top: floorY, scale: scale,
-                             decor: Sprites.Decor(drink: seat.drink, laptop: seat.laptop, seed: seed, lit: lit, away: !seat.here || arriving >= 0, packed: leavingTicks[i] >= 4 || arriving >= 4, minutes: seat.here ? seat.minutes : -1, studying: seat.here && !seat.dozing), from: seatBlend.from, blend: seatBlend.blend, breath: Routine.breathing(frameCount, seed: seed), blink: Routine.blinking(frameCount, seed: seed))
+                             decor: Sprites.Decor(drink: seat.drink, laptop: seat.laptop, seed: seed, lit: lit, away: !seat.here || arriving >= 0, packed: leavingTicks[i] >= 4 || arriving >= 4, minutes: seat.here ? seat.minutes : -1, studying: seat.here && !seat.dozing, still: focus), from: seatBlend.from, blend: seatBlend.blend, breath: Routine.breathing(frameCount, seed: seed), blink: Routine.blinking(frameCount, seed: seed))
                 if cheered && outgoingRetort.isEmpty && !FriendInteractions.noFlames(outgoingText) { Sprites.drawFlameEyes(left: x, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
                 if !gone && leavingTicks[i] < 0 && arriving < 0 { effects.append((x, row, seatMoment(seat), Routine.momentPhase(animationSeconds * 4, seed: seed))) }
                 drawNameplate(seat.name, deskX: x, custom: seat.look.customization)
@@ -812,7 +812,7 @@ final class PetWindow: NSPanel {
                 if myLamp { lamps.append(myX); Sprites.drawLampGlow(left: myX, top: floorY, scale: scale, lamp: look.customization?.value("lamp") ?? 0, night: night) }
                 let myBlend = blendOf(-1).track(shownPose, animationSeconds * 4)
                 Sprites.draw(shownPose, mood == .leaving ? departureLook ?? look : look, left: myX, top: floorY, scale: scale, alert: tapping && !pat, lift: tap && !pat ? 1 : 0,
-                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
+                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0, still: focus), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
                 if cheering && visitTick >= 6 && visitTick <= 16 && mood == .studying && !outgoing && !visitText.contains("업데이트") && visitRetort.isEmpty && !FriendInteractions.noFlames(visitText) { Sprites.drawFlameEyes(left: myX, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
                 // The tapping arm goes over my pet, or only a stub of it would show.
                 if tapping {
@@ -960,8 +960,8 @@ final class PetWindow: NSPanel {
         let y = baseFloor + CGFloat(rowOf(hoveredCell)) * rowDrop + 30 * scale
         for (index, label) in labels.enumerated() {
             let rect = NSRect(x:x,y:y,width:widths[index],height:6 * scale)
-            PixelTheme.button(rect,active:hoveredQuick == index,pressed:false,enabled:true)
-            drawLine(label,font:font,color:PetWindow.ink,in:rect)
+            PixelTheme.raised(rect,face:hoveredQuick == index ? 0xFFCB4C : 0xFFF6E2,lip:2,flipped:true)
+            drawLine(label,font:font,color:PetWindow.ink,in:rect.offsetBy(dx:0,dy:-1))
             quickHits.append(rect); x += widths[index] + scale
         }
     }

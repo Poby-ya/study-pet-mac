@@ -4,14 +4,17 @@ import UniformTypeIdentifiers
 /// The record book, in the planner's colours, like StatsWindow.cs: a chalkboard with today, this week,
 /// this month and the streak; then time per subject, the last 30 days, the last 12 months, and the
 /// recent stretches, where one left running too long can be shortened or removed.
-final class StatsWindow: NSWindow {
-    static let paper = Sprites.color(0xFFFBF2), card = NSColor.white, cardEdge = Sprites.color(0xEADFCB), ink = Sprites.color(0x3A2E39)
+final class StatsWindow: NSWindow, NSTabViewDelegate {
+    static let card = NSColor.white, ink = PixelTheme.ink
     static let pencil = Sprites.color(0x8A8088), grid = Sprites.color(0xEFE6D6), board = Sprites.color(0x2F5D50), chalk = Sprites.color(0xEEF2E6)
     static let chalkFaint = Sprites.color(0xB9CDBF), woodDark = Sprites.color(0x8B5E3C), today = Sprites.color(0xE2574C), todayColumn = Sprites.color(0xFFF4BF), longRow = Sprites.color(0xFFE1DC)
     /// Longer than this, a stretch was most likely left running.
     static let long: TimeInterval = 4 * 3600
 
     let tabs = NSTabView()
+    private var pills: [ClosureButton] = [], periods: [ClosureButton] = []
+    private var recent: [Segment] = []
+    private var table: PixelTable!
     private var segments: [Segment]
     private var daily: [Date: [String: Double]]
     private var colors: [String: NSColor] = [:]
@@ -41,37 +44,43 @@ final class StatsWindow: NSWindow {
         let weekday = calendar.component(.weekday, from: today)
         let week = calendar.date(byAdding: .day, value: -((weekday + 5) % 7), to: today)!
         let month = calendar.dateInterval(of: .month, for: today)!.start
-        title = "공부 기록"
+        title = "공부 기록 · 공부 친구"
         isReleasedWhenClosed = false
-        backgroundColor = Self.paper
+        minSize = NSSize(width: 640, height: 460)
+        dressPixel()
         // The planner's colour for each subject: its place in this month's ranking.
         let ranked = Records.ranking(segments, hidden: [], monthStart: month, count: Int.max).map(\.subject)
         colors = Dictionary(uniqueKeysWithValues: ranked.enumerated().map { ($1, Planner.spines[$0 % Planner.spines.count]) })
 
-        let content = FlippedView(frame: NSRect(x: 0, y: 0, width: 780, height: 540))
+        let size = contentView?.frame.size ?? NSSize(width: 780, height: 540), content = PixelPage(frame: NSRect(origin: .zero, size: size))
         let total = { (from: Date) in Records.duration(Records.minutes(self.daily, from: from, to: self.until)) }
         let streak = Records.streak(daily, today: today)
         let header = Board(cells: [("오늘", total(today)), ("이번 주", total(week)), ("이번 달", total(month)), ("연속", streak > 0 ? "\(streak)일째" : "오늘부터 !")])
-        header.frame = NSRect(x: 12, y: 10, width: 756, height: 66)
+        header.frame = NSRect(x: 12, y: 10, width: size.width - 24, height: 70)
         header.autoresizingMask = [.width, .maxYMargin]
         content.addSubview(header)
+        func pillRow(_ names: [String], x: CGFloat, y: CGFloat, kind: PixelKind, in view: NSView, _ press: @escaping (Int) -> Void) -> [ClosureButton] {
+            var x = x
+            return names.enumerated().map { i, name in
+                let pill = ClosureButton(name, kind: kind) { press(i) }
+                pill.setFrameOrigin(NSPoint(x: x, y: y)); view.addSubview(pill); x = pill.frame.maxX + 6
+                return pill
+            }
+        }
+        pills = pillRow(["과목별", "일별 (30일)", "월별 (12개월)", "최근 기록"], x: 14, y: 90, kind: .normal, in: content) { [weak self] i in self?.tabs.selectTabViewItem(at: i) }
 
-        tabs.font = PixelTheme.smallFont(12)
-        tabs.frame = NSRect(x: 8, y: 84, width: 764, height: 448)
+        tabs.tabViewType = .noTabsNoBorder; tabs.delegate = self
+        tabs.frame = NSRect(x: 14, y: 130, width: size.width - 28, height: size.height - 142)
         tabs.autoresizingMask = [.width, .height]
 
         periodStarts = [today, week, month, .distantPast]
         let subjects = FlippedView(frame: NSRect(x: 0, y: 0, width: 740, height: 400))
-        let toggles = NSSegmentedControl(labels: ["오늘", "이번 주", "이번 달", "전체"], trackingMode: .selectOne,
-                                         target: self, action: #selector(periodChanged(_:)))
-        toggles.frame.origin = NSPoint(x: 8, y: 6)
-        toggles.selectedSegment = periodIndex // this week
-        donut.frame = NSRect(x: 0, y: 40, width: 740, height: 360)
+        periods = pillRow(["오늘", "이번 주", "이번 달", "전체"], x: 0, y: 2, kind: .chip, in: subjects) { [weak self] i in self?.showPeriod(i) }
+        donut.frame = NSRect(x: 0, y: 38, width: 740, height: 362)
         donut.autoresizingMask = [.width, .height]
-        subjects.addSubview(toggles)
         subjects.addSubview(donut)
         tabs.addTabViewItem(page("과목별", subjects))
-        showPeriod(periodStarts[periodIndex])
+        showPeriod(periodIndex)
 
         let days = (0..<30).map { i -> (String, Double, Bool) in
             let d = calendar.date(byAdding: .day, value: i - 29, to: today)!
@@ -93,72 +102,71 @@ final class StatsWindow: NSWindow {
         content.addSubview(tabs)
         contentView = content
         if let selected { tabs.selectTabViewItem(withIdentifier: selected) }
+        restyle()
+    }
+    func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) { restyle() }
+    private func restyle() {
+        let page = tabs.selectedTabViewItem.map(tabs.indexOfTabViewItem) ?? 0
+        for (i, pill) in pills.enumerated() { pill.state = i == page ? .on : .off }
+        for (i, pill) in periods.enumerated() { pill.state = i == periodIndex ? .on : .off }
     }
 
-    /// The last hundred finished stretches, newest first, each with its own fix buttons.
+    /// The last hundred finished stretches, newest first; the one picked can be shortened or removed.
     private func recentPage() -> NSView {
         let view = FlippedView(frame: NSRect(x: 0, y: 0, width: 740, height: 400))
-        let hint = NSTextField(wrappingLabelWithString: "4시간이 넘는 기록은 분홍색이에요. 공부를 마치고 앱을 그대로 둔 기록이라면 끝 시각을 앞당기거나 지울 수 있어요. 늘리거나 옮길 수는 없고, 지금 공부 중인 기록은 끝난 뒤에 고칠 수 있어요.")
-        hint.textColor = Self.pencil; hint.font = .systemFont(ofSize: 12)
-        hint.frame = NSRect(x: 8, y: 4, width: 724, height: 34); hint.autoresizingMask = [.width]
+        let hint = PixelTheme.label("4시간이 넘는 기록은 분홍색이에요. 앱을 그대로 둔 기록이라면 끝 시각을 앞당기거나 지울 수 있어요.\n늘리거나 옮길 수는 없고, 지금 공부 중인 기록은 끝난 뒤에 고칠 수 있어요.", color: PixelTheme.quiet, wraps: true)
+        hint.frame = NSRect(x: 2, y: 2, width: 736, height: 36); hint.autoresizingMask = [.width]
         view.addSubview(hint)
-        let rows = closed().sorted { $0.start > $1.start }.prefix(100)
-        let list = FlippedView(frame: NSRect(x: 0, y: 0, width: 720, height: max(320, CGFloat(rows.count) * 28)))
+        recent = Array(closed().sorted { $0.start > $1.start }.prefix(100))
         let date = DateFormatter(); date.locale = Locale(identifier: "ko_KR"); date.dateFormat = "M/d (E)"
         let time = DateFormatter(); time.dateFormat = "HH:mm"
         let dayTime = DateFormatter(); dayTime.dateFormat = "M/d HH:mm"
-        for (i, s) in rows.enumerated() {
-            let y = CGFloat(i) * 28
-            let long = s.end.timeIntervalSince(s.start) > Self.long
-            if long { let band = NSBox(frame: NSRect(x: 0, y: y, width: 720, height: 28)); band.boxType = .custom; band.fillColor = Self.longRow; band.borderWidth = 0; list.addSubview(band) }
+        table = PixelTable(frame: NSRect(x: 0, y: 44, width: 740, height: 314), columns: [("날짜", 110), ("과목", 170), ("시간", 250), ("길이", 140)])
+        table.autoresizingMask = [.width, .height]
+        table.marked = { [unowned self] in recent[$0].end.timeIntervalSince(recent[$0].start) > Self.long }
+        table.rows = recent.map { s in
             let ends = Calendar.current.isDate(s.start, inSameDayAs: s.end) ? time.string(from: s.end) : dayTime.string(from: s.end)
-            for (x, width, text) in [(6.0, 96.0, date.string(from: s.start)), (104, 130, s.subject), (236, 200, "\(time.string(from: s.start)) ~ \(ends)"), (438, 110, Records.duration(s.end.timeIntervalSince(s.start) / 60))] {
-                let label = NSTextField(labelWithString: text)
-                label.font = long ? .boldSystemFont(ofSize: 13) : .systemFont(ofSize: 13)
-                label.textColor = Self.ink; label.lineBreakMode = .byTruncatingTail
-                label.frame = NSRect(x: CGFloat(x), y: y + 5, width: CGFloat(width), height: 18)
-                list.addSubview(label)
-            }
-            guard edit != nil else { continue }
-            let shorten = RowButton(title: "앞당기기", target: self, action: #selector(shorten(_:))); shorten.segment = s
-            shorten.frame = NSRect(x: 552, y: y + 2, width: 82, height: 24); list.addSubview(shorten)
-            let remove = RowButton(title: "지우기", target: self, action: #selector(remove(_:))); remove.segment = s
-            remove.frame = NSRect(x: 638, y: y + 2, width: 70, height: 24); list.addSubview(remove)
+            return [date.string(from: s.start), s.subject, "\(time.string(from: s.start)) ~ \(ends)", Records.duration(s.end.timeIntervalSince(s.start) / 60)]
         }
-        let export = PixelButton(title:"CSV 내보내기…",target:self,action:#selector(exportCsv))
-        export.frame = NSRect(x:8,y:41,width:118,height:28); view.addSubview(export)
-        let folder = PixelButton(title:"폴더 열기",target:self,action:#selector(openRecordsFolder))
-        folder.frame = NSRect(x:131,y:41,width:92,height:28); view.addSubview(folder)
-        let scroll = NSScrollView(frame: NSRect(x: 8, y: 75, width: 724, height: 319))
-        scroll.documentView = list; scroll.hasVerticalScroller = true; scroll.drawsBackground = false
-        scroll.autoresizingMask = [.width, .height]
-        view.addSubview(scroll)
+        view.addSubview(table)
+        let change = ClosureButton("끝 시각 앞당기기…") { [weak self] in self?.shorten() }, erase = ClosureButton("지우기") { [weak self] in self?.remove() }
+        // Grey buttons say why they are grey.
+        let why = PixelTheme.label("← 위에서 기록을 하나 고르면 고칠 수 있어요", color: PixelTheme.quiet)
+        table.picked = { [unowned self] in change.isEnabled = table.selected != nil && edit != nil; erase.isEnabled = change.isEnabled; why.isHidden = change.isEnabled || edit == nil }
+        table.opened = { [weak self] in self?.shorten() }
+        table.picked()
+        var x: CGFloat = 0
+        for b in [change, erase, ClosureButton("CSV 내보내기…") { [weak self] in self?.exportCsv() }, ClosureButton("폴더 열기") { [weak self] in self?.openRecordsFolder() }] {
+            b.setFrameOrigin(NSPoint(x: x, y: 366)); b.autoresizingMask = [.minYMargin]; view.addSubview(b); x = b.frame.maxX + 6
+        }
+        why.setFrameOrigin(NSPoint(x: x + 6, y: 374)); why.autoresizingMask = [.minYMargin]; view.addSubview(why)
         return view
     }
 
-    @objc private func exportCsv() {
+    private func exportCsv() {
         let save = NSSavePanel()
         save.allowedContentTypes = [.commaSeparatedText]
         save.nameFieldStringValue = "study-pet-sessions.csv"
         guard save.runModal() == .OK, let url = save.url else { return }
         do { try Records.exportCsv(closed(),to:url) }
-        catch { NSAlert(error:error).runModal() }
+        catch { PixelAlert(error:error).runModal() }
     }
 
-    @objc private func openRecordsFolder() {
+    private func openRecordsFolder() {
         do {
             try FileManager.default.createDirectory(at:Records.folder,withIntermediateDirectories:true)
             NSWorkspace.shared.open(Records.folder)
-        } catch { NSAlert(error:error).runModal() }
+        } catch { PixelAlert(error:error).runModal() }
     }
 
-    @objc private func shorten(_ sender: RowButton) {
-        guard let s = sender.segment, let edit else { return }
+    private func shorten() {
+        guard let row = table.selected, let edit else { return }
+        let s = recent[row]
         let latest = s.end.addingTimeInterval(-1)
         let picker = NSDatePicker(frame: NSRect(x: 0, y: 0, width: 200, height: 26))
         picker.datePickerStyle = .textFieldAndStepper; picker.datePickerElements = [.yearMonthDay, .hourMinute]
         picker.minDate = min(s.start.addingTimeInterval(60), latest); picker.maxDate = latest; picker.dateValue = latest
-        let alert = NSAlert()
+        let alert = PixelAlert()
         let f = DateFormatter(); f.dateFormat = "M/d HH:mm"
         alert.messageText = "\(s.subject) · \(f.string(from: s.start))에 시작한 기록을 언제 끝낸 것으로 할까요?"
         alert.informativeText = "원래 \(f.string(from: s.end))"
@@ -169,10 +177,11 @@ final class StatsWindow: NSWindow {
         reload()
     }
 
-    @objc private func remove(_ sender: RowButton) {
-        guard let s = sender.segment, let edit else { return }
+    private func remove() {
+        guard let row = table.selected, let edit else { return }
+        let s = recent[row]
         let f = DateFormatter(); f.dateFormat = "M/d HH:mm"
-        let alert = NSAlert()
+        let alert = PixelAlert()
         alert.messageText = "\(f.string(from: s.start))부터 \(Records.duration(s.end.timeIntervalSince(s.start) / 60)) 동안의 \(s.subject) 기록을 지울까요?"
         alert.addButton(withTitle: "지우기"); alert.addButton(withTitle: "취소")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
@@ -197,9 +206,9 @@ final class StatsWindow: NSWindow {
     deinit { live?.invalidate() }
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    @objc private func periodChanged(_ sender: NSSegmentedControl) { periodIndex = sender.selectedSegment; showPeriod(periodStarts[periodIndex]) }
-
-    private func showPeriod(_ from: Date) {
+    private func showPeriod(_ index: Int) {
+        periodIndex = index; restyle()
+        let from = periodStarts[index]
         var minutes: [String: Double] = [:]
         for (day, subjects) in daily where day >= from && day < until {
             for (subject, m) in subjects { minutes[subject, default: 0] += m }
@@ -223,14 +232,6 @@ final class StatsWindow: NSWindow {
     }
 }
 
-/// A button that remembers which stretch its row is.
-final class RowButton: PixelButton {
-    var segment: Segment?
-    convenience init(title: String, target: AnyObject, action: Selector) {
-        self.init(frame: .zero); self.title = title; self.target = target; self.action = action; bezelStyle = .rounded; controlSize = .small
-    }
-}
-
 final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
@@ -247,8 +248,14 @@ private final class Board: NSView {
         let cell = bounds.width / CGFloat(cells.count)
         for (i, (name, value)) in cells.enumerated() {
             let x = CGFloat(i) * cell
-            drawLine(name, font: .systemFont(ofSize: 12), color: StatsWindow.chalkFaint, in: NSRect(x: x, y: 8, width: cell, height: 18))
-            drawLine(value, font: .boldSystemFont(ofSize: 19), color: StatsWindow.chalk, in: NSRect(x: x, y: 28, width: cell, height: 28))
+            drawLine(name, font: PixelTheme.font(), color: StatsWindow.chalkFaint, in: NSRect(x: x, y: 10, width: cell, height: 18))
+            drawLine(value, font: PixelTheme.font(18), color: StatsWindow.chalk, in: NSRect(x: x, y: 32, width: cell, height: 26))
+            if value.hasSuffix("일째") { // a pixel flame beside the streak
+                let left = (x + cell / 2 + textWidth(value, PixelTheme.font(18)) / 2 + 4).rounded()
+                for (r, row) in ["..o...", "..oo..", ".oyo..", ".oyyo.", "oyyyo.", "oyyyo.", ".ooo.."].enumerated() {
+                    for (c, dot) in row.enumerated() where dot != "." { Sprites.color(dot == "o" ? 0xF07A2A : 0xFFD84A).setFill(); NSRect(x: left + CGFloat(c) * 2, y: 37 + CGFloat(r) * 2, width: 2, height: 2).fill() }
+                }
+            }
             if i > 0 { Sprites.color(0x4A7568).setFill(); NSRect(x: x, y: 12, width: 1, height: bounds.height - 24).fill() }
         }
     }
@@ -262,8 +269,7 @@ private final class Donut: NSView {
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        StatsWindow.card.setFill()
-        bounds.fill()
+        PixelTheme.frame(bounds, fill: StatsWindow.card)
         let total = slices.reduce(0) { $0 + $1.1 }
         let area = NSRect(x: 0, y: bounds.height * 0.02, width: bounds.width * 0.5, height: bounds.height * 0.96)
         let radius = min(area.width, area.height) / 2 * 0.9
@@ -281,9 +287,9 @@ private final class Donut: NSView {
             ring.fill()
             angle += sweep
         }
-        drawLine(total < 0.5 ? "기록 없음" : Records.duration(total), font: .boldSystemFont(ofSize: 19), color: StatsWindow.ink,
+        drawLine(total < 0.5 ? "기록 없음" : Records.duration(total), font: PixelTheme.font(18), color: StatsWindow.ink,
                  in: NSRect(x: center.x - radius, y: center.y - 22, width: 2 * radius, height: 28))
-        drawLine(caption, font: .systemFont(ofSize: 12), color: StatsWindow.pencil, in: NSRect(x: center.x - radius, y: center.y + 8, width: 2 * radius, height: 18))
+        drawLine(caption, font: PixelTheme.font(), color: StatsWindow.pencil, in: NSRect(x: center.x - radius, y: center.y + 8, width: 2 * radius, height: 18))
 
         let rowHeight: CGFloat = 28
         var y = max(16, bounds.midY - CGFloat(min(slices.count, 10)) * rowHeight / 2)
@@ -291,13 +297,13 @@ private final class Donut: NSView {
         for slice in slices.prefix(10) {
             slice.2.setFill()
             NSRect(x: x, y: y + 7, width: 14, height: 14).fill()
-            drawLine(slice.0, font: .boldSystemFont(ofSize: 13), color: StatsWindow.ink, in: NSRect(x: x + 22, y: y + 3, width: 160, height: 22), align: .left)
+            drawLine(slice.0, font: PixelTheme.font(), color: StatsWindow.ink, in: NSRect(x: x + 22, y: y + 3, width: 160, height: 22), align: .left)
             let percent = total > 0 ? Int((slice.1 / total * 100).rounded()) : 0
-            drawLine("\(Records.duration(slice.1))  \(percent)%", font: .systemFont(ofSize: 12), color: StatsWindow.pencil,
+            drawLine("\(Records.duration(slice.1))  \(percent)%", font: PixelTheme.font(), color: StatsWindow.pencil,
                      in: NSRect(x: x, y: y + 4, width: bounds.width - x - 20, height: 20), align: .right)
             y += rowHeight
         }
-        if slices.count > 10 { drawLine("그 밖에 \(slices.count - 10)과목", font: .systemFont(ofSize: 12), color: StatsWindow.pencil, in: NSRect(x: x + 22, y: y + 4, width: 200, height: 20), align: .left) }
+        if slices.count > 10 { drawLine("그 밖에 \(slices.count - 10)과목", font: PixelTheme.font(), color: StatsWindow.pencil, in: NSRect(x: x + 22, y: y + 4, width: 200, height: 20), align: .left) }
     }
 }
 
@@ -330,14 +336,13 @@ private final class BarChart: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        StatsWindow.card.setFill()
-        bounds.fill()
+        PixelTheme.frame(bounds, fill: StatsWindow.card)
         let plot = NSRect(x: 76, y: 34, width: bounds.width - 96, height: bounds.height - 70)
         let most = max(points.map(\.1).max() ?? 0, 30)
         let step = [15.0, 30, 60, 120, 180, 240, 300, 600, 1200, 1800, 3000, 6000].first { most / $0 <= 5 } ?? 12000
         let top = (most / step).rounded(.up) * step
         func y(_ value: Double) -> CGFloat { plot.maxY - CGFloat(value / top) * plot.height }
-        let font = NSFont.systemFont(ofSize: 11), bold = NSFont.boldSystemFont(ofSize: 11)
+        let font = PixelTheme.smallFont(), bold = PixelTheme.font()
 
         var value = 0.0
         while value <= top + 1e-9 {

@@ -14,21 +14,17 @@ private let edgeGap: CGFloat = 12
 /// cards, most studied first. Click a card to start; ✕ takes one off the list, asking whether its
 /// records go too. Clicking elsewhere or Esc closes it.
 final class Planner: NSPanel {
-    static let paper = Sprites.color(0xFFFBF2)
     static let cardEdge = Sprites.color(0xEADFCB)
-    static let track = Sprites.color(0xF1EADC)
-    static let ink = Sprites.color(0x3A2E39)
-    static let pencil = Sprites.color(0x8A8088)
-    static let stamp = Sprites.color(0xE2574C)
-    static let stampHot = Sprites.color(0xCC473D)
-    static let highlight = Sprites.color(0xFFF4BF)
+    static let track = Sprites.color(0xEADCBE)
+    static let ink = PixelTheme.ink
+    static let pencil = PixelTheme.quiet
     static let spines = [0x7AA7F5, 0x6BB596, 0xF5A9C0, 0xF2B23A, 0xB9A7E8, 0xF08A6C, 0x9DB36B, 0x65ABC4].map { Sprites.color($0) }
 
     var picked: ((String) -> Void)?
     /// The subject, and whether its study records should go too.
     var removed: ((String, Bool) -> Void)?
 
-    private let input = NSTextField()
+    private let input = PixelField(frame: .zero)
     private var subjectCards: [PaperButton] = []
     private var asking = false
     private var closing = false
@@ -47,19 +43,11 @@ final class Planner: NSPanel {
         hidesOnDeactivate = false
 
         let page = PageView(frame: NSRect(x: 0, y: 0, width: width, height: height))
-        page.wantsLayer = true
-        page.layer?.cornerRadius = 16
-        page.layer?.masksToBounds = true
         contentView = page
 
-        let start = PaperButton(frame: NSRect(x: width - pad - 76, y: boxTop, width: 76, height: boxHeight))
-        start.paint = { b in
-            (b.hover ? Planner.stampHot : Planner.stamp).setFill()
-            NSBezierPath(roundedRect: b.bounds, xRadius: 12, yRadius: 12).fill()
-            drawLine("시작!", font: .boldSystemFont(ofSize: 15), color: .white, in: b.bounds)
-        }
+        let start = ClosureButton("시작!", kind: .danger) { [weak self] in self?.pick(self?.input.stringValue ?? "") }
+        start.face = PixelTheme.font(18); start.frame = NSRect(x: width - pad - 76, y: boxTop, width: 76, height: boxHeight)
         start.setAccessibilityLabel("시작")
-        start.onClick = { [weak self] in self?.pick(self?.input.stringValue ?? "") }
         page.addSubview(start)
         let dismiss = PaperButton(frame: NSRect(x: width - 46,y: 8,width: 30,height: 30))
         dismiss.setAccessibilityLabel("공부 플래너 닫기")
@@ -70,17 +58,11 @@ final class Planner: NSPanel {
         dismiss.onClick = { [weak self] in self?.close() }
         page.addSubview(dismiss)
 
-        page.inputBox = NSRect(x: pad, y: boxTop, width: start.frame.minX - 8 - pad, height: boxHeight)
-        input.isBordered = false
-        input.drawsBackground = false
-        input.focusRingType = .none
-        input.font = .systemFont(ofSize: 16)
-        input.textColor = Planner.ink
         input.placeholderString = "새 과목 적기"
         input.cell?.sendsActionOnEndEditing = false // only Return starts; clicking away must not
         input.target = self
         input.action = #selector(enter)
-        input.frame = page.inputBox.insetBy(dx: 14, dy: (boxHeight - 24) / 2)
+        input.frame = NSRect(x: pad, y: boxTop, width: start.frame.minX - 8 - pad, height: boxHeight)
         page.addSubview(input)
 
         let scroll = NSScrollView(frame: NSRect(x: pad, y: listTop, width: width - 2 * pad, height: height - listTop - 10))
@@ -92,9 +74,7 @@ final class Planner: NSPanel {
         scroll.documentView = rows
         page.addSubview(scroll)
 
-        let nameFont = PixelTheme.font(15)
-        let timeFont = PixelTheme.font(13)
-        let smallFont = PixelTheme.smallFont(12)
+        let font = PixelTheme.font(), smallFont = PixelTheme.smallFont()
         let most = max(1, ranking.map(\.month).max() ?? 1)
         for (i, item) in ranking.enumerated() {
             let spine = Planner.spines[i % Planner.spines.count]
@@ -105,40 +85,32 @@ final class Planner: NSPanel {
             card.onClick = { [weak self] in self?.pick(item.subject) }
             card.paint = { b in
                 let struck = !b.isEnabled
-                let shape = NSBezierPath(roundedRect: b.bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
-                (!struck && b.hover ? Planner.highlight : NSColor.white).setFill()
-                shape.fill()
-                NSGraphicsContext.saveGraphicsState()
-                shape.addClip()
+                PixelTheme.frame(b.bounds, fill: !struck && (b.hover || b.window?.firstResponder === b) ? PixelTheme.picked : PixelTheme.cream)
                 (struck ? Planner.cardEdge : spine).setFill()
-                NSRect(x: 0, y: 0, width: 6, height: b.bounds.height).fill()
-                NSGraphicsContext.restoreGraphicsState()
-                Planner.cardEdge.setStroke()
-                shape.stroke()
+                NSRect(x: 2, y: 2, width: 6, height: b.bounds.height - 4).fill()
 
                 let left: CGFloat = 18
-                let timeWidth = ceil(max(textWidth(monthText, timeFont), textWidth(totalText, smallFont)))
+                let timeWidth = ceil(max(textWidth(monthText, font), textWidth(totalText, smallFont)))
                 let timeLeft = b.bounds.width - timeWidth - 12
                 let nameWidth = max(1, timeLeft - left - 10)
-                drawLine(item.subject, font: nameFont, color: struck ? Planner.pencil : Planner.ink, in: NSRect(x: left, y: 8, width: nameWidth, height: 20), align: .left, strike: struck)
-                drawLine(monthText, font: timeFont, color: struck ? Planner.pencil : Planner.ink, in: NSRect(x: timeLeft, y: 8, width: timeWidth, height: 20), align: .right)
+                drawLine(item.subject, font: font, color: struck ? Planner.pencil : Planner.ink, in: NSRect(x: left, y: 8, width: nameWidth, height: 20), align: .left, strike: struck)
+                drawLine(monthText, font: font, color: struck ? Planner.pencil : Planner.ink, in: NSRect(x: timeLeft, y: 8, width: timeWidth, height: 20), align: .right)
                 drawLine(totalText, font: smallFont, color: Planner.pencil, in: NSRect(x: timeLeft, y: b.bounds.height - 25, width: timeWidth, height: 18), align: .right)
                 if struck { return }
                 let barTop = b.bounds.height - 14
                 Planner.track.setFill()
-                NSBezierPath(roundedRect: NSRect(x: left, y: barTop, width: nameWidth, height: 5), xRadius: 2.5, yRadius: 2.5).fill()
+                NSRect(x: left, y: barTop, width: nameWidth, height: 5).fill()
                 let filled = nameWidth * CGFloat(item.month / most)
                 if filled < 1 { return }
                 spine.setFill()
-                NSBezierPath(roundedRect: NSRect(x: left, y: barTop, width: max(filled, 5), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
+                NSRect(x: left, y: barTop, width: max(filled, 5), height: 5).fill()
             }
 
             let remove = PaperButton(frame: NSRect(x: rows.bounds.width - 30, y: top, width: 30, height: rowHeight))
-            remove.hoverColor = Sprites.color(0xFFE8E5)
             remove.setAccessibilityLabel(item.subject + " 목록에서 지우기")
             remove.paint = { b in
-                if b.hover { b.hoverColor.setFill(); b.bounds.fill() }
-                drawLine("✕", font: smallFont, color: Planner.pencil, in: b.bounds)
+                if b.hover { Sprites.color(0xFFE8E5).setFill(); b.bounds.fill() }
+                drawLine("✕", font: .systemFont(ofSize: 12), color: b.hover ? PixelTheme.ink : Sprites.color(0xC9B796), in: b.bounds) // faint: a column of ✕ read as "delete everything"
             }
             remove.onClick = { [weak self, weak card, weak remove] in
                 guard let self else { return }
@@ -172,7 +144,6 @@ final class Planner: NSPanel {
         NSApp.activate(ignoringOtherApps: true)
         makeKeyAndOrderFront(nil)
         makeFirstResponder(input)
-        invalidateShadow() // follows the rounded corners
     }
 
     /// true: the records go too, false: off the list only, nil: never mind.
@@ -182,13 +153,12 @@ final class Planner: NSPanel {
             asking = false
             makeKeyAndOrderFront(nil)
         }
-        let alert = NSAlert()
+        let alert = PixelAlert()
         alert.messageText = "‘\(item.subject)’ 과목을 목록에서 뺄게요."
         alert.informativeText = "지금까지 공부한 기록(\(Records.duration(item.total)))도 지울까요?\n지운 기록은 통계에서도 사라져요."
         alert.addButton(withTitle: "목록에서만 빼기")
         alert.addButton(withTitle: "기록까지 지우기")
-        alert.addButton(withTitle: "취소").keyEquivalent = "\u{1b}"
-        alert.window.level = .modalPanel
+        alert.addButton(withTitle: "취소")
         switch alert.runModal() {
         case .alertFirstButtonReturn: return false
         case .alertSecondButtonReturn: return true
@@ -246,12 +216,10 @@ final class Planner: NSPanel {
 
 /// The page itself: the chalkboard on its wooden rail, like the one in the classroom, and the input box.
 private final class PageView: NSView {
-    var inputBox = NSRect.zero
-
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
-        Planner.paper.setFill()
+        PixelTheme.paper.setFill()
         bounds.fill()
         func fill(_ color: Int, _ rect: NSRect) { Sprites.color(color).setFill(); rect.fill() }
         fill(0x2F5D50, NSRect(x: 0, y: 0, width: bounds.width, height: boardHeight))
@@ -264,15 +232,11 @@ private final class PageView: NSView {
         let date = DateFormatter()
         date.locale = Locale(identifier: "ko_KR")
         date.dateFormat = "M월 d일 EEEE"
-        drawLine(date.string(from: Date()), font: .systemFont(ofSize: 13), color: Sprites.color(0xB9CDBF), in: NSRect(x: 18, y: 16, width: bounds.width - 36, height: 20), align: .left)
-        drawLine("오늘은 뭘 공부할까요?", font: .boldSystemFont(ofSize: 21), color: Sprites.color(0xEEF2E6), in: NSRect(x: 18, y: 40, width: bounds.width - 36, height: 32), align: .left)
+        drawLine(date.string(from: Date()), font: PixelTheme.font(), color: Sprites.color(0xB9CDBF), in: NSRect(x: 18, y: 16, width: bounds.width - 36, height: 20), align: .left)
+        drawLine("오늘은 뭘 공부할까요?", font: PixelTheme.font(24), color: Sprites.color(0xEEF2E6), in: NSRect(x: 18, y: 40, width: bounds.width - 36, height: 32), align: .left)
 
-        let box = NSBezierPath(roundedRect: inputBox.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12)
-        NSColor.white.setFill()
-        box.fill()
-        Planner.cardEdge.setStroke()
-        box.stroke()
-        drawLine("이번 달에 많이 공부한 순서예요", font: .systemFont(ofSize: 12), color: Planner.pencil, in: NSRect(x: pad, y: captionTop, width: bounds.width - 2 * pad, height: 18), align: .left)
+        PixelTheme.ink.setStroke(); let edge = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1)); edge.lineWidth = 2; edge.stroke()
+        drawLine("이번 달에 많이 공부한 순서예요", font: PixelTheme.font(), color: Planner.pencil, in: NSRect(x: pad, y: captionTop, width: bounds.width - 2 * pad, height: 18), align: .left)
     }
 }
 
@@ -280,8 +244,8 @@ private final class PaperRows: NSView {
     var empty = false
     override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
-        Planner.paper.setFill(); bounds.fill()
-        if empty { drawLine("아직 공부한 과목이 없어요. 위에 적어 보세요!", font: .systemFont(ofSize: 12), color: Planner.pencil,
+        PixelTheme.paper.setFill(); bounds.fill()
+        if empty { drawLine("아직 공부한 과목이 없어요. 위에 적어 보세요!", font: PixelTheme.font(), color: Planner.pencil,
                             in: NSRect(x: 4, y: 8, width: bounds.width - 8, height: 24), align: .left) }
     }
 }
@@ -295,7 +259,6 @@ private final class PaperButton: NSView {
     override func accessibilityPerformPress() -> Bool { if !isEnabled { return false }; onClick(); return true }
     var onClick: () -> Void = {}
     var paint: (PaperButton) -> Void = { _ in }
-    var hoverColor = Planner.highlight
     var isEnabled = true {
         didSet {
             needsDisplay = true

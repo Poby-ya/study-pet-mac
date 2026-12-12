@@ -111,6 +111,17 @@ enum SelfTest {
         save(image,out,"customization.png")
         check(!Customization.categories.contains { $0.key.lowercased().contains("sticker") },"customization: stickers are gone")
         let shared=legacy.data(shared:true)["slots"] as! [String:Any];check(shared["floor"] == nil && (shared["hat"] as! [String:Any])["locked"] == nil,"customization: shared state excludes classroom and locks")
+        // The study effect: about as much of it on each side of the head's middle (x 16 of the sitter), and still in focus mode.
+        for v in Customization.categories.first(where: { $0.key == "aura" })!.values.dropFirst() {
+            let c = Customization.legacy(basic); c.slots["aura"] = Customization.Choice(enabled: true, value: v); let look = c.legacyLook(basic)
+            let art = c.worn("aura")!, x0 = art["x"] as! Int
+            let columns = Customization.grid(art).flatMap { row in row.enumerated().filter { $0.element != "." }.map { $0.offset + x0 } }
+            check(abs(columns.filter { $0 < 16 }.count * 2 - columns.count) <= 12, "study effect \(v): balanced around the head")
+            func at(_ second: Double, _ still: Bool) -> [Int] {
+                Sprites.compose(.writeA, look, decor: Sprites.Decor(seed: 7, clock: date.addingTimeInterval(second), still: still)).flatMap { [$0.x, $0.y] }
+            }
+            check(at(0, false) != at(1, false) && at(0, true) == at(1, true), "study effect \(v): bobs while studying, holds still in focus mode")
+        }
         check(Sprites.compose(.empty,basic).first!.grid[0].count==Sprites.width,"desk: visible art matches layout width")
         check(Departure.bag(0) == (50, 28) && Departure.bag(7) == (36, 17) && Departure.bag(12) == (50, 28) && Departure.signLift(16)==0,"packing: the bag goes back on its hook and the sign ends at its resting position")
         for t in stride(from:0.0,to:16.0,by:0.02) {let a=Departure.hand(t),b=Departure.hand(t+0.02);check(abs(a.0-b.0)<1 && abs(a.1-b.1)<1,"packing: upright head and continuous hand path")}
@@ -232,7 +243,7 @@ enum SelfTest {
         if let content = appearance.contentView { content.layoutSubtreeIfNeeded(); save(capture(content),out,"appearance.png") }
         appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"표시") ?? 0)
         check(appearance.testCells.contains { $0.caption == "꽃 명패" && $0.image != nil }, "looks: the display cards render their own styles")
-        for (caption, file) in [("구름 말풍선","appearance-bubbles.png"),("꽃 명패","appearance-nameplates.png")] {
+        for (caption, file) in [("구름 말풍선","appearance-bubbles.png"),("꽃 명패","appearance-nameplates.png"),("벚꽃잎","appearance-effects.png")] {
             appearance.testCells.first { $0.caption == caption }?.run()
             if let cell = appearance.testCells.first(where: { $0.caption == caption }), let content = appearance.contentView {
                 cell.scrollToVisible(cell.bounds)
@@ -341,6 +352,25 @@ enum SelfTest {
             check(noteField.stringValue.count == 16 && input.counter.stringValue == "16/16", "input: note count reflects clipped text")
             save(capture(note.window.contentView!), out, "input-note-full.png")
         } else { check(false, "input: a limited note shows its count") }
+        func window(_ window: NSWindow, _ name: String) { window.contentView?.layoutSubtreeIfNeeded(); save(capture(window.contentView!), out, name) }
+        func alert(_ alert: PixelAlert, _ name: String) { alert.layout(); window(alert.window, name) }
+        let notes: [FriendInteractions.Received] = [(1000, "민지", "내일 같이 하자", true, "a"), (2000, "준혁", "화이팅 !", false, "b"), (3000, "민지", "다음에 또 봐", false, "a")]
+        let (inbox, list) = AppController.inboxAlert(notes)
+        check(list.sender == nil && list.selected?.at == 3000, "inbox: everyone's notes first, the newest on top")
+        alert(inbox, "received-notes.png")
+        let question = PixelAlert(); question.messageText = "민지 : 같이 공부하자 !"
+        for title in ["답장하기", "공부 시작", FriendInteractions.playMore] { question.addButton(withTitle: title) }
+        question.buttons[0].keyEquivalent = ""; question.buttons[1].keyEquivalent = "\r"
+        alert(question, "input-answer.png")
+        window(DeviceLinkWindow(connected: {}, finishForLink: { false }), "pixel-device-link.png")
+        if let nowhere = Invite.parse("http://127.0.0.1:9/rooms/selftest00000000") {
+            let room = Room(invite: nowhere, me: "me", token: { "" }, followSeat: false, listenToRoom: false)
+            let chat = ChatWindow(room, "me", "me", "friend", "민지", "sid", Int64(Date().timeIntervalSince1970 * 1000), nickname: "지우")
+            chat.receive(["meta": ["sid": "sid", "start": NSNumber(value: Int64(Date().timeIntervalSince1970 * 1000))], "mail": ["friend": ["a": ["sid": "sid", "text": "오늘 몇 시까지 해 ?", "at": 1] as [String: Any]]]])
+            chat.line(mine: true, "10시까지 !"); chat.line(mine: false, "그럼 나도 그때까지 같이 있을게. 끝나고 편의점 가자")
+            window(chat, "pixel-chat.png")
+            room.dispose()
+        } else { check(false, "chat: the self-test's own address reads") }
         let (join, _) = AppController.joinAlert(["공부왕", "홍길동", "포비"])
         join.layout()
         save(capture(join.window.contentView!), out, "guide-join.png")
@@ -1179,11 +1209,14 @@ enum SelfTest {
         return NSBitmapImageRep(cgImage: cg.makeImage()!)
     }
 
-    private static func capture(_ view: NSView, background: NSColor = .windowBackgroundColor) -> NSBitmapImageRep {
+    private static func capture(_ view: NSView, background: NSColor = PixelTheme.paper) -> NSBitmapImageRep {
         view.layoutSubtreeIfNeeded()
-        let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+        // Twice the points, as a Retina screen shows it: the runner's own screen is not one.
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width) * 2, pixelsHigh: Int(view.bounds.height) * 2, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        rep.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: rep)
-        // Native content views are transparent; include the window's backing colour.
+        // A content view may be clear; include the window's backing colour.
         let cg = CGContext(data: nil, width: rep.pixelsWide, height: rep.pixelsHigh, bitsPerComponent: 8, bytesPerRow: 0,
                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         let rect = CGRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh)

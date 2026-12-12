@@ -825,24 +825,6 @@ final class AppController: NSObject, NSMenuDelegate {
     private var awayMinutes: Int { (try? Records.load()).map { Records.minutesSinceLast($0, now: Date()) } ?? 0 }
 
     @discardableResult
-    /// The D-day in the chalkboard's corner, kept on this device only.
-    @objc private func askDday() {
-        let current = Settings.get("dday").components(separatedBy: "|")
-        var text = current.count == 2 ? current[0] + " " + current[1] : ""
-        var prompt = "칠판 오른쪽 위에 보일 날을 적어 주세요. 이 기기에만 저장돼요.\n방장이 그 방의 D-day를 정했으면 그 방 칠판에는 그게 보여요.\n예: 기말 12/23, 수능 2026-11-19  (지우려면 비워 두세요)"
-        while true {
-            let alert = NSAlert(); alert.messageText = "칠판 D-day"; alert.informativeText = prompt
-            alert.addButton(withTitle: "확인"); alert.addButton(withTitle: "취소")
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24)); field.stringValue = text
-            alert.accessoryView = field; alert.window.initialFirstResponder = field
-            NSApp.activate(ignoringOtherApps: true)
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-            text = field.stringValue
-            if let value = PetWindow.parseDday(text, today: Date()) { safely("D-day 저장") { try Settings.set("dday", value) }; pet.redraw(); return }
-            prompt = "날짜를 읽지 못했어요. 이름 뒤에 월/일을 적어 주세요.\n예: 기말 12/23"
-        }
-    }
-
     @objc private func askNickname() -> Bool {
         let name = Room.cleanName(ask("친구들에게 보일 이름을 정해 주세요. (\(Room.maxNameLength)자까지)", title: "닉네임", value: nickname))
         if name.isEmpty { return false }
@@ -912,27 +894,21 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     /// The join form's window; the self-test draws it for the install guide too.
-    static func joinAlert(_ values: [String]) -> (NSAlert, [NSTextField]) {
-        let alert = NSAlert()
+    static func joinAlert(_ values: [String]) -> (PixelAlert, [NSTextField]) {
+        let alert = PixelAlert()
         alert.messageText = "방에 들어가기"
         alert.informativeText = "방장이 확인하고 승인하면 들어갈 수 있어요.\n이름은 방장만 보고, 승인·거절이 정해지면 지워져요."
         alert.addButton(withTitle: "요청 보내기")
         alert.addButton(withTitle: "취소")
         let labels = ["닉네임", "이름", "추천인"]
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
+        let form = FlippedView(frame: NSRect(x: 0, y: 0, width: 330, height: 3 * 38 - 6))
         let fields = labels.indices.map { i -> NSTextField in
-            let field = NSTextField(string: values[i])
-            field.placeholderString = labels[i]
-            field.widthAnchor.constraint(equalToConstant: 260).isActive = true
-            let row = NSStackView(views: [NSTextField(labelWithString: labels[i]), field])
-            row.views[0].widthAnchor.constraint(equalToConstant: 50).isActive = true
-            stack.addArrangedSubview(row)
+            let label = PixelTheme.label(labels[i]); label.setFrameOrigin(NSPoint(x: 0, y: CGFloat(i) * 38 + 8)); form.addSubview(label)
+            let field = PixelField(frame: NSRect(x: 60, y: CGFloat(i) * 38, width: 270, height: 32))
+            field.stringValue = values[i]; field.placeholderString = labels[i]; form.addSubview(field)
             return field
         }
-        stack.frame = NSRect(x: 0, y: 0, width: 320, height: 90)
-        alert.accessoryView = stack
+        alert.accessoryView = form
         alert.window.initialFirstResponder = fields[0]
         return (alert, fields)
     }
@@ -1026,7 +1002,8 @@ final class AppController: NSObject, NSMenuDelegate {
         if classroomWindow == nil {
             classroomWindow = ClassroomWindow(current: { [unowned self] in self.classroomNow },
                                               describe: { [unowned self] id in self.findMember(id).map { "\($0.name)\n\(self.friendStatus($0))" } ?? "" },
-                                              choices: { [unowned self] cell in self.seatChoices(cell) }, setLayout: { [unowned self] in self.switchLayout($0) })
+                                              choices: { [unowned self] cell in self.seatChoices(cell) }, setLayout: { [unowned self] in self.switchLayout($0) },
+                                              lookOf: { [unowned self] id in id == Classroom.me ? self.pet.look : self.findMember(id)?.look })
         }
         classroomWindow?.rebuild()
         NSApp.activate(ignoringOtherApps: true)
@@ -1150,16 +1127,18 @@ final class AppController: NSObject, NSMenuDelegate {
     private func openNextNote() {
         if let i = inbox.firstIndex(where: { $0.at == openNoteKey.at && $0.from == openNoteKey.from && $0.text == openNoteKey.text }) , let next = inbox.indices.dropFirst(i + 1).first(where: { noteSender == nil || senderKey(inbox[$0]) == noteSender }) { openNote(next, sender: noteSender) }
     }
-    @objc private func showInbox() {
-        let notes = inbox
-        let alert = NSAlert()
-        alert.messageText = "받은 쪽지"
+    /// 받은 쪽지's window; the self-test draws it.
+    static func inboxAlert(_ notes: [FriendInteractions.Received]) -> (PixelAlert, InboxList) {
+        let alert = PixelAlert(), panel = InboxList(notes)
+        alert.messageText = "받은 쪽지"; alert.accessoryView = panel
         let open = alert.addButton(withTitle: "쪽지 열기")
         alert.addButton(withTitle: "닫기")
-        let panel = InboxList(notes)
-        alert.accessoryView = panel
         open.isEnabled = !notes.isEmpty
-        panel.open = { open.performClick(nil) }
+        panel.open = { [weak open] in open?.performClick(nil) }
+        return (alert, panel)
+    }
+    @objc private func showInbox() {
+        let (alert, panel) = Self.inboxAlert(inbox)
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn, let n = panel.selected,
               let i = inbox.firstIndex(where: { $0.at == n.at && $0.from == n.from && $0.id == n.id && $0.text == n.text }) else { return }
@@ -1197,7 +1176,7 @@ final class AppController: NSObject, NSMenuDelegate {
             invitePromptOpen = true
             defer { invitePromptOpen = false }
             let taken = now.cells.indices.filter { findMember(now.cells[$0]) != nil }
-            let alert = NSAlert()
+            let alert = PixelAlert()
             alert.messageText = "\(friend.name) · 누구 자리에 앉힐까요?"
             alert.informativeText = "그 자리에 있던 친구는 자리에서 빠져요."
             for i in taken { alert.addButton(withTitle: "\(findMember(now.cells[i])?.name ?? "") 대신") }
@@ -1337,7 +1316,7 @@ final class AppController: NSObject, NSMenuDelegate {
             defer { self.invitePromptOpen = false }
             if self.quitting { return }
             let friend = self.members.first(where: { $0.id == poke.from })
-            let alert = NSAlert()
+            let alert = PixelAlert()
             alert.messageText = "\(poke.name) : \(poke.message)" + (poke.missed ? "\n" + Room.missedNote(poke.at, now: Date()) : "")
             for title in ["답장하기", "공부 시작", FriendInteractions.playMore] { alert.addButton(withTitle: title) }
             alert.buttons[0].keyEquivalent = ""
@@ -1533,7 +1512,7 @@ final class AppController: NSObject, NSMenuDelegate {
     }
     private func finishForLink() -> Bool {
         if deviceSync != nil || state == .off { return true }
-        let prompt = NSAlert()
+        let prompt = PixelAlert()
         prompt.messageText = "공부를 마친 뒤 연결할 수 있어요. 지금 공부를 마치겠습니까?"
         prompt.addButton(withTitle: "공부 마치고 연결"); prompt.addButton(withTitle: "취소")
         guard prompt.runModal() == .alertFirstButtonReturn else { return false }
@@ -1750,7 +1729,7 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     private func alert(_ text: String) {
-        let alert = NSAlert()
+        let alert = PixelAlert()
         alert.messageText = "공부 친구"
         alert.informativeText = text
         NSApp.activate(ignoringOtherApps: true)
@@ -1766,14 +1745,14 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     /// A one-line question's window; the self-test draws the invite one for the install guide.
-    static func askAlert(_ prompt: String, title: String, value: String, maxLength: Int = 0) -> (NSAlert, NSTextField) {
-        let alert = NSAlert()
+    static func askAlert(_ prompt: String, title: String, value: String, maxLength: Int = 0) -> (PixelAlert, NSTextField) {
+        let alert = PixelAlert()
         alert.messageText = title
         alert.informativeText = prompt
         let send = alert.addButton(withTitle: title == "쪽지 남기기" ? "보내기" : "확인")
         send.keyEquivalent = "\r"
         alert.addButton(withTitle: "취소")
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 360, height: 24))
+        let field = PixelField(frame: NSRect(x: 0, y: 0, width: 360, height: 32))
         field.stringValue = value
         if maxLength > 0 { alert.accessoryView = LimitedInput(field, max: maxLength) }
         else { alert.accessoryView = field }
@@ -1789,10 +1768,10 @@ final class LimitedInput: NSView, NSTextFieldDelegate {
 
     init(_ field: NSTextField, max: Int) {
         self.max = max
-        super.init(frame: NSRect(x: 0, y: 0, width: field.frame.width, height: field.frame.height + 16))
-        counter.frame = NSRect(x: 0, y: field.frame.maxY + 2, width: field.frame.width, height: 14)
+        super.init(frame: NSRect(x: 0, y: 0, width: field.frame.width, height: field.frame.height + 18))
+        counter.frame = NSRect(x: 0, y: field.frame.maxY + 2, width: field.frame.width, height: 16)
         counter.alignment = .right
-        counter.font = PixelTheme.smallFont()
+        counter.font = PixelTheme.font()
         counter.textColor = Sprites.color(0xA75918)
         counter.setAccessibilityLabel("글자 수")
         field.delegate = self
@@ -1843,51 +1822,36 @@ final class Hotkeys {
     }
 }
 
-private final class InboxList: NSView, NSTableViewDataSource, NSTableViewDelegate {
+/// 받은 쪽지: who wrote them in a drop-down, the notes under it, newest first.
+final class InboxList: NSView {
     typealias Note = FriendInteractions.Received
     private let notes: [Note]
-    private let filter = NSPopUpButton()
-    private let table = NSTableView()
+    private let filter = PixelPopUp(frame: NSRect(x: 0, y: 0, width: 392, height: 32), pullsDown: false)
+    private let table = PixelTable(frame: NSRect(x: 0, y: 40, width: 392, height: 222), columns: [("", 380)])
+    private let empty = PixelTheme.label("최근 7일 동안 받은 쪽지가 없어요", color: PixelTheme.quiet)
     private var visibleNotes: [Note] = []
+    private let senders: [(key: String, name: String)]
     var open: (() -> Void)?
-    var selected: Note? { visibleNotes.indices.contains(table.selectedRow) ? visibleNotes[table.selectedRow] : nil }
-    var sender: String? { filter.selectedItem?.representedObject as? String }
+    var selected: Note? { table.selected.map { visibleNotes[$0] } }
+    var sender: String? { filter.indexOfSelectedItem > 0 ? senders[filter.indexOfSelectedItem - 1].key : nil }
     private static func key(_ n: Note) -> String { n.id.isEmpty ? "name/" + n.from : "id/" + n.id }
+    override var isFlipped: Bool { true }
 
     init(_ notes: [Note]) {
         self.notes = notes
-        super.init(frame: NSRect(x:0,y:0,width:372,height:246))
-        filter.frame = NSRect(x:0,y:214,width:372,height:28)
-        filter.addItem(withTitle:"전체")
-        for group in Dictionary(grouping:notes,by:Self.key).values.sorted(by: { $0.last!.from < $1.last!.from }) {
-            guard let n = group.last else { continue }
-            let item = NSMenuItem(title:n.from,action:nil,keyEquivalent:"")
-            item.representedObject = Self.key(n); filter.menu?.addItem(item)
-        }
-        filter.target = self; filter.action = #selector(reloadRows); addSubview(filter)
-        let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:372,height:208))
-        scroll.hasVerticalScroller = true
-        let column = NSTableColumn(identifier:NSUserInterfaceItemIdentifier("note"))
-        column.width = 350; table.addTableColumn(column); table.headerView = nil
-        table.delegate = self; table.dataSource = self; table.rowHeight = 27
-        table.target = self; table.doubleAction = #selector(openRow)
-        scroll.documentView = table; addSubview(scroll); reloadRows()
-        if notes.isEmpty {
-            let empty = NSTextField(labelWithString:"최근 7일 동안 받은 쪽지가 없어요")
-            empty.alignment = .center; empty.frame = NSRect(x:0,y:90,width:372,height:24); addSubview(empty)
-        }
+        senders = Dictionary(grouping: notes, by: Self.key).map { (key: $0.key, name: $0.value.last!.from) }.sorted { $0.name < $1.name }
+        super.init(frame: NSRect(x: 0, y: 0, width: 392, height: 262))
+        filter.addItem(withTitle: "전체")
+        for s in senders { filter.menu?.addItem(NSMenuItem(title: s.name, action: nil, keyEquivalent: "")) } // not addItem(withTitle:), which merges two friends of one name
+        filter.setAccessibilityLabel("보낸 사람"); filter.target = self; filter.action = #selector(reloadRows); addSubview(filter)
+        table.opened = { [weak self] in self?.open?() }; addSubview(table)
+        empty.setFrameOrigin(NSPoint(x: ((392 - empty.frame.width) / 2).rounded(), y: 142)); empty.isHidden = !notes.isEmpty; addSubview(empty)
+        reloadRows()
     }
     required init?(coder: NSCoder) { nil }
     @objc private func reloadRows() {
         visibleNotes = notes.reversed().filter { sender == nil || Self.key($0) == sender }
-        table.reloadData()
-        if !visibleNotes.isEmpty { table.selectRowIndexes(IndexSet(integer:0),byExtendingSelection:false) }
-    }
-    @objc private func openRow() { if table.clickedRow >= 0 { open?() } }
-    func numberOfRows(in tableView: NSTableView) -> Int { visibleNotes.count }
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let n = visibleNotes[row]
-        let label = NSTextField(labelWithString:"\(n.read ? "" : "● ")\(n.from)   \(n.text)")
-        label.font = PixelTheme.font(13); label.lineBreakMode = .byTruncatingTail; return label
+        table.rows = visibleNotes.map { ["\($0.read ? "" : "● ")\($0.from)   \($0.text)"] }
+        if !visibleNotes.isEmpty { table.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
     }
 }
