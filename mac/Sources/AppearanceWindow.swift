@@ -94,12 +94,12 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         scroll.documentView = body; root.addSubview(scroll); root.addSubview(pinned)
         let footer = NSBox(frame: NSRect(x: 0, y: height - 52, width: width, height: 52)); footer.boxType = .custom; footer.borderWidth = 0; footer.fillColor = Sprites.color(0xFBF4E6); root.addSubview(footer)
         let cancel = ClosureButton("취소") { NSApp.stopModal() }; cancel.keyEquivalent = "\u{1b}"
-        let reset = ClosureButton("원래 옷으로") { [weak self] in
+        let reset = ClosureButton("원래대로") { [weak self] in
             guard let self else { return }
             custom = original.copy(); values = originalValues; ribbon = originalRibbon; rebuild()
         }
         applyButton = ClosureButton("적용") { [weak self] in self?.apply() }
-        applyButton.frame.size.width = 176 // room for ★12,300에 사서 입히기
+        applyButton.frame.size.width = 176 // room for ★12,300에 사서 적용
         var x = width - 12
         for b in [cancel, applyButton!, reset] { x -= b.frame.width; b.frame.origin = NSPoint(x: x, y: height - 42); x -= 8; root.addSubview(b) }
         status.frame = NSRect(x: 16, y: height - 46, width: x - 16, height: 38); root.addSubview(status)
@@ -161,7 +161,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         var y: CGFloat = 8
         hand.isHidden = group != "character"; skin.isHidden = hand.isHidden
         hand.selectItem(at:values[10]); skin.selectItem(at:[1,0,2,3].firstIndex(of:values[7]) ?? 0)
-        if group == "character" {
+        do {
             let owned = ClosureButton("보유만 보기",checkbox:true,on:ownedOnly) { [weak self] in self?.ownedOnly.toggle(); self?.rebuild() }
             owned.setAccessibilityLabel("보유만 보기")
             owned.frame.origin = NSPoint(x:width-owned.frame.width-12,y:y); owned.setAccessibilityHelp("별로 산 것과 무료인 것만 보여요"); pinned.addSubview(owned)
@@ -175,7 +175,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
                 self?.part = n; self?.detail = String(firstKey.prefix { !$0.isNumber }); self?.rebuild()
             }
             chip.state = i == part ? .on : .off
-            if x + chip.frame.width > width - (group == "character" ? 130 : 16) { x = 16; y += 32 }
+            if x + chip.frame.width > width - 130 { x = 16; y += 32 }
             chip.frame.origin = NSPoint(x: x, y: y); pinned.addSubview(chip); x += chip.frame.width + 4
         }
         y += 34
@@ -189,22 +189,27 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         let columns = max(1, Int((available + 8) / 106))
         let cellSize = NSSize(width:floor((available + 8) / CGFloat(columns)) - 8,height:108)
         for section in sections {
+            if group == "desk", section.options.last?.key?.hasPrefix("cup") == true {
+                let hint = PixelTheme.label("과목을 바꾸면 기본·보유 음료가 랜덤으로 나와요.")
+                hint.frame = NSRect(x: 16, y: y + 2, width: width - 32, height: 22)
+                body.addSubview(hint); y += 28
+            }
             if sections.count > 1 {
                 let heading = PixelTheme.label(section.title)
                 heading.frame = NSRect(x:16,y:y+3,width:width-32,height:20); body.addSubview(heading); y += 26
             }
             let options = section.options.filter { option in
-                guard group == "character", ownedOnly, let key = option.key else { return true }
+                guard ownedOnly, let key = option.key else { return true }
                 return LookShop.price(key) == 0 || have.contains(key)
             }
             for (i, o) in options.enumerated() {
                 let price = o.key.map(LookShop.price) ?? 0, owned = price == 0 || have.contains(o.key!)
                 let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % columns) * (cellSize.width + 8), y: y + CGFloat(i / columns) * (cellSize.height + 8), width: cellSize.width, height: cellSize.height))
                 cell.caption = o.title; cell.image = thumb(o, sectionKey:section.options.last?.key); cell.worn = o.worn()
-                cell.note = cell.worn ? (owned ? "✓ 착용 중" : "입어 보는 중") : owned ? (price == 0 ? "무료" : "보유") : AnimalShop.star + price.formatted()
+                cell.note = cell.worn ? (owned ? "✓ 사용 중" : "미리 보는 중") : owned ? (price == 0 ? "무료" : "보유") : AnimalShop.star + price.formatted()
                 if let key = o.key {
-                    if cell.worn && !originallyWorn.contains(key) { cell.note = owned ? "✓ 선택함" : "입어 보는 중" }
-                    else if !cell.worn && originallyWorn.contains(key) { cell.note = "원래 착용" }
+                    if cell.worn && !originallyWorn.contains(key) { cell.note = owned ? "✓ 선택함" : "미리 보는 중" }
+                    else if !cell.worn && originallyWorn.contains(key) { cell.note = "현재 사용" }
                 }
                 cell.trying = cell.worn && !owned
                 let choice = o, detailKey = o.key ?? section.options.last?.key ?? ""
@@ -218,11 +223,11 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         scroll.reflectScrolledClipView(scroll.contentView)
         drawPreview()
         let cost = unowned().reduce(0) { $0 + LookShop.price($1) }, balance = AnimalShop.balance(minutes)
-        applyButton.title = cost == 0 ? "적용" : "\(AnimalShop.star)\(cost.formatted())에 사서 입히기"
+        applyButton.title = cost == 0 ? "적용" : "\(AnimalShop.star)\(cost.formatted())에 사서 적용"
         applyButton.isEnabled = cost <= balance; applyButton.keyEquivalent = cost <= balance ? "\r" : ""
         // The "cart": how many tried-on things are not bought yet, or what is missing, over my stars (Windows: status).
         let trying = unowned().count, short = cost > balance
-        let cart = short ? "\(AnimalShop.star)\((cost - balance).formatted()) 모자라요" : trying > 0 ? "입어 보는 중 \(trying)개" : ""
+        let cart = short ? "\(AnimalShop.star)\((cost - balance).formatted()) 모자라요" : trying > 0 ? "미리 보는 중 \(trying)개" : ""
         status.attributedStringValue = PetText.starred((cart.isEmpty ? "" : cart + "\n") + "내 별 \(AnimalShop.star)\(balance.formatted())", font: PixelTheme.font(), color: short ? Sprites.color(0xC03A3A) : PixelTheme.ink)
         let tall = status.sizeThatFits(NSSize(width: status.frame.width, height: 60)).height
         status.frame = NSRect(x: 16, y: ((contentLayoutRect.height - 26) - tall / 2).rounded(), width: status.frame.width, height: tall)
@@ -234,16 +239,25 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
     }
     private func read() -> Look { let extra = "0" + String(values[7]) + "0" + String(values[9]) + String(values[10]) + "0" + String(values[12]) + String(ribbon); return custom.legacyLook(Look(girl: values[13] == 1, values[0], values[1], values[2], values[3], values[4], values[5]).withExtras(extra)) }
 
+    private func previewLook(_ slot: String) -> Look {
+        let bare = custom.copy()
+        if ["hair", "hc", "dye", "glasses", "head", "rb", "ear"].contains(slot) {
+            bare.slots["hat"]?.enabled = false
+        }
+        return bare.legacyLook(read())
+    }
+
     /// One desk with its sitter (columns 0..59, rows 0..40 of the drawing, a tall hat included), or the room.
-    private func scene(_ size: NSSize, scale: CGFloat, left: CGFloat = 0, room: Bool, seated: Bool = false, back: NSColor = Sprites.color(0xF6EEDF)) -> NSImage {
-        let c = custom.copy(), laptop = Settings.get("laptop") == "1"
-        let look = c.legacyLook(read()), classroom = self.classroom
+    private func scene(_ size: NSSize, scale: CGFloat, left: CGFloat = 0, room: Bool, seated: Bool = false, back: NSColor = Sprites.color(0xF6EEDF), previewLook: Look? = nil) -> NSImage {
+        let look = previewLook ?? self.previewLook("")
+        let c = look.customization ?? Customization.legacy(look), laptop = Settings.get("laptop") == "1"
+        let classroom = self.classroom
         return NSImage(size: size, flipped: true) { rect in
             back.setFill(); rect.fill()
             if room { classroom.drawClassroomPreview(look, in: NSRect(origin: .zero, size: size).insetBy(dx: 3, dy: 3)); return true }
             let x = left == 0 ? ((size.width - 60 * scale) / 2).rounded(.down) : left, y = ((size.height - 41 * scale) / 2).rounded(.down)
             if c.on("lamp") { Sprites.drawLampGlow(left: x, top: y, scale: scale, lamp: c.value("lamp")) }
-            if seated { Sprites.draw(.writeA,look,left:x,top:y,scale:scale,decor:Sprites.Decor(drink:.mug,laptop:laptop,seed:7,lit:true)) }
+            if seated { Sprites.draw(.writeA,look,left:x,top:y,scale:scale,decor:Sprites.Decor(drink:.mug,laptop:laptop,seed:7,lit:true,clock:Sprites.sheetClock,still:true)) }
             else { Sprites.draw(layers:Sprites.displayDesk(look,laptop:laptop),look,left:x,top:y,scale:scale) }
             if c.on("lamp") { Sprites.drawLampPool(left: x, top: y, scale: scale) }
             return true
@@ -257,10 +271,11 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             let body = NSRect(x:2,y:2,width:half-4,height:size.height-label-4)
             let face = NSRect(x:half+2,y:2,width:size.width-half-4,height:mid-label-4)
             let seat = NSRect(x:half+2,y:mid+2,width:face.width,height:size.height-mid-label-4)
-            let full = portrait(body.size,slot:"")
+            let look = previewLook(slot)
+            let full = portrait(body.size, look: look, slot: "")
             let displayStyle = ["plate","bubble"].contains(slot)
-            let head = displayStyle ? displaySample(face.size,slot:slot) : slot == "aura" ? effect(face.size) : portrait(face.size,slot:slot,faceOnly:true)
-            let seated = scene(seat.size,scale:max(1,floor(min(seat.width/60,seat.height/41))),room:false,seated:true)
+            let head = displayStyle ? displaySample(face.size,slot:slot) : slot == "aura" ? effect(face.size) : portrait(face.size, look: look, slot: slot, faceOnly: true)
+            let seated = scene(seat.size,scale:max(1,floor(min(seat.width/60,seat.height/41))),room:false,seated:true,previewLook:look)
             preview.image = NSImage(size:size,flipped:true) { rect in
                 Sprites.color(0xF6EEDF).setFill(); rect.fill()
                 full.draw(in:body); head.draw(in:face); seated.draw(in:seat)
@@ -278,12 +293,17 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         preview.image = scene(size, scale: max(2, min(((size.width - 16) / 60).rounded(.down), ((size.height - 8) / 41).rounded(.down))), room: group == "classroom")
     }
     /// The choice tried on in a small picture: the character's head and body, the desk, or the room.
-    private func portrait(_ size: NSSize, slot: String, faceOnly: Bool = false) -> NSImage {
-        let c = custom.copy()
-        if ["hair","hc","dye"].contains(slot) { c.slots["hat"]?.enabled = false }
+    private func portrait(_ size: NSSize, look preview: Look, slot: String, faceOnly: Bool = false) -> NSImage {
         let shoulders = faceOnly && ["neck","top","tc","fabric","badge","sl"].contains(slot)
-        if faceOnly && !shoulders { c.slots["neck"]?.enabled = false; c.slots["badge"]?.enabled = false }
-        let look = c.legacyLook(read()), head = ["hair","dye","hc","hat","glasses","head","ear","rb"].contains(slot)
+        let look: Look
+        if faceOnly && !shoulders {
+            let c = (preview.customization ?? Customization.legacy(preview)).copy()
+            c.slots["neck"]?.enabled = false; c.slots["badge"]?.enabled = false
+            look = c.legacyLook(preview)
+        } else {
+            look = preview
+        }
+        let head = ["hair","dye","hc","hat","glasses","head","ear","rb"].contains(slot)
         var crop = faceOnly ? NSRect(x:16,y:-5,width:30,height:24) : slot.isEmpty ? NSRect(x: 13,y: -7,width: 36,height: 55) : head ? NSRect(x: 18,y: -7,width: 28,height: 26)
             : slot == "bt" ? NSRect(x: 19,y: 26,width: 23,height: 18) : NSRect(x: 17,y: 13,width: 27,height: 18)
         var layers = Sprites.fittingPose(look,faceOnly:faceOnly && !shoulders)
@@ -344,7 +364,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
                 return true
             }
         }
-        return group == "classroom" ? scene(size, scale: 1, room: true) : group == "character" ? portrait(size, slot: slot) : scene(size, scale: 1, room: false, back: .clear)
+        return group == "classroom" ? scene(size, scale: 1, room: true) : group == "character" ? portrait(size, look: previewLook(slot), slot: slot) : scene(size, scale: 1, room: false, back: .clear)
     }
     private func apply() {
         if !LookShop.buy(unowned(), minutes: minutes) { rebuild(); return }
@@ -353,6 +373,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
     func windowShouldClose(_ sender: NSWindow) -> Bool { NSApp.stopModal(); return true }
     // Self-test hooks.
     var testCells: [LookCell] { body.subviews.compactMap { $0 as? LookCell } }
+    var testPreview: NSImage? { preview.image }
     var testApply: ClosureButton { applyButton }
     var testStatus: String { status.stringValue }
     var testSelected: Look { selected }

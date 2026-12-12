@@ -72,6 +72,11 @@ enum PixelTheme {
     }
 }
 
+/// Cap just the seat picker so rooms and friends share one list without taking over the screen.
+final class SeatChoiceMenu: NSMenu {
+    static let maximumHeight: CGFloat = 320
+}
+
 /// Draws the same cream rows, ink border and warm selection as the Windows context menu.
 /// The items and actions come from the same AppKit menu that drives the native status bar.
 private final class PixelPopup {
@@ -99,9 +104,12 @@ private final class PixelPopup {
         guard !items.isEmpty, let screen = NSScreen.screens.first(where:{$0.frame.contains(point)}) ?? NSScreen.main else { return false }
         let available = screen.visibleFrame
         let rows = items.map { PixelMenuRow($0) }
-        let width = min(available.width, max(156, rows.map(\.requiredWidth).max() ?? 0))
         let height = rows.reduce(CGFloat(0)) { $0 + $1.rowHeight } + 8
-        let visibleHeight = min(height, available.height)
+        let heightLimit = menu is SeatChoiceMenu ? min(available.height, SeatChoiceMenu.maximumHeight) : available.height
+        let visibleHeight = min(height, heightLimit)
+        let seatScroller = menu is SeatChoiceMenu && height > visibleHeight
+        let gutter = seatScroller ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let width = min(available.width, max(156, rows.map(\.requiredWidth).max() ?? 0) + gutter)
         let preferredX = point.x + width > available.maxX ? (leftOf ?? point.x) - width : point.x
         let x = max(available.minX,min(preferredX,available.maxX-width))
         let y = max(available.minY,min(point.y-visibleHeight,available.maxY-visibleHeight))
@@ -112,6 +120,7 @@ private final class PixelPopup {
         panel.backgroundColor = Sprites.color(0x4A3426)
         let scroll = NSScrollView(frame:NSRect(x:2,y:2,width:width-4,height:visibleHeight-4))
         scroll.drawsBackground = true; scroll.backgroundColor = Sprites.color(0xFFF9EC)
+        if seatScroller { scroll.scrollerStyle = .legacy }
         scroll.hasVerticalScroller = height > visibleHeight
         let document = FlippedView(frame:NSRect(x:0,y:0,width:scroll.contentSize.width,height:height-4))
         scroll.documentView = document

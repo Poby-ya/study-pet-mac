@@ -355,6 +355,7 @@ enum Sprites {
         var studying = true
         /// Focus mode: the study effect holds still.
         var still = false
+        var cover: Int? = nil
     }
 
     /// The bag on its hook, in the bag colour; a chosen shape (`bagShape`) keeps the backpack's 8x12 box.
@@ -372,15 +373,15 @@ enum Sprites {
 
     /// A cup's corner and the hand holding it, for each stage of raising it to the lips.
     /// The subject picks the book's cover; a colour too close to the top moves on to the next.
-    private static func bookCover(_ look: Look, _ kind: Drink) -> String {
-        let covers = Array("BzgVy"), clash = Array("zgBy-VzyBg"), i = kind.rawValue - 1
+    private static func bookCover(_ look: Look, _ i: Int) -> String {
+        let covers = Array("BzgVy"), clash = Array("zgBy-VzyBg")
         return String(covers[covers[i] == clash[look.topColor] ? (i + 1) % 5 : i])
     }
 
     /// A drink's cup; a chosen cup (`cup`) replaces each drink's own, its `O` taking the drink's colour.
     static func drinkArt(_ look: Look, _ kind: Drink) -> [String] {
         guard let chosen = look.customization?.worn("cup") else { return art("Drink\(kind.rawValue)") }
-        let liquid = String(Array(" Ootyi")[kind.rawValue])
+        let liquid = String(Array(" Ootyi")[DrinkCollection.kind(DrinkCollection.current(look)).rawValue])
         return Customization.grid(chosen).map { $0.replacingOccurrences(of: "O", with: liquid) }
     }
 
@@ -457,7 +458,7 @@ enum Sprites {
 
         var under: [Layer] = []
         if !d.packed {
-            let cover = bookCover(look, kind)
+            let cover = bookCover(look, d.cover ?? (kind.rawValue - 1))
             let lying = d.laptop ? art(now.lap ?? "LaptopOpen") : art(now.book ?? "Book").map { $0.replacingOccurrences(of: "B", with: cover) }
             under.append(Layer(lying, 16 - lying[0].count / 2, 29 - lying.count))
         }
@@ -472,7 +473,7 @@ enum Sprites {
         if decor != nil && !d.away && d.drink != .none && start.drink == nil && to.drink == nil {
             let g = drinkArt(look, d.drink)
             layers.append(Layer(g, width - 1 - g[0].count, 29 - g.count))
-            if d.drink == .mug && d.studying { layers.append(Layer(art(Calendar.current.component(.second, from: d.clock) % 2 == 0 ? "SteamA" : "SteamB"), width - g[0].count, 25 - g.count)) }
+            if DrinkCollection.hot(look, d.drink) && d.studying { layers.append(Layer(art(Calendar.current.component(.second, from: d.clock) % 2 == 0 ? "SteamA" : "SteamB"), width - g[0].count, 25 - g.count)) }
         }
         if start.drink != nil || to.drink != nil {
             let cup = drinkArt(look, kind)
@@ -519,7 +520,7 @@ enum Sprites {
 
     static func displayDesk(_ look: Look, laptop: Bool) -> [Layer] {
         var layers = compose(.empty,look,decor:Decor(drink:.mug,laptop:laptop,seed:7,lit:true))
-        let book = laptop ? art("LaptopOpen") : art("Book").map { $0.replacingOccurrences(of:"B",with:bookCover(look,.mug)) }
+        let book = laptop ? art("LaptopOpen") : art("Book").map { $0.replacingOccurrences(of:"B",with:bookCover(look,Drink.mug.rawValue - 1)) }
         layers.append(Layer(book,dx+16-book[0].count/2,29-book.count))
         let cup = drinkArt(look,.mug); layers.append(Layer(cup,width-1-cup[0].count,29-cup.count))
         if !laptop, let p = look.customization?.worn("pen") { let grid = Customization.grid(p); layers.append(Layer(grid,36,26-grid.count)) }

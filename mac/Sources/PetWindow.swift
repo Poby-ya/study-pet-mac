@@ -621,7 +621,9 @@ final class PetWindow: NSPanel {
     private var moment: Int { !focus && mood == .studying && visitTick < 0 && outgoingTick < 0 && arrivalTick < 0 && sendOffSide == 0 && forcedMoment == 0 && moodSeconds * 4 >= lookUntil ? Routine.studyMoment(tick, seed: routineSeed) : 0 }
     private var momentText: String { Routine.line(moment, Routine.momentFrame(tick, seed: routineSeed), laptop: laptop) }
 
-    func subjectChanged() { subjectChangedAt = animationSeconds; wake(); redraw() }
+    // One swatch may be skipped to avoid matching the shirt.
+    private var coverIndex = 1
+    func subjectChanged() { coverIndex = (coverIndex + 2) % 5; subjectChangedAt = animationSeconds; wake(); redraw() }
     func nextSeason() {
         let stored = Int(Settings.get("season")) ?? -1
         let season = (0..<4).contains(stored) ? stored : Self.seasonAt(clock())
@@ -785,7 +787,7 @@ final class PetWindow: NSPanel {
                 if myLamp { lamps.append(myX); Sprites.drawLampGlow(left: myX, top: floorY, scale: scale, lamp: look.customization?.value("lamp") ?? 0, night: night) }
                 let myBlend = blendOf(-1).track(shownPose, animationSeconds * 4)
                 Sprites.draw(shownPose, mood == .leaving ? departureLook ?? look : look, left: myX, top: floorY, scale: scale, alert: tapping && !pat, lift: tap && !pat ? 1 : 0,
-                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0, still: focus), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
+                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0, still: focus, cover: coverIndex), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
                 if cheering && visitTick >= 6 && visitTick <= 16 && mood == .studying && !outgoing && !visitText.contains("업데이트") && visitRetort.isEmpty && !FriendInteractions.noFlames(visitText) { Sprites.drawFlameEyes(left: myX, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
                 // The tapping arm goes over my pet, or only a stub of it would show.
                 if tapping {

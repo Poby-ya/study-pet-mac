@@ -9,7 +9,7 @@ enum LookShop {
     static func price(_ key: String) -> Int {
         guard let at = key.firstIndex(where: { $0.isNumber }), at != key.startIndex, let value = Int(key[at...]), value != 0 else { return 0 }
         let slot = String(key[..<at])
-        if slot == "hair", !Customization.categories.first(where: { $0.key == "hair" })!.values.contains(value) { return 0 }
+        if slot == "hair" || slot == "desk", !Customization.categories.first(where: { $0.key == slot })!.values.contains(value) { return 0 }
         return slot == "desk" || slot == "theme" ? 600 : slot == "hair" || slot == "top" || slot == "fabric" || parts.contains(where: { $0.key == slot }) ? 100 : 300
     }
     private static func entries(_ text: String) -> [String] { text.split(separator: ",").map(String.init) }

@@ -15,6 +15,12 @@ enum SelfTest {
     }
     /// 교실 배치 (2026-12-07): the seat rules as Windows' ClassroomSelfTest checks them, and pictures of 5×1 and 3×2.
     private static func classroom(_ out: URL) {
+        let trayActions = [NSMenuItem(title: "부르기…", action: NSSelectorFromString("callMember:"), keyEquivalent: ""),
+                           NSMenuItem(title: "쪽지 남기기…", action: NSSelectorFromString("leaveNote:"), keyEquivalent: ""),
+                           NSMenuItem(title: "3분 채팅 신청", action: NSSelectorFromString("inviteChat:"), keyEquivalent: "")]
+        check(AppController.deskFriendActions(trayActions).map(\.title) == ["3분 채팅 신청"] &&
+              AppController.deskFriendActions(Array(trayActions.prefix(2))).isEmpty && trayActions.count == 3,
+              "friend desk: hover messages stay off the right-click menu, menu bar actions remain")
         check(Classroom.parse("", left: "a", right: "b") == ("3x1", ["a", "@", "b"]), "classroom: without one, the old pair sits beside me")
         check(Classroom.parse("5x1|a,b,@,c,", left: "b", right: "c") == ("5x1", ["a", "b", "@", "c", ""]), "classroom: a saved 5×1 reads back")
         check(Classroom.parse("5x1|a,,@,c,", left: "b", right: "c").cells == ["a", "b", "@", "c", ""], "classroom: an older linked device's left seat takes the desk beside me")
@@ -30,6 +36,20 @@ enum SelfTest {
         check(Classroom.switchLayout("5x1", ["a", "b", "@", "c", "d"], to: "3x1") == ["b", "@", "c"] && Classroom.switchLayout("3x1", ["a", "@", "b"], to: "3x2") == ["", "", "", "a", "@", "b"]
               && Classroom.switchLayout("3x2", ["a", "b", "c", "d", "@", "e"], to: "5x1") == ["b", "d", "@", "e", "a"], "classroom: another layout keeps my neighbours beside me")
         check(Classroom.neighbours("5x1", ["a", "", "@", "", "d"]) == ("a", "d") && Classroom.neighbours("3x2", ["a", "b", "c", "", "@", ""]) == ("", ""), "classroom: the old keys get my row's nearest friends")
+
+        let me = Member(id: "self", name: "지우"), a = Member(id: "a", name: "가"), b = Member(id: "b", name: "나")
+        let classmates = (1...28).map { Member(id: "friend\($0)", name: String(format: "친구 %02d", $0)) }
+        var pickedSeats: [String] = []
+        let seats = AppController.buildSeatChoices("b", myId: me.id, members: [me, a, b] + classmates,
+            byRoom: [("교과 21", [b, me, a]), ("빈 방", [me]), ("HCS 공부소모임", classmates)]) { pickedSeats.append($0) }
+        let entries = seats.items.filter { !$0.isSeparatorItem }
+        check(seats is SeatChoiceMenu && entries.count == classmates.count + 6 &&
+              entries.prefix(5).map(\.title) == ["교과 21", "가 (자리 비움)", "나 (자리 비움)", "HCS 공부소모임", "친구 01 (자리 비움)"] &&
+              entries.allSatisfy { $0.submenu == nil } && entries.filter { $0.state == .on }.map(\.title) == ["나 (자리 비움)"] &&
+              entries.filter { !$0.isEnabled }.map(\.title) == ["교과 21", "HCS 공부소모임"],
+              "seat menu: one bounded list with room headings and the current friend checked")
+        for entry in entries.suffix(3) { seats.performActionForItem(at: seats.index(of: entry)) }
+        check(pickedSeats == ["friend28", Classroom.me, ""], "seat menu: last friend, my seat, and clear keep their actions")
 
         let friends = [("민지", "g213402", true), ("준혁", "b120310", false), ("서연", "g302114", true), ("도윤", "b231022", false), ("하린", "g120231", true)]
         let texts = ["수학\n32분째 공부 중", "국어 · 5분\n잠깐 쉬는 중", "영어\n1시간째 공부 중", "자리 비움", "과학\n12분째 공부 중"]
@@ -81,7 +101,13 @@ enum SelfTest {
     private static func checkCustomization(_ out: URL) {
         let basic=Look(girl:true,2,1,1,2,4,0).withExtras("00000000"),legacy=Customization.legacy(Look(girl:true,2,1,1,2,4,0).withExtras("00000000"))
         let entries=Customization.categories.flatMap { s in s.art.map { (s,$0) } }
-        check(entries.count==280,"customization: exactly 280 wardrobe and room designs")
+        check(entries.count==291,"customization: exactly 291 wardrobe and room designs")
+        let folding = legacy.copy()
+        folding.slots["desk"]!.value = 7
+        folding.slots["theme"]!.value = 11
+        let restored = Customization.parse(folding.json, basic)
+        check(restored.value("desk") == 0 && restored.value("theme") == 11 && LookShop.spent("desk7,desk8,theme11") == 1200,
+              "design: a retired folding desk returns its stars and leaves the classroom unchanged")
         let calendar=Calendar(identifier:.gregorian),date=calendar.date(from:DateComponents(year:2026,month:11,day:5,hour:20,minute:10))!
         var fixtures: [[String:Any]]=[]
         func flatten(_ layers: [Sprites.Layer]) -> [String] {var rows=Array(repeating:Array(repeating:Character("."),count:64),count:64);for l in layers {for (y,line) in l.grid.enumerated(){for (x,c) in line.enumerated() where c != "." {let xx=x+l.x,yy=y+l.y;if xx>=0 && xx<64 && yy>=0 && yy<64 {rows[yy][xx]=c}}}};return rows.map{String($0)}}
@@ -228,6 +254,7 @@ enum SelfTest {
             for (i,pose) in poses.enumerated() { Sprites.draw(pose,Look(girl: true,1,0,2,2,0,0),left: CGFloat(i%6*156),top: CGFloat(i/6*126),scale: 3,decor: Sprites.Decor(laptop: true,seed: 7)) }
         }, out, "laptop.png")
         // Buying looks (2026-12-09): the same prices and rules as Windows.
+        DrinkCollectionSelfTest.run(check)
         check(LookShop.price("hat0") == 0 && LookShop.price("hat5") == 300 && LookShop.price("desk2") == 600 && LookShop.price("theme1") == 600
               && LookShop.price("tc3") == 100 && LookShop.price("hair8") == 100 && LookShop.spent("hair9,hair11,hair12,hair13,hair19") == 0 && LookShop.price("clock1") == 300, "looks: prices")
         let allLooks = Customization.categories.flatMap { c in c.values.dropFirst().map { c.key + String($0) } } + LookShop.parts.flatMap { p in (1..<p.count).map { p.key + String($0) } }
@@ -258,10 +285,31 @@ enum SelfTest {
         check(appearance.testCells.filter{$0.worn}.count == 1 && appearance.testApply.title.hasPrefix(AnimalShop.star + "100"),
               "looks: an extra fabric replaces the original colour and costs one dye")
         appearance.testReset()
+        func chooseRibbon() {
+            appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of: "장식") ?? 0)
+            appearance.testCells.first { $0.caption == "리본 1" }?.run()
+        }
+        func accessoryPictures() -> [Data] {
+            let pictures = [appearance.testPreview] + ["얹은 선글라스", "꽃 머리핀", "리본 1", "겨울 귀마개"].map { caption in
+                appearance.testCells.first { $0.caption == caption }?.image
+            }
+            return pictures.compactMap { image in
+                guard let image else { return nil }
+                return render(image.size) {
+                    image.draw(in: NSRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                }.representation(using: .png, properties: [:])
+            }
+        }
+        chooseRibbon()
+        let bareAccessories = accessoryPictures()
         appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of: "모자") ?? 0)
         if let hat = appearance.testCells.first(where: { $0.note == AnimalShop.star + "300" }) { hat.run() }
-        check(appearance.testApply.title == AnimalShop.star + "300에 사서 입히기" && appearance.testApply.isEnabled && appearance.testCells.filter(\.trying).count == 1, "looks: trying on shows the price to pay")
+        check(appearance.testApply.title == AnimalShop.star + "300에 사서 적용" && appearance.testApply.isEnabled && appearance.testCells.filter(\.trying).count == 1, "looks: trying on shows the price to pay")
         if let content = appearance.contentView { save(capture(content),out,"appearance-try.png") }
+        chooseRibbon()
+        check(bareAccessories.count == 5 && bareAccessories == accessoryPictures(),
+              "looks: accessory previews and cards show the complete accessories with a hat selected")
+        if let content = appearance.contentView { save(capture(content),out,"appearance-head-accessories.png") }
         appearance.testApplyNow()
         check(LookShop.spent() == 300 && AnimalShop.balance(rich) == before - 300 && appearance.testSelected.customization?.on("hat") == true, "looks: buying takes the stars and wears it")
         check(LookShop.buy(LookShop.worn(appearance.testSelected.customization!, appearance.testSelected), minutes: rich) && LookShop.spent() == 300, "looks: what is owned is never paid twice")
@@ -1317,15 +1365,30 @@ enum SelfTest {
         try? AnimalShop.earn(7); try? AnimalShop.lose(12)
         extra = AnimalShop.extra()
         check(extra.plus == 37 && extra.minus == 12 && AnimalShop.balance(100) == 125, "play: a bet's win and loss are outside the cap")
-        check([29, 65, 600].map(AnimalShop.playsLeft) == [0, 2, 3], "play: a ticket for every 30 minutes today, three a day")
-        try? AnimalShop.usePlay()
+        try? Settings.set("animalPlay", "\(AnimalShop.play().day):30:3:1")
         let marks = [0, 1].map { _ in (try? AnimalShop.mark(AnimalShop.said)) ?? false }
-        check([65, 600].map(AnimalShop.playsLeft) == [1, 2] && marks == [true, false] && (AnimalShop.play().flags & AnimalShop.said) != 0, "play: a used ticket and today's flags are kept")
+        let legacyPlay = AnimalShop.play()
+        check(marks == [true, false] && legacyPlay.earned == 30 && legacyPlay.used == 3 && legacyPlay.flags == 3, "play: updating flags preserves today's legacy record")
         try? Settings.set("animalPlay", "20200101:30:3:31")
         let fresh = AnimalShop.play()
-        check(fresh.earned == 0 && fresh.used == 0 && fresh.flags == 0 && AnimalShop.playsLeft(90) == 3, "play: another day starts fresh")
+        check(fresh.earned == 0 && fresh.used == 0 && fresh.flags == 0, "play: another day starts fresh")
         check([0, 39, 40, 69, 70, 79, 80, 84, 85, 99].map(AnimalShop.drawPrize) == [5, 5, 10, 10, 20, 20, 30, 30, 0, 0], "play: the daily draw's prizes")
         check([2, 29, 99].map(AnimalShop.catchStars) == [0, 9, 10] && [6, 8, 11, 40].map(AnimalShop.pairStars) == [10, 10, 7, 5], "play: what catching and matching pay")
+        let challenge = AnimalGame("catch", a, seed: 7)
+        let plan = challenge.drops
+        let spaced = zip(plan, plan.dropFirst()).allSatisfy { first, next in
+            let gap = abs(next.target - first.target)
+            return next.arrival - first.arrival >= 0.4 && gap > 0.21 && gap < 0.45
+        }
+        check(plan.count == 36 && plan[35].arrival < 20 && plan[35].duration < plan[0].duration && spaced,
+              "play: the 36 snacks accelerate but allow time to cross each gap")
+        var previousArrival = 0.0
+        for drop in plan {
+            challenge.aim(drop.target * challenge.bounds.width)
+            challenge.skip(drop.arrival - previousArrival)
+            previousArrival = drop.arrival
+        }
+        check(challenge.caught == 36, "play: every snack can be caught with accurate aim")
         check([[0, 2], [1, 0], [2, 1], [2, 0], [1, 1]].map { AnimalShop.rps($0[0], $0[1]) } == [1, 1, 1, 2, 0], "play: rock beats scissors, paper rock, scissors paper")
         check(AnimalShop.betPot(1000, 1) == 2000 && AnimalShop.betPot(2000, 0) == 2200 && AnimalShop.betPot(5, 0) == 6 && AnimalShop.betPot(2200, 2) == 0
               && AnimalShop.betTimes(3) == "×8" && (0..<AnimalShop.betJackpot).reduce(100) { p, _ in AnimalShop.betPot(p, 1) } == 3200
@@ -1462,6 +1525,9 @@ enum SelfTest {
         for key in ["animalPlay", "animalExtra", "animal2"] { try? Settings.set(key, "") }
         let playRoom = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
         shoot(playRoom, "pet-room-play.png")
+        let gameCards = buttons(playRoom.contentView!).filter { $0.title.contains("\n") }
+        check(playRoom.stage.isHidden && gameCards.count == 4 && gameCards.allSatisfy { $0.isEnabled && $0.frame.minY == gameCards[0].frame.minY }
+              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: four enabled game cards share a row")
         for part in ["draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
         // 가위바위보 GO / STOP: amounts add up as they are pressed; stars change only when a pot is taken or lost.
         if let betting = AnimalShop.mine() {
@@ -1491,7 +1557,7 @@ enum SelfTest {
             check(won() == [1200 + 31_000 + 1000, 1000], "play: closing the window on a thrown hand plays it out and takes the pot (\(won()))")
         } else { check(false, "play: my pet is there to bet with") }
         for kind in ["catch", "shell", "pairs"] {
-            let window = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
+            let window = AnimalRoomWindow(minutes: { 20000 }, start: "play")
             window.startGame(kind, seed: 7); window.build()
             guard let board = window.playing, board.superview != nil, board.bounds.width > 280 else { check(false, "play: the \(kind) board is on the tab"); continue }
             func press(_ i: Int) { let r = board.card(i); board.press(NSPoint(x: r.midX, y: r.midY)) }
@@ -1500,13 +1566,14 @@ enum SelfTest {
             else { for i in [0, 5, 1] { press(i) } }
             shoot(window, "pet-room-game-\(kind).png")
             if kind == "catch" {
+                check(board.caught == 0, "play: staying at the center does not score")
                 let used = AnimalShop.play().used
                 window.openPage("food"); window.build()
                 check(board.superview == nil && !window.stage.isHidden, "play: a food shortcut pauses the current board")
                 window.setContentSize(NSSize(width: 656, height: 500))
                 window.openPage("play"); window.build()
                 check(window.playing === board && window.stage.isHidden && AnimalShop.play().used == used && window.contentView!.bounds.contains(board.frame),
-                      "play: the same board resumes without a ticket and fits a short screen")
+                      "play: the same board resumes and fits a short screen")
                 shoot(window, "pet-room-game-compact.png")
             }
             // To its end: the board reports once, and the window gives the stars and takes the board away.
@@ -1518,7 +1585,15 @@ enum SelfTest {
             check(board.over && window.playing == nil, "play: the \(kind) game ends and leaves the tab")
         }
         let played = AnimalShop.play()
-        check(played.used == 3 && AnimalShop.playsLeft(95) == 0 && played.earned <= AnimalShop.dailyCap, "play: three games used the day's three tickets (\(Settings.get("animalPlay")))")
+        check(played.used == 0 && played.earned <= AnimalShop.dailyCap, "play: three free games respect the daily cap")
+        let savedPet = Settings.get("animal")
+        try? Settings.set("animal", ""); try? Settings.set("animalPlay", "\(AnimalShop.play().day):30:3:1")
+        let guest = AnimalRoomWindow(minutes: { 0 }, start: "play")
+        guest.startGame("catch", seed: 7); guest.build()
+        check(guest.playing?.superview != nil && Settings.get("animal") == "" && AnimalShop.play().used == 3 && AnimalShop.play().earned == 30,
+              "play: guest can play at the cap without adopting or changing legacy data")
+        guest.close()
+        try? Settings.set("animal", savedPet); try? Settings.set("animalPlay", "")
         try? Settings.set("animalOwn", Settings.get("animalOwn") + ",wall6,floor2,win4,toy5,tag1,spot1,furn4")
         try? Settings.set("animalRoom", "6,2,4,5,1,4")
         check(AnimalShop.room().count == 6 && AnimalShop.room()[5] == 4 && Animal.decorSlots[5] == "furn", "room: furniture is the sixth value (v0.13 reads the first five)")

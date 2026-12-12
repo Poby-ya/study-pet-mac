@@ -417,8 +417,9 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// A new subject, or a new session, brings a drink other than the last one.
     private func newDrink() {
-        let drinks = (1...Sprites.drinks).compactMap(Sprites.Drink.init(rawValue:)).filter { $0 != pet.drink }
-        pet.drink = drinks.randomElement()!
+        let cup = DrinkCollection.choices(DrinkCollection.current(pet.look), owned: LookShop.owned()).randomElement()!
+        pet.look = DrinkCollection.withCup(pet.look, cup)
+        pet.drink = DrinkCollection.kind(cup)
     }
 
     private func pickSubject(_ picked: String) {
@@ -470,7 +471,7 @@ final class AppController: NSObject, NSMenuDelegate {
         studiedMinutes = Int(stars / 60)
         pet.propGrowth = hours < 10 ? 0 : hours < 50 ? 1 : 2
         let today = Calendar.current.startOfDay(for: Date())
-        // Today's, the same way: the pet room's play tickets and homework. Windows: UpdateProps.
+        // Today's, the same way: daily draw and homework. Windows: UpdateProps.
         func todays(_ start: Date, _ end: Date) -> TimeInterval { max(0, end.timeIntervalSince(max(start, today))) }
         var studiedToday = all.reduce(0) { $0 + todays($1.start, $1.end) }
         if let s = segmentStart { studiedToday += todays(s, segmentEnd(s)) }
@@ -485,7 +486,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     // ---- My desk pet (2026-12-05) -----------------------------------------------------------------
     private var studiedMinutes = 0 // every minute in the records since the stars began (AnimalShop.start): the stars come from it (updateProps)
-    private var todayMinutes = 0   // and today's: the pet room's play tickets, daily draw and homework
+    private var todayMinutes = 0   // and today's: daily draw and homework
     private var animalRoom: AnimalRoomWindow?
     private var animalViews: [AnimalViewWindow] = [] // friends' pets up close, kept while open
 
@@ -565,6 +566,7 @@ final class AppController: NSObject, NSMenuDelegate {
     }
     @objc private func openAnimalRoom() { showAnimalRoom(); animalRoom?.selectPet(menuPetKey == "animal2") }
     @objc private func openPetWardrobe() { showAnimalRoom("dress") }
+    @objc private func openPlay() { showAnimalRoom("play") }
     @objc private func openAnimalCare() { showAnimalRoom("pets") }
     @objc private func openAnimalShop() { showAnimalRoom("food"); animalRoom?.selectPet(menuPetKey == "animal2") }
     @objc private func feedAnimal(_ sender: NSMenuItem) { feed(sender.tag) }
@@ -683,6 +685,7 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func switchLook() {
         guard let selected = AppearanceWindow.choose(pet, minutes: studiedMinutes) else { return }
         pet.look = selected
+        if state != .off { pet.drink = DrinkCollection.kind(DrinkCollection.current(pet.look)) }
         profileDirty = deviceSync != nil; profileEdit += 1; syncNow()
         statusItem.button?.image = Sprites.face(pet.look, dot: waitingPoke != nil, studying: studyingCount)
         publish()
@@ -788,7 +791,7 @@ final class AppController: NSObject, NSMenuDelegate {
             awake = nil
         }
         // A new drink for each study session: cleared on stopping, picked on starting.
-        if state == .off { pet.drink = .none } else if pet.drink == .none { pet.drink = Sprites.Drink(rawValue: Int.random(in: 1...Sprites.drinks))! }
+        if state == .off { pet.drink = .none } else if pet.drink == .none { newDrink() }
         if let sync = deviceSync, !syncReady || !sync.mine || !endingSession && (!sync.pending.isEmpty || quitting) { return }
         var status: [String:Any] = [
             "desk": (state == .off ? 0 : pet.drink.rawValue) + (pet.laptop ? 10 : 0),
@@ -982,10 +985,6 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// `id` (a friend, Classroom.me, or "" for nobody) to desk `cell`; whoever sat there swaps places.
     private func placeSeat(_ cell: Int, _ id: String) { let now = classroomNow; saveClassroom(now.layout, Classroom.place(now.cells, cell, id)) }
-    @objc private func placeSeatItem(_ sender: NSMenuItem) {
-        guard let value = sender.representedObject as? [String: Any], let cell = value["cell"] as? Int, let id = value["id"] as? String else { return }
-        placeSeat(cell, id)
-    }
     private func switchLayout(_ layout: String) { let now = classroomNow; if now.layout != layout { saveClassroom(layout, Classroom.switchLayout(now.layout, now.cells, to: layout)) } }
     /// The old seatmate keys follow as my row's nearest neighbours, for older versions on linked devices.
     private func saveClassroom(_ layout: String, _ cells: [String]) {
@@ -1000,7 +999,7 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func showClassroom() {
         if classroomWindow == nil {
             classroomWindow = ClassroomWindow(current: { [unowned self] in self.classroomNow },
-                                              describe: { [unowned self] id in self.findMember(id).map { "\($0.name)\n\(self.friendStatus($0))" } ?? "" },
+                                              describe: { [unowned self] id in self.findMember(id).map { "\($0.name)\n\(Self.friendStatus($0))" } ?? "" },
                                               choices: { [unowned self] cell in self.seatChoices(cell) }, setLayout: { [unowned self] in self.switchLayout($0) },
                                               lookOf: { [unowned self] id in id == Classroom.me ? self.pet.look : self.findMember(id)?.look })
         }
@@ -1049,51 +1048,64 @@ final class AppController: NSObject, NSMenuDelegate {
         return actions
     }
 
+    // The menu bar keeps these actions; the desk's hover buttons already offer both.
+    static func deskFriendActions(_ actions: [NSMenuItem]) -> [NSMenuItem] {
+        actions.filter { $0.action != #selector(callMember(_:)) && $0.action != #selector(leaveNote(_:)) }
+    }
+
     /// The right-click menu on a friend's desk (its cell); nil when nobody sits there.
     private func friendMenu(_ cell: Int, second: Bool) -> NSMenu? {
         guard let mate = cellMember(cell) else { return nil }
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: mate.name, action: nil, keyEquivalent: ""))
         menu.addItem(.separator())
-        for action in friendActions(mate) { menu.addItem(action) }
+        for action in Self.deskFriendActions(friendActions(mate)) { menu.addItem(action) }
         if (second ? mate.secondAnimal : mate.animal) != nil { let view = item("펫 크게 보기", #selector(viewFriendAnimal(_:))); view.representedObject = mate.id; view.tag = second ? 1 : 0; menu.addItem(view) }
-        menu.addItem(.separator())
+        if menu.items.count > 2 { menu.addItem(.separator()) }
         // 자리 비우기 on its own, outside 자리 바꾸기 (user, 2026-12-09); the classroom window keeps it in the list.
         let seats = seatChoices(cell)
-        if let clear = seats.item(withTitle: "자리 비우기") { seats.removeItem(clear); menu.addItem(clear) }
+        if let clear = seats.items.last, clear.title == "자리 비우기", clear.action != nil { seats.removeItem(clear); menu.addItem(clear) }
         let change = NSMenuItem(title: "자리 바꾸기", action: nil, keyEquivalent: ""); change.submenu = seats
         menu.addItem(change)
         menu.addItem(item("교실 배치…", #selector(showClassroom)))
         return menu
     }
 
-    /// Who can sit at desk `cell`, then 나 여기 앉기 and 자리 비우기: the classroom window's desks and the friend menu's
-    /// 자리 바꾸기. In more than one room, one list per room (2026-12-06: one long list was hard to read).
+    /// The classroom window and a friend's 자리 바꾸기 both show all candidates in one scrollable menu.
     private func seatChoices(_ cell: Int) -> NSMenu {
         let cells = classroomNow.cells
         let sitting = cell >= 0 && cell < cells.count ? cells[cell] : ""
+        return Self.buildSeatChoices(sitting, myId: myId, members: members, byRoom: room?.byRoom ?? []) { [weak self] id in
+            self?.placeSeat(cell, id)
+        }
+    }
+
+    static func buildSeatChoices(_ sitting: String, myId: String, members: [Member],
+                                 byRoom: [(name: String, members: [Member])], place: @escaping (String) -> Void) -> NSMenu {
         func pick(_ m: Member) -> NSMenuItem {
-            let seat = item("\(m.name) (\(friendStatus(m)))", #selector(placeSeatItem(_:)))
-            seat.representedObject = ["cell": cell, "id": m.id] as [String: Any]; seat.state = m.id == sitting ? .on : .off
-            return seat
+            ClosureMenuItem("\(m.name) (\(friendStatus(m)))", on: m.id == sitting) { place(m.id) }
         }
         func friends(_ list: [Member]) -> [Member] { list.filter { $0.id != myId }.sorted { $0.name < $1.name } }
-        let rooms = (room?.byRoom ?? []).map { (name: $0.name, friends: friends($0.members)) }.filter { !$0.friends.isEmpty }
-        let seats = NSMenu()
+        let rooms = byRoom.map { (name: $0.name, friends: friends($0.members)) }.filter { !$0.friends.isEmpty }
+        let seats = SeatChoiceMenu()
         if rooms.count > 1 {
             for (name, list) in rooms {
-                let group = NSMenuItem(title: name, action: nil, keyEquivalent: ""); group.state = list.contains { $0.id == sitting } ? .on : .off
-                let sub = NSMenu(); list.map(pick).forEach(sub.addItem); group.submenu = sub
-                seats.addItem(group)
+                if seats.numberOfItems > 0 { seats.addItem(.separator()) }
+                let heading = NSMenuItem(title: name, action: nil, keyEquivalent: "")
+                heading.isEnabled = false
+                seats.addItem(heading)
+                list.map(pick).forEach(seats.addItem)
             }
         } else { friends(members).map(pick).forEach(seats.addItem) }
-        seats.addItem(.separator())
-        if sitting != Classroom.me { let me = item("나 여기 앉기", #selector(placeSeatItem(_:))); me.representedObject = ["cell": cell, "id": Classroom.me] as [String: Any]; seats.addItem(me) }
-        if !sitting.isEmpty && sitting != Classroom.me { let clear = item("자리 비우기", #selector(placeSeatItem(_:))); clear.representedObject = ["cell": cell, "id": ""] as [String: Any]; seats.addItem(clear) }
+        if sitting != Classroom.me {
+            if seats.numberOfItems > 0 { seats.addItem(.separator()) }
+            seats.addItem(ClosureMenuItem("나 여기 앉기") { place(Classroom.me) })
+            if !sitting.isEmpty { seats.addItem(ClosureMenuItem("자리 비우기") { place("") }) }
+        }
         return seats
     }
 
-    private func friendStatus(_ member: Member) -> String {
+    private static func friendStatus(_ member: Member) -> String {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         if Room.isHere(member, now) { return member.state == "paused" ? "쉬는 중" : "공부 중" }
         return Room.onStandby(member, now: now) ? "● 화면 보는 중" : "자리 비움"
@@ -1358,7 +1370,7 @@ final class AppController: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: title, action: nil, keyEquivalent: ""); entry.submenu = sub; menu.addItem(entry)
         }
         menu.addItem(item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)))
-        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)),
+        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("놀이", #selector(openPlay)),
                      item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop))])
         let notes = inbox, unread = notes.filter { !$0.read }.count
         let notesItem = item(unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", #selector(showInbox))
@@ -1382,7 +1394,7 @@ final class AppController: NSObject, NSMenuDelegate {
             let calls = NSMenu()
             for friend in members.filter({ $0.id != myId }).sorted(by: { $0.name < $1.name }) {
                 let actions = NSMenu(); for action in friendActions(friend) { actions.addItem(action) }
-                let call = NSMenuItem(title: "\(friend.name) (\(friendStatus(friend)))", action: nil, keyEquivalent: ""); call.submenu = actions; calls.addItem(call)
+                let call = NSMenuItem(title: "\(friend.name) (\(Self.friendStatus(friend)))", action: nil, keyEquivalent: ""); call.submenu = actions; calls.addItem(call)
             }
             let callItem = NSMenuItem(title: "친구 부르기", action: nil, keyEquivalent: ""); callItem.submenu = calls; share.addItem(callItem)
             share.addItem(item("초대 코드 복사", #selector(copyInvite)))
@@ -1566,7 +1578,8 @@ final class AppController: NSObject, NSMenuDelegate {
         if !profileDirty {try SocialProfile.apply(profile);loadAnimal() /* the pet, what it owns and wears come with the profile */;if let shared=Invite.parse(DeviceSync.str(profile,"invite")),shared.database == sync.database {try Settings.set("room",shared.code)};if let restored=Invite.parse(Settings.get("room")) ?? Invite.parse(sync.defaultRoomCode) {connectRoomView(restored)};if let id=profile["viewRoom"] as? String,let room,room.choices.contains(where:{$0.id == id}),room.selected != id {try room.select(id)}}
         if !profileDirty { let desk = Int(DeviceSync.num(profile,"desk")); pet.laptop = desk >= 10; pet.drink = Sprites.Drink(rawValue:desk%10) ?? .none }
         let next: State = active.isEmpty ? .off : DeviceSync.str(active,"state") == "paused" ? .paused : .studying
-        let changed = state != next; let started = changed && state == .off && syncReady; state = next; // not the first pull: already studying when the app opened subject = DeviceSync.str(active,"subject"); segmentStart = nil; banked = 0
+        let changed = state != next; let started = changed && state == .off && syncReady; state = next // not the first pull: already studying when the app opened
+        subject = DeviceSync.str(active,"subject"); segmentStart = nil; banked = 0
         if state != .off { startHeartbeat(); if changed || !pet.isVisible && !pet.minimized { pet.appear(state == .studying ? .studying : .dozing, arrive: started) } else { pet.setMood(state == .studying ? .studying : .dozing) } }
         else if changed { pet.standUpAndLeave() }
         pet.redraw()

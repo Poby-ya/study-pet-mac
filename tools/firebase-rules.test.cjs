@@ -96,8 +96,10 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(set(ref(guest,customPath+'/slots/floor'),{enabled:true,value:1}));
     await assertFails(set(ref(guest,customPath+'/slots/hat/locked'),true));
     await assertFails(set(ref(guest,customPath+'/version'),2));
-    await assertSucceeds(set(ref(guest,customPath+'/slots/desk'),{enabled:true,value:highest('desk')}));
-    await assertFails(set(ref(guest,customPath+'/slots/desk'),{enabled:true,value:highest('desk')+1}));
+    for (const key of ['desk', 'cup']) {
+        await assertSucceeds(set(ref(guest,customPath+'/slots/'+key),{enabled:true,value:highest(key)}));
+        await assertFails(set(ref(guest,customPath+'/slots/'+key),{enabled:true,value:highest(key)+1}));
+    }
     assert.equal((await get(ref(host,customPath+'/slots/hat/value'))).val(),highest('hat'));
 
     await assertSucceeds(set(ref(guest, `rooms/${first}/versions/guest`), '0.5.1'));

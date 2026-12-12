@@ -270,7 +270,7 @@ final class PixelStepper: NSView {
     private let low: Int, high: Int, step = 5
     private(set) var value: Int
     var changed: (Int) -> Void = { _ in }
-    private var minus: ClosureButton!, plus: ClosureButton!
+    private var minus: StepperButton!, plus: StepperButton!
     private var cells: Int { (high - low) / step + 1 }
     private var bar: NSRect { NSRect(x: 38, y: 6, width: bounds.width - 152, height: bounds.height - 16) }
     override var isFlipped: Bool { true }
@@ -279,9 +279,9 @@ final class PixelStepper: NSView {
     init(frame: NSRect, _ range: ClosedRange<Int>, value: Int, title: String) {
         low = range.lowerBound; high = range.upperBound; self.value = value
         super.init(frame: frame)
-        minus = ClosureButton("−") { [weak self] in self?.pick((self?.value ?? 0) - 5) }
-        plus = ClosureButton("+") { [weak self] in self?.pick((self?.value ?? 0) + 5) }
-        for b in [minus!, plus!] { b.face = PixelTheme.font(18); b.frame = NSRect(x: 0, y: 0, width: 32, height: bounds.height); addSubview(b) }
+        minus = StepperButton(plus: false) { [weak self] in self?.pick((self?.value ?? 0) - 5) }
+        plus = StepperButton(plus: true) { [weak self] in self?.pick((self?.value ?? 0) + 5) }
+        for b in [minus!, plus!] { b.frame = NSRect(x: 0, y: 0, width: 32, height: bounds.height); addSubview(b) }
         plus.setFrameOrigin(NSPoint(x: bounds.width - 108, y: 0))
         minus.setAccessibilityLabel(title + " 작게"); plus.setAccessibilityLabel(title + " 크게")
         setAccessibilityElement(true); setAccessibilityRole(.slider); setAccessibilityLabel(title)
@@ -319,6 +319,27 @@ final class PixelStepper: NSView {
         if window?.firstResponder === self {
             let dots = NSBezierPath(rect: bar.insetBy(dx: -2.5, dy: -2.5)); dots.setLineDash([1, 2], count: 2, phase: 0); PixelTheme.ink.setStroke(); dots.stroke()
         }
+    }
+}
+
+/// A pair of signs drawn on the same grid so their centers match the button face.
+private final class StepperButton: PixelButton {
+    private let plus: Bool
+    private let run: () -> Void
+    init(plus: Bool, run: @escaping () -> Void) {
+        self.plus = plus; self.run = run
+        super.init(frame: .zero)
+        title = ""; target = self; action = #selector(clicked)
+    }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    @objc private func clicked() { run() }
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let sunk = cell?.isHighlighted == true || !isEnabled
+        let center = NSPoint(x: bounds.midX, y: (bounds.height - 4) / 2 + (sunk ? 4 : 0))
+        (isEnabled ? PixelTheme.ink : PixelTheme.offText).setFill()
+        NSRect(x: center.x - 6, y: center.y - 1, width: 12, height: 2).fill()
+        if plus { NSRect(x: center.x - 1, y: center.y - 6, width: 2, height: 12).fill() }
     }
 }
 
