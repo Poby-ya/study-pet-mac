@@ -473,11 +473,19 @@ enum AnimalShop {
     // Growing the fist, like the sword-forging games (user, 2026-12-12); Windows matches.
     static let fists = ["맨주먹", "돌주먹", "무쇠 주먹", "황금 주먹", "다이아 주먹", "전설의 주먹"]
     static let fistColors = ["s", "X", "M", "p", "S", "V"]
-    /// 소멸 방지권: a loss counts as a draw, for half the pot. It lasts until this step is won or it has saved the pot; every second win gives one free, for this run only.
-    static func guardPrice(_ pot: Int) -> Int { pot / 2 + pot % 2 }
-    static let freeGuardEvery = 2, luckyOneIn = 8
-    /// What a loss leaves by itself: a twentieth of the pot, never more than half of what was bet.
-    static func dust(_ pot: Int, _ stake: Int) -> Int { min(pot / 20, stake / 2) }
+    /// The items a bet can use up, by place: 소멸 방지권 (a loss is a draw), 황금 장갑 (a draw is a win), 투시 안경 (shows a hand the
+    /// pet won't throw, for one throw) and 대박 찬스 (a win pays three times). Each costs half the pot and lasts for one step;
+    /// every win gives one free, and the day's first three runs start with one. Free ones stay within their run.
+    static let guardItem = 0, gloveItem = 1, peekItem = 2, luckyItem = 3
+    static let betItemNames = ["소멸 방지권", "황금 장갑", "투시 안경", "대박 찬스"]
+    static func itemPrice(_ pot: Int) -> Int { pot / 2 + pot % 2 }
+    private static let supplyFlags = [256, 512, 1024]
+    static func suppliesLeft() -> Int { let used = play().flags; return supplyFlags.filter { used & $0 == 0 }.count }
+    /// The free item the next run starts with, or -1: set by the day, so opening the window again never draws another.
+    static func supply() -> Int { let left = suppliesLeft(); return left == 0 ? -1 : ((Int(play().day) ?? 0) + left) % betItemNames.count }
+    static func takeSupply() throws { let used = play().flags; if let free = supplyFlags.first(where: { used & $0 == 0 }) { _ = try mark(free) } }
+    /// What a loss leaves by itself: a tenth of the pot, never more than half of what was bet.
+    static func dust(_ pot: Int, _ stake: Int) -> Int { min(pot / 10, stake / 2) }
     private static let refundFlags = [32, 64, 128] // three a day
     static func refundsLeft() -> Int { let used = play().flags; return refundFlags.filter { used & $0 == 0 }.count }
     /// Half of a lost stake back, three times a day.

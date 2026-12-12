@@ -1635,8 +1635,20 @@ enum SelfTest {
         for part in ["draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
         // 가위바위보 GO / STOP: amounts add up as they are pressed; stars change only when a pot is taken or lost.
         if let betting = AnimalShop.mine() {
+            // Three runs a day start with a free item, the same one however often the window opens.
+            try? Settings.set("animalPlay", "")
+            var supplies: [Int] = []
+            while supplies.count < 9 {
+                let supply = AnimalShop.supply(); if supply < 0 { break }
+                let first = AnimalBetWindow(room: playRoom, pet: betting)
+                check(first.have[supply] == 1 && first.on[supply] == (supply != AnimalShop.peekItem) && AnimalShop.supply() == supply, "bet: the day's item waits in the window")
+                if supplies.isEmpty { first.add(500); first.toggle(AnimalShop.peekItem); shoot(first, "pet-room-bet-supply.png") }
+                first.close(); supplies.append(supply); try? AnimalShop.takeSupply()
+            }
+            try? Settings.set("animalExtra", "") // what the picture's glasses cost
+            check(Set(supplies).count == 3 && supplies.count == 3 && AnimalShop.suppliesLeft() == 0 && AnimalShop.refundsLeft() == 3, "bet: three different free items a day")
             let bet = AnimalBetWindow(room: playRoom, pet: betting)
-            bet.luck = { false }
+            bet.gift = { -1 }
             func table(_ name: String) { bet.build(); shoot(bet, name) }
             func won() -> [Int] { let e = AnimalShop.extra(); return [e.plus, e.minus] }
             bet.add(500); bet.add(500); bet.add(10_000_000)
@@ -1654,26 +1666,36 @@ enum SelfTest {
             bet.board.skip(0.5); table("pet-room-bet.png")
             bet.throwHand(0, 2); bet.board.skip(2); bet.go()
             bet.throwHand(0, 1); bet.board.skip(1.5); table("pet-room-bet-lose.png")
-            check(bet.pot == 0 && won() == [1300, 1000], "play: a loss takes only the stake, not the pot it had grown to, and leaves a little dust (\(won()))")
+            check(bet.pot == 0 && won() == [1400, 1000], "play: a loss takes only the stake, not the pot it had grown to, and leaves a little dust (\(won()))")
             bet.takeRefund(); bet.takeRefund()
-            check(won() == [1800, 1000] && AnimalShop.refundsLeft() == 2, "bet: half of a lost stake comes back once (\(won()))")
+            check(won() == [1900, 1000] && AnimalShop.refundsLeft() == 2, "bet: half of a lost stake comes back once (\(won()))")
             // A guard turns the loss into a draw, stays on through draws and is paid for once.
-            bet.toggleGuard(); bet.throwHand(0, 0); bet.board.skip(2); bet.go()
-            check(bet.guarded && bet.pot == 1100 && won() == [1800, 1500], "bet: the guard costs half the pot and outlives a draw (\(won()))")
+            bet.toggle(AnimalShop.guardItem); bet.throwHand(0, 0); bet.board.skip(2); bet.go()
+            check(bet.on[AnimalShop.guardItem] && bet.pot == 1100 && won() == [1900, 1500], "bet: the guard costs half the pot and outlives a draw (\(won()))")
             bet.throwHand(0, 1); bet.board.skip(1.5); table("pet-room-bet-guard.png")
-            check(bet.pot == 1210 && bet.deciding && !bet.guarded && won() == [1800, 1500], "bet: a guarded loss counts as a draw (\(bet.pot))")
-            // Every second win gives one free, already on; a lucky step pays three times.
-            bet.luck = { [unowned bet] in bet.wins == 2 }
+            check(bet.pot == 1210 && bet.deciding && !bet.on[AnimalShop.guardItem] && won() == [1900, 1500], "bet: a guarded loss counts as a draw (\(bet.pot))")
+            // Every win gives an item, already on; a lucky step pays three times.
+            bet.gift = { [unowned bet] in bet.wins == 1 ? AnimalShop.guardItem : bet.wins == 2 ? AnimalShop.luckyItem : -1 }
             for _ in 0..<2 { bet.go(); bet.throwHand(0, 2); bet.board.skip(2) }
-            check(bet.pot == 4840 && bet.tickets == 1 && bet.guarded, "bet: the second win brings a free guard (\(bet.pot))")
+            check(bet.pot == 4840 && bet.have == [0, 0, 0, 1] && bet.on == [false, false, false, true], "bet: each win brings an item, and a step uses up what was on (\(bet.pot))")
             bet.go(); table("pet-room-bet-lucky.png")
             bet.throwHand(0, 2); bet.board.skip(2)
-            check(bet.pot == 14_520 && bet.tickets == 0 && won()[1] == 1500 && Settings.get("betBest") == "3", "bet: a lucky win is three times the pot, and the record is kept (\(bet.pot))")
-            bet.go(); bet.throwHand(0, 1); bet.board.skip(2)
-            check(bet.pot == 0 && won() == [2300, 2500], "bet: dust is never more than half the stake (\(won()))")
-            bet.takeRefund(); bet.luck = { false }
+            check(bet.pot == 14_520 && !bet.on[AnimalShop.luckyItem] && won()[1] == 1500 && Settings.get("betBest") == "3", "bet: a lucky win is three times the pot, and the record is kept (\(bet.pot))")
+            // The piggy bank: half is mine for good, and then a loss takes nothing.
+            bet.keep(); bet.keep(); table("pet-room-bet-piggy.png")
+            check(bet.pot == 7260 && bet.deciding && won() == [8160, 1500], "bet: half the pot is kept, once (\(bet.pot), \(won()))")
+            bet.go(); bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund()
+            check(bet.pot == 0 && won() == [8660, 1500] && AnimalShop.refundsLeft() == 2, "bet: after the piggy bank a loss takes nothing, and dust is never more than half the stake (\(won()))")
+            // The glasses are paid for when put on and hold the stake; the glove wins a draw, even one a guard made of a loss.
+            bet.toggle(AnimalShop.peekItem); bet.toggle(AnimalShop.peekItem); bet.add(500)
+            check((0..<3).contains(bet.barred) && bet.stake == 1000 && won() == [8660, 2000], "bet: the glasses show a hand at once (\(bet.barred), \(won()))")
+            bet.toggle(AnimalShop.gloveItem); bet.throwHand(0, 0); bet.board.skip(1.6); table("pet-room-bet-items.png")
+            check(bet.pot == 2000 && bet.wins == 1 && bet.barred < 0 && !bet.on[AnimalShop.gloveItem] && won() == [8660, 2500], "bet: a gloved draw is a win (\(bet.pot), \(won()))")
+            bet.go(); bet.toggle(AnimalShop.gloveItem); bet.throwHand(0, 1); bet.board.skip(2)
+            check(bet.pot == 4000 && bet.wins == 2 && won() == [8660, 3500], "bet: guard and glove together win a loss (\(bet.pot), \(won()))")
+            bet.stop(); bet.gift = { -1 }
             for _ in 0..<2 { bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund() }
-            check(AnimalShop.refundsLeft() == 0 && won() == [3400, 4500], "bet: three refunds a day (\(won()))")
+            check(AnimalShop.refundsLeft() == 0 && won() == [12_860, 5500], "bet: three refunds a day (\(won()))")
             try? Settings.set("animalExtra", "1200:1000")
             for _ in 0..<AnimalShop.betJackpot { bet.throwHand(0, 2); bet.board.skip(2); bet.go() }
             check(bet.pot == 0 && won() == [1200 + 31_000, 1000], "play: five wins are the jackpot, taken at once (\(won()))")
