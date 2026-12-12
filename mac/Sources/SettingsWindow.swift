@@ -8,6 +8,7 @@ final class SettingsWindow: NSWindow {
     private var previewScene: PetWindow?
     private let keys = ["petSize","boardTextSize","bubbleTextSize","nameTextSize"]
     private let width: CGFloat = 500, plain: CGFloat = 268
+    private var reset: NSButton?
 
     init(updater: Updater, apply: @escaping () -> Void, login: @escaping () -> Void, resize: @escaping (Int) -> Void) {
         self.resize = resize
@@ -23,16 +24,17 @@ final class SettingsWindow: NSWindow {
             page.addSubview(stepper); steppers.append(stepper)
         }
         let reset = ClosureButton("기본 크기(100%)로 되돌리기") { [weak self] in self?.resetSizes() }
-        reset.setFrameOrigin(NSPoint(x: 18, y: 220)); page.addSubview(reset)
-        sample.frame = NSRect(x: 0, y: plain + 18, width: width, height: 190); caption.setFrameOrigin(NSPoint(x: ((width - caption.frame.width) / 2).rounded(), y: plain - 4))
+        reset.setFrameOrigin(NSPoint(x: 18, y: 220)); page.addSubview(reset); self.reset = reset
+        sample.frame = NSRect(x: 0, y: 214, width: width, height: 190); caption.setFrameOrigin(NSPoint(x: ((width - caption.frame.width) / 2).rounded(), y: 410))
         center()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
     func showPreview(_ scene: PetWindow?) {
         previewScene = scene
+        reset?.setFrameOrigin(NSPoint(x: 18, y: scene == nil ? 220 : 434))
         if scene == nil { sample.removeFromSuperview(); caption.removeFromSuperview(); sample.image = nil; setContentSize(NSSize(width: width, height: plain)); return }
-        setContentSize(NSSize(width: width, height: sample.frame.maxY))
+        setContentSize(NSSize(width: width, height: plain + 214))
         contentView?.addSubview(sample); contentView?.addSubview(caption)
         updatePreview(Int(Settings.get("petSize")) ?? 100)
     }
