@@ -483,16 +483,15 @@ enum AnimalShop {
     // Growing the fist, like the sword-forging games (user, 2026-12-12); Windows matches.
     static let fists = ["맨주먹", "돌주먹", "무쇠 주먹", "황금 주먹", "다이아 주먹", "전설의 주먹"]
     static let fistColors = ["s", "X", "M", "p", "S", "V"]
-    static let maxStake = 100
     static let betItemNames = ["방패","황금 장갑","투시 안경","구명조끼","협상 깃발","펫 찬스"]
     static func itemPrice(_ pot: Int) -> Int { (pot + 4) / 5 }
     // 0 replay, 1 win, 2 loss, 3 partial settlement, 4 pet takes over
     static func resolve(_ raw: Int, _ item: Int, _ roll: Int, _ pot: Int, pet: Bool = false) -> (Int,Int) {
         if pet { return raw == 1 ? (3,pot) : (raw,raw == 0 ? pot : 0) }
         if item == 0 && raw == 2 && roll == 0 { return (0,pot) }
-        if item == 1 && raw == 0 && roll == 0 { return (1,pot*2) }
+        if item == 1 && raw == 0 && roll == 0 { return (1,betPot(pot,1)) }
         if item == 3 && raw == 2 { return (3,pot/2) }
-        if item == 4 && raw == 0 { return (3,pot+pot/2) }
+        if item == 4 && raw == 0 { return (3,min(1_000_000_000,pot+pot/2)) }
         if item == 5 && raw == 2 { return (4,pot) }
         return (raw,betPot(pot,raw))
     }

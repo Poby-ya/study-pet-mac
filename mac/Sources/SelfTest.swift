@@ -1704,11 +1704,22 @@ enum SelfTest {
         for part in ["draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
         if let betting = AnimalShop.mine() {
             try? Settings.set("animalPlay", ""); try? Settings.set("animalBets", "")
+            for award in ["notice", "grant400", "reset2000"] {
+                let note = PixelAlert()
+                note.messageText = award == "reset2000" ? "별과 구매품 조정 안내" : "공부 친구의 크리스마스 선물"
+                note.informativeText = PlayRecovery.message(award)
+                note.layout(); shoot(note.window, "award-\(award).png")
+            }
+            let all = AnimalBetWindow(room: playRoom, pet: betting)
+            all.add(1); check(all.stake == 1, "bet: one star")
+            all.add(playRoom.stars - 1); all.add(1); all.toggle(0)
+            check(all.stake == playRoom.stars && all.stake > 500 && all.item < 0, "bet: full wallet without overdraft")
+            all.close()
             let bet = AnimalBetWindow(room: playRoom, pet: betting)
             func table(_ file: String) { bet.build(); shoot(bet, file) }
             func won() -> [Int] { let e = AnimalShop.extra(); return [e.plus, e.minus] }
-            bet.add(50); bet.add(50); bet.add(2); table("pet-room-bet-start.png")
-            check(bet.stake == 100, "bet: stake cap")
+            bet.add(100); table("pet-room-bet-start.png")
+            check(bet.stake == 100, "bet: stake selection")
             bet.throwHand(0, 2); bet.board.skip(0.7); table("pet-room-bet-roll.png")
             check(won() == [0,100], "bet: stake reserved once before outcome")
             bet.board.skip(1); table("pet-room-bet-win.png")
@@ -1763,7 +1774,8 @@ enum SelfTest {
                 board.skip(1)
             }
             board.skip(2); board.skip(2)
-            check(board.over && AnimalShop.wins(kind) == before + 1, "arcade: each game pays once")
+            check(board.over && AnimalShop.wins(kind) == before + 1 && buttons(board).first?.title == "다음 단계", "arcade: each game pays once")
+            shoot(window, "pet-room-next-\(kind).png")
         }
         try? Settings.set("animalPlay", ""); try? Settings.set("animalExtra", "")
         for kind in ["catch", "shell", "pairs"] {
@@ -1792,7 +1804,10 @@ enum SelfTest {
                 for _ in 0..<40 { for i in 0..<12 { for j in (i + 1)..<12 where !board.over { press(i); press(j); board.skip(1) } } }
             }
             board.skip(30); board.skip(3)
-            check(board.over && window.playing == nil, "play: the \(kind) game ends and leaves the tab")
+            check(board.over && window.playing === board && buttons(board).count == 1, "play: \(kind) stays on result")
+            let count = AnimalShop.wins(kind)
+            buttons(board).first?.performClick(nil); window.build()
+            check(window.playing != nil && window.playing !== board && AnimalShop.wins(kind) == count, "play: continue without duplicate payout")
         }
         let played = AnimalShop.play()
         check(AnimalShop.wins("catch") == 0 && AnimalShop.wins("pairs") == 1 && played.earned >= 5, "play: the games that paid count as today's wins")
