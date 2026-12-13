@@ -1764,10 +1764,10 @@ final class BetBoard: NSView {
     private var t: Double { Date().timeIntervalSince(started) + skipped }
     private let helper: Animal
     var petTurn = false, combo = 0, hint = "", spun: () -> Void = {}
-    private var spinning = false, spinAt = 0.0, sector = 0, hidden = 0
+    private var spinning = false, spinAt = 0.0, sector = 0, hiddenHand = 0
     var busy: Bool { rolling || spinning }
     func spin(_ slot: Int, _ hand: Int) {
-        spinning = true; spinAt = t; sector = slot; hidden = hand; hint = "투시 중…"
+        spinning = true; spinAt = t; sector = slot; hiddenHand = hand; hint = "투시 중…"
     }
     var rolling: Bool { rollAt >= 0 && !stopped }
     override var isFlipped: Bool { true }
@@ -1802,7 +1802,7 @@ final class BetBoard: NSView {
     private func step() {
         if spinning && t - spinAt >= 1.6 {
             spinning = false
-            hint = sector == 0 ? "투시 성공! 상대는 " + ["바위","보","가위"][hidden] : "투시 실패 · 손을 골라요"
+            hint = sector == 0 ? "투시 성공! 상대는 " + ["바위","보","가위"][hiddenHand] : "투시 실패 · 손을 골라요"
             spun()
         }
         if rolling && t - rollAt >= Self.rollSeconds { stopped = true; landed() } }

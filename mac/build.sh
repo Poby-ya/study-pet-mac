@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 rm -rf build
 mkdir -p build/StudyPet.app/Contents/MacOS
 for arch in arm64 x86_64; do
-  swiftc -O -swift-version 5 -target "$arch-apple-macos13.0" -o "build/StudyPet-$arch" Sources/*.swift
+  swiftc -j 3 -O -swift-version 5 -target "$arch-apple-macos13.0" -o "build/StudyPet-$arch" Sources/*.swift
 done
 lipo -create -output build/StudyPet.app/Contents/MacOS/StudyPet build/StudyPet-arm64 build/StudyPet-x86_64
 mkdir -p build/StudyPet.app/Contents/Resources
