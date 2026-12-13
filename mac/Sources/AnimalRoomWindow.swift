@@ -2149,7 +2149,7 @@ final class AnimalGame: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         timer?.invalidate(); timer = nil
-        guard window != nil else { return }
+        guard window != nil, !told else { return }
         let tick = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.step(); self?.needsDisplay = true }
         RunLoop.main.add(tick, forMode: .common); timer = tick
     }
@@ -2169,7 +2169,7 @@ final class AnimalGame: NSView {
     private func finish(_ earned: Int) { stars = earned; overAt = t }
     private func step() {
         let now = t
-        if overAt >= 0 { if now - overAt > 0.65 && !told { told = true; done(stars) }; return }
+        if overAt >= 0 { if now - overAt > 0.65 && !told { told = true; timer?.invalidate(); done(stars) }; return }
         if kind == "jump" { stepJump(now); return }
         if kind == "pairs" {
             if second >= 0 && now - secondAt > 0.8 { first = -1; second = -1 }

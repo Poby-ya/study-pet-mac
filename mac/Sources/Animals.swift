@@ -490,7 +490,7 @@ enum AnimalShop {
         if pet { return raw == 1 ? (3,pot) : (raw,raw == 0 ? pot : 0) }
         if item == 0 && raw == 2 && roll == 0 { return (0,pot) }
         if item == 1 && raw == 0 && roll == 0 { return (1,betPot(pot,1)) }
-        if item == 3 && raw == 2 { return (3,pot/2) }
+        if item == 3 && raw == 2 { return pot < 2 ? (2,0) : (3,pot/2) }
         if item == 4 && raw == 0 { return (3,min(1_000_000_000,pot+pot/2)) }
         if item == 5 && raw == 2 { return (4,pot) }
         return (raw,betPot(pot,raw))

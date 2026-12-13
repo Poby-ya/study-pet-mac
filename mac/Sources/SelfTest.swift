@@ -1706,7 +1706,7 @@ enum SelfTest {
             try? Settings.set("animalPlay", ""); try? Settings.set("animalBets", "")
             for award in ["notice", "grant400", "reset2000"] {
                 let note = PixelAlert()
-                note.messageText = award == "reset2000" ? "별과 구매품 조정 안내" : "공부 친구의 크리스마스 선물"
+                note.messageText = award == "reset2000" ? "별과 구매품 조정 안내" : "크리스마스 선물"
                 note.informativeText = PlayRecovery.message(award)
                 note.layout(); shoot(note.window, "award-\(award).png")
             }
@@ -1754,7 +1754,7 @@ enum SelfTest {
             check(bet.pot == 0 && won()[1] == 660, "bet: paid once even on close")
             check((0..<5).filter { AnimalShop.bonusRound($0) }.count == 1, "bet: 20 percent")
             check(AnimalShop.resolve(0,-1,0,100,pet:true).0 == 0 && AnimalShop.resolve(1,-1,0,100,pet:true).1 == 100, "pet: replay and recovery")
-            check(AnimalShop.itemPrice(101) == 21 && AnimalShop.resolve(2,3,0,100).1 == 50 && AnimalShop.resolve(0,4,0,100).1 == 150, "bet: price and settlements")
+            check(AnimalShop.resolve(2,3,0,1).0 == 2 && AnimalShop.itemPrice(101) == 21 && AnimalShop.resolve(2,3,0,100).1 == 50 && AnimalShop.resolve(0,4,0,100).1 == 150, "bet: price and settlements")
         } else { check(false, "play: my pet is there to bet with") }
         for kind in ["memory","jump"] {
             let window = AnimalRoomWindow(minutes: { 20000 }, start: "play")

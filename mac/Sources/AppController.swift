@@ -1665,7 +1665,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let key = PlayRecovery.key(myId, award)
         guard !key.isEmpty, Settings.get("playReceipt") == key, Settings.get("playNotice") != key else { return }
         try Settings.set("playNotice", key)
-        let note = PixelAlert(); note.messageText = award == "reset2000" ? "별과 구매품 조정 안내" : "공부 친구의 크리스마스 선물"
+        let note = PixelAlert(); note.messageText = award == "reset2000" ? "별과 구매품 조정 안내" : "크리스마스 선물"
         note.informativeText = PlayRecovery.message(award); note.runModal()
     }
 
