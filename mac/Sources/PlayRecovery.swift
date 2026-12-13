@@ -8,7 +8,7 @@ enum PlayRecovery {
     }
     static func message(_ award: String) -> String {
         let intro = "메리 크리스마스!\n올해도 함께 공부해 줘서 고마워요. 따뜻한 연말 보내세요!\n\n"
-        if award == "reset2000" { return intro + "내 계정 변경 안내\n이전에 산 유료 품목을 모두 회수하고 별 잔액을 2,000개로 맞췄어요.\n공부 기록과 무료로 받거나 선물 받은 품목은 그대로예요." }
+        if award == "reset2000" { return "가위바위보 보상 오류로 이전 유료 구매품을 모두 회수하고 별 잔액을 2,000개로 조정했어요.\n불편을 드려 죄송합니다.\n공부 기록과 무료로 받거나 선물 받은 품목은 그대로예요." }
         return intro + (award == "grant400" ? "크리스마스 선물로 별 400개를 넣어 뒀어요." : "교실 친구들에게 크리스마스 선물을 준비했어요.")
     }
     static func patch(_ profile: [String:Any], _ uid: String, _ award: String, _ now: Int64, _ gifts: Int, _ received: [String]) throws -> [String:Any] {

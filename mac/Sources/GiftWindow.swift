@@ -78,7 +78,9 @@ final class GiftWindow: NSWindow {
         let list = PixelPage(frame:NSRect(x:0,y:0,width:220,height:max(218,packed.count*36)))
         for (i,entry) in packed.enumerated() {
             let remove = ClosureButton(entry.caption+"  ·  빼기") { [weak self] in self?.packed.remove(at:i); self?.refreshBox() }
-            remove.frame = NSRect(x:0,y:i*36,width:220,height:32); remove.isEnabled = !busy; list.addSubview(remove)
+            let thumb = GiftPreview(frame:NSRect(x:0,y:i*36,width:42,height:32))
+            thumb.bounds = NSRect(x:0,y:0,width:144,height:120); thumb.friend = preview.friend; thumb.item = entry; list.addSubview(thumb)
+            remove.frame = NSRect(x:44,y:i*36,width:176,height:32); remove.isEnabled = !busy; list.addSubview(remove)
         }
         scroll.documentView = list
     }

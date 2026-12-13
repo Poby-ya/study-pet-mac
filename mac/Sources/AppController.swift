@@ -378,6 +378,9 @@ final class AppController: NSObject, NSMenuDelegate {
         let inputAge = Self.viewingInput.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
         let available = !quitting && !sleepingSystem && !sleepingScreen && !sessionLocked && !inactiveSession &&
             Self.screenInUse(inputAge: inputAge, displayHeldByFront: inputAge >= 300 && displayIsHeldAwake(now))
+        if !quitting, let clean = Wardrobe.clean(pet.look) {
+            pet.look = clean; profileDirty = deviceSync != nil; profileEdit += 1; syncNow(); publish()
+        }
         checkMyTime(available, inputAge < 300)
         guard let room else { return }
         if viewingRoom === room && viewing == available && (!available || now.timeIntervalSince(viewingSent) < 120) { return }
@@ -785,8 +788,9 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// One button rolls a complete new look.
     @objc private func switchLook() {
-        guard let selected = AppearanceWindow.choose(pet, minutes: studiedMinutes) else { return }
-        pet.look = selected
+        let selected = AppearanceWindow.choose(pet, minutes: studiedMinutes) ?? pet.look
+        pet.look = Wardrobe.clean(selected) ?? selected
+        room?.gifts?.shareOwned()
         if state != .off { pet.drink = DrinkCollection.kind(DrinkCollection.current(pet.look)) }
         profileDirty = deviceSync != nil; profileEdit += 1; syncNow()
         statusItem.button?.image = Sprites.face(pet.look, dot: waitingPoke != nil, studying: studyingCount)
@@ -1661,7 +1665,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let key = PlayRecovery.key(myId, award)
         guard !key.isEmpty, Settings.get("playReceipt") == key, Settings.get("playNotice") != key else { return }
         try Settings.set("playNotice", key)
-        let note = PixelAlert(); note.messageText = "공부 친구의 크리스마스 선물"
+        let note = PixelAlert(); note.messageText = award == "reset2000" ? "별과 구매품 조정 안내" : "공부 친구의 크리스마스 선물"
         note.informativeText = PlayRecovery.message(award); note.runModal()
     }
 

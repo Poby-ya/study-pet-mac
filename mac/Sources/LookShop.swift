@@ -49,3 +49,34 @@ enum LookShop {
         return out.joined(separator: ",")
     }
 }
+
+enum Wardrobe {
+    static var now: Int { Int(Date().timeIntervalSince1970) }
+    static var rows: [[String]] { Settings.get("rentals").components(separatedBy:"|").map{$0.components(separatedBy:":")}.filter{$0.count == 3} }
+    static func pack(_ rows:[[String]]) -> String { rows.map{$0.joined(separator:":")}.joined(separator:"|") }
+    static var sold: Set<String> { Set(Settings.get("soldLooks").split(separator:",").map(String.init)) }
+    static var active: Set<String> { Set(rows.filter{(Int($0[1]) ?? 0) > now}.map{$0[0]}).subtracting(LookShop.owned()) }
+    static func costume(_ k:String) -> Bool {
+        let slot = String(k.prefix { !$0.isNumber })
+        return Customization.categories.contains { $0.group == "character" && $0.key == slot }
+    }
+    static func title(_ key:String) -> String {
+        if let item = GiftBox.items[key] { return item.title }
+        let slot = String(key.prefix { !$0.isNumber })
+        return (Customization.categories.first{$0.key==slot}?.title ?? LookShop.parts.first{$0.key==slot}?.title ?? slot) + " " + String(key.dropFirst(slot.count))
+    }
+    static func clean(_ look:Look) -> Look? {
+        let unavailable = sold.union(rows.map{$0[0]}).subtracting(active).subtracting(LookShop.owned())
+        if unavailable.isEmpty { return nil }
+        let c = (look.customization ?? Customization.legacy(look)).copy()
+        let bad = unavailable.intersection(LookShop.worn(c,look))
+        if bad.isEmpty { return nil }
+        for cat in Customization.categories where bad.contains(cat.key+String(c.value(cat.key))) {
+            c.slots[cat.key] = Customization.Choice(enabled: !cat.optional,value:0)
+        }
+        func kept(_ key:String,_ v:Int) -> Int { bad.contains(key+String(v)) ? 0 : v }
+        let extra = "0\(look.skin)0\(kept("sl",look.sleeve))\(look.leftHanded ? 1 : 0)0\(kept("bg",look.bag))\(look.additions & 1)"
+        let base = Look(girl:look.girl,look.hair,kept("hc",look.hairColor),look.top,kept("tc",look.topColor),kept("bt",look.bottom),kept("rb",look.ribbon))
+        return c.legacyLook(base.withExtras(extra))
+    }
+}

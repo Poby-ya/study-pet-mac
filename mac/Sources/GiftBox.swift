@@ -62,7 +62,7 @@ final class GiftBox {
     func shareOwned() {
         guard ready, !sharing, !disposed else { return }
         let add = LookShop.owned().filter { Self.items[$0] != nil && !shared.contains($0) }
-        let prune = playAward == "reset2000" && Settings.get("playReceipt") == PlayRecovery.key(me, playAward)
+        let prune = !Settings.get("soldLooks").isEmpty || playAward == "reset2000" && Settings.get("playReceipt") == PlayRecovery.key(me, playAward)
         let remove = prune ? shared.subtracting(LookShop.owned()).subtracting(receivedKeys) : Set<String>()
         if add.isEmpty && remove.isEmpty { return }
         sharing = true

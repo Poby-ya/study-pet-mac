@@ -408,7 +408,7 @@ enum AnimalShop {
         guard p.count == 2, let plus = Int(p[0]), let minus = Int(p[1]) else { return (0, 0) }
         return (max(0, plus), max(0, minus))
     }
-    private static func extraWith(_ plus: Int, _ minus: Int) -> (String, String) {
+    static func extraWith(_ plus: Int, _ minus: Int) -> (String, String) {
         let e = extra()
         return ("animalExtra", String(e.plus + plus) + ":" + String(e.minus + minus))
     }
@@ -474,28 +474,27 @@ enum AnimalShop {
     /// 0 rock, 1 paper, 2 scissors → 0 a draw, 1 I win, 2 I lose.
     static func rps(_ mine: Int, _ theirs: Int) -> Int { (mine - theirs + 3) % 3 }
     // One card lasts one throw. Only a normal draw is replayed.
-    static let betJackpot = 5, bonusOdds = 10
+    static let betJackpot = 5, bonusOdds = 5
     static func bonusRound(_ roll: Int) -> Bool { roll == 0 }
-    static func betPot(_ pot: Int, _ result: Int, triple: Bool = false, bonus: Bool = false) -> Int {
-        var paid = 0
-        if result == 0 && !bonus { paid = pot }
-        if result == 1 { paid = bonus || triple ? 3 * pot : 2 * pot }
-        return min(1_000_000_000, paid)
+    static func betPot(_ pot: Int, _ result: Int) -> Int {
+        min(1_000_000_000, result == 1 ? 2 * pot : result == 0 ? pot : 0)
     }
     static func betTimes(_ wins: Int) -> String { String(wins) + "승" }
     // Growing the fist, like the sword-forging games (user, 2026-12-12); Windows matches.
     static let fists = ["맨주먹", "돌주먹", "무쇠 주먹", "황금 주먹", "다이아 주먹", "전설의 주먹"]
     static let fistColors = ["s", "X", "M", "p", "S", "V"]
     static let maxStake = 100
-    static let guardItem = 0, gloveItem = 1, luckyItem = 2
-    static let betItemNames = ["방패", "황금 장갑", "대박 카드"]
-    static func itemPrice(_ pot: Int) -> Int { (pot + 7) / 8 }
-    static func resolve(_ raw: Int, _ item: Int, _ roll: Int, bonus: Bool) -> (result: Int, triple: Bool) {
-        if bonus { return (raw == 1 ? 1 : 2, false) }
-        guard roll == 0 else { return (raw, false) }
-        if item == guardItem && raw == 2 { return (0, false) }
-        if item == gloveItem && raw == 0 { return (1, false) }
-        return (raw, item == luckyItem && raw == 1)
+    static let betItemNames = ["방패","황금 장갑","투시 안경","구명조끼","협상 깃발","펫 찬스"]
+    static func itemPrice(_ pot: Int) -> Int { (pot + 4) / 5 }
+    // 0 replay, 1 win, 2 loss, 3 partial settlement, 4 pet takes over
+    static func resolve(_ raw: Int, _ item: Int, _ roll: Int, _ pot: Int, pet: Bool = false) -> (Int,Int) {
+        if pet { return raw == 1 ? (3,pot) : (raw,raw == 0 ? pot : 0) }
+        if item == 0 && raw == 2 && roll == 0 { return (0,pot) }
+        if item == 1 && raw == 0 && roll == 0 { return (1,pot*2) }
+        if item == 3 && raw == 2 { return (3,pot/2) }
+        if item == 4 && raw == 0 { return (3,pot+pot/2) }
+        if item == 5 && raw == 2 { return (4,pot) }
+        return (raw,betPot(pot,raw))
     }
 
     static func betChange(_ credit: Int, _ debit: Int, start: Bool = false) throws {

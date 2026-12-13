@@ -83,6 +83,8 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
             tab.frame.origin = NSPoint(x:tabX,y:10); tabX += tab.frame.width + 6
             bar.addSubview(tab); tabs.append((key,tab))
         }
+        let closet = ClosureButton("옷장") { [weak self] in self?.closetMenu() }
+        closet.frame.origin = NSPoint(x:tabX,y:10); bar.addSubview(closet)
         hand.setAccessibilityLabel("쓰는 손"); skin.setAccessibilityLabel("피부색"); hand.addItems(withTitles:["오른손","왼손"]); skin.addItems(withTitles:["피부 · 우윳빛","피부 · 복숭아","피부 · 구릿빛","피부 · 밤색"])
         for (popup, x, w) in [(hand,width-240,CGFloat(84)),(skin,width-148,CGFloat(136))] {
             popup.frame = NSRect(x:x,y:10,width:w,height:28)
@@ -149,7 +151,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
 
     /// Everything worn now that isn't owned yet, as LookShop keys.
     private func unowned() -> [String] {
-        let have = LookShop.owned(); var out: [String] = []
+        let have = LookShop.owned().union(Wardrobe.active); var out: [String] = []
         for k in LookShop.worn(custom, read()) where LookShop.price(k) > 0 && !have.contains(k) && !out.contains(k) { out.append(k) }
         return out
     }
@@ -184,7 +186,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         pinned.frame = NSRect(x:0,y:top,width:width,height:y)
         scroll.frame = NSRect(x:0,y:pinned.frame.maxY,width:width,height:max(1,contentLayoutRect.height-52-pinned.frame.maxY))
         y = 8
-        let have = LookShop.owned()
+        let have = LookShop.owned().union(Wardrobe.active)
         let sections = all[part].sections
         let available = scroll.contentSize.width - 24
         let columns = max(1, Int((available + 8) / 106))
@@ -369,6 +371,97 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         }
         return group == "classroom" ? scene(size, scale: 1, room: true) : group == "character" ? portrait(size, look: previewLook(slot), slot: slot) : scene(size, scale: 1, room: false, back: .clear)
     }
+    private func closetMenu() {
+        defer { rebuild() }
+        func pick(_ title: String, _ options: [String], _ details: String = "") -> Int {
+            let a = PixelAlert(); a.messageText = title; a.informativeText = details
+            let list = NSPopUpButton(frame:NSRect(x:0,y:0,width:330,height:30),pullsDown:false)
+            if !options.isEmpty {
+                for (i,o) in options.enumerated() { list.addItem(withTitle:"\(i+1). " + o) }
+                a.accessoryView = list
+            }
+            a.addButton(withTitle:"확인")
+            if !options.isEmpty { a.addButton(withTitle:"취소") }
+            return a.runModal() == .alertFirstButtonReturn ? list.indexOfSelectedItem : -1
+        }
+        do {
+            let choice = pick("내 옷장",["코디 저장","코디 불러오기","슬롯 추가  ★500","지금 입어 본 옷 대여","구매품 되팔기","대여 내역 · 영구 구매"],"기본 한 칸 무료 · 내 별 ★\(AnimalShop.balance(minutes))")
+            var outfits = Settings.get("outfits").components(separatedBy:"|")
+            let names = outfits.map { $0.components(separatedBy:":")[0] }.map { $0.isEmpty ? "빈 칸" : $0 }
+            func pay(_ cost: Int,_ key: String,_ text: String) throws {
+                guard cost <= AnimalShop.balance(minutes), text.count <= 4096 else { throw RoomError("별이 부족하거나 저장 공간이 가득 찼어요.") }
+                try Settings.setMany((key,text),AnimalShop.extraWith(0,AnimalShop.unlimited ? 0 : cost))
+            }
+            switch choice {
+            case 0,1:
+                let i = pick(choice == 0 ? "저장할 칸 선택" : "불러올 코디", names)
+                guard i >= 0 else { return }
+                if choice == 0 {
+                    guard unowned().isEmpty else { throw RoomError("먼저 구매하거나 대여해 주세요.") }
+                    let (alert,field) = AppController.askAlert("선택한 칸에 덮어써요.",title:"코디 이름",value:"코디 \(i+1)",maxLength:14)
+                    guard alert.runModal() == .alertFirstButtonReturn else { return }
+                    let name = field.stringValue.components(separatedBy:CharacterSet(charactersIn:"|:\n\r=")).joined()
+                    guard !name.isEmpty else { return }
+                    var data = (values+[ribbon]).map(String.init)
+                    for cat in Customization.categories where cat.group == "character" {
+                        if let c = custom.slots[cat.key] { data.append(cat.key+"="+String(c.enabled ? c.value : -1)) }
+                    }
+                    outfits[i] = name + ":" + data.joined(separator:",")
+                    try pay(0,"outfits",outfits.joined(separator:"|"))
+                } else {
+                    guard !outfits[i].isEmpty else { return }
+                    let parts = outfits[i].components(separatedBy:":").last!.components(separatedBy:",")
+                    let v = parts.prefix(15).compactMap { Int($0) }
+                    guard v.count == 15 else { return }
+                    values = Array(v.prefix(14)); ribbon = v[14]
+                    for pair in parts.dropFirst(15) {
+                        let p = pair.components(separatedBy:"=")
+                        if p.count == 2, let n = Int(p[1]), let cat = Customization.categories.first(where:{$0.key == p[0] && $0.group == "character"}), n == -1 || cat.values.contains(n) {
+                            custom.slots[p[0]] = Customization.Choice(enabled:n>=0,value:max(0,n))
+                        }
+                    }
+                    custom = Wardrobe.clean(read())?.customization ?? custom
+                }
+            case 2:
+                guard pick("코디 슬롯 구매",["★500 내고 한 칸 추가"]) == 0 else { return }
+                try pay(500,"outfits",Settings.get("outfits")+"|")
+            case 3:
+                let keys = unowned()
+                guard !keys.isEmpty && keys.allSatisfy(Wardrobe.costume) else { throw RoomError("입어 보고 있는 미보유 의상과 장식만 대여할 수 있어요.") }
+                let price = keys.reduce(0){$0 + LookShop.price($1)}
+                let i = pick("의상 \(keys.count)개 대여",["24시간 ★\(price/10)","72시간 ★\(price/5)"],"기한이 지나면 자동으로 벗어요.")
+                guard i >= 0 else { return }
+                var rows = Wardrobe.rows.filter { !keys.contains($0[0]) }
+                for k in keys { rows.append([k,String(Wardrobe.now + (i == 0 ? 86400 : 259200)),String(LookShop.price(k)*(i+1)/10)]) }
+                try pay(price*(i+1)/10,"rentals",Wardrobe.pack(rows))
+            case 4:
+                let all = Settings.get("lookOwn").components(separatedBy:",")
+                let sale = all.filter { !$0.hasPrefix("~") && LookShop.price($0)>0 }
+                guard !sale.isEmpty else { throw RoomError("되팔 유료 구매품이 없어요.") }
+                let i = pick("되팔기",sale.map { Wardrobe.title($0)+"  +★\(LookShop.price($0)*4/10)" },"구매가의 40% · 착용 중이면 해제돼요.")
+                guard i >= 0 else { return }
+                let k = sale[i]
+                guard pick("판매 확인",[Wardrobe.title(k)+"  +★\(LookShop.price(k)*4/10)"]) == 0 else { return }
+                var sold = Wardrobe.sold; sold.insert(k)
+                try Settings.setMany(("lookOwn",all.filter{$0 != k}.joined(separator:",")),("soldLooks",sold.sorted().joined(separator:",")),AnimalShop.extraWith(0,LookShop.price(k)*6/10))
+                custom = Wardrobe.clean(read())?.customization ?? custom
+            case 5:
+                let rows = Wardrobe.rows.filter { Wardrobe.active.contains($0[0]) }
+                guard !rows.isEmpty else { throw RoomError("대여 중인 상품이 없어요.") }
+                let options = rows.map { r in Wardrobe.title(r[0]) + " · \(max(1,((Int(r[1]) ?? 0)-Wardrobe.now)/60))분 남음" }
+                let i = pick("대여 내역",options,"영구 구매할 상품을 고르세요.")
+                guard i >= 0 else { return }
+                let r = rows[i], credit = Int(rows[i][2]) ?? 0
+                let cost = LookShop.price(r[0])-credit
+                guard pick("대여료 차감 후 구매",["★\(cost) 영구 구매"]) == 0, cost <= AnimalShop.balance(minutes), Wardrobe.active.contains(r[0]) else { return }
+                let own = Array(LookShop.owned())
+                guard !own.contains(r[0]) else { return }
+                try Settings.setMany(("lookOwn",Settings.get("lookOwn")+","+r[0]),("rentals",Wardrobe.pack(Wardrobe.rows.filter{$0[0] != r[0]})),AnimalShop.extraWith(credit,0))
+            default: break
+            }
+        } catch { _ = pick(error.localizedDescription,[]) }
+    }
+
     private func apply() {
         if !LookShop.buy(unowned(), minutes: minutes) { rebuild(); return }
         selected = read(); applied = true; NSApp.stopModal()
