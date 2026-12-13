@@ -27,6 +27,8 @@ final class GiftBox {
     static var spent: Int { paid + held }
     private(set) var history: [String] = []
     private(set) var ready = false
+    private(set) var playAward = ""
+    private(set) var receivedKeys: [String] = []
     init(_ channel: Room, _ me: String, _ changed: @escaping (String) -> Void) {
         self.channel = channel; self.me = me; self.changed = changed
         watcher = channel.watchTree("giftBoxes/"+me) { [weak self] in self?.receive($0) }
@@ -51,20 +53,25 @@ final class GiftBox {
         do { try Settings.setMany(("giftSpent",String(paid)),("lookOwn",own)) }
         catch { ready = false; return }
         if !pending.isEmpty && sent.values.contains(where:{ $0.values.contains(pending) }) { Self.held = 0 }
-        if let owned = tree["owned"] as? [String:Any] { shared.formUnion(owned.keys) }
+        let award = tree["play1213"] as? String ?? "", newAward = award != playAward
+        playAward = award; receivedKeys = keys
+        shared = Set((tree["owned"] as? [String:Any] ?? [:]).keys)
         ready = true; shareOwned()
-        if refresh { changed(added.first.flatMap { received[$0]?["name"] } ?? "") }
+        if refresh || newAward { changed(added.first.flatMap { received[$0]?["name"] } ?? "") }
     }
     func shareOwned() {
         guard ready, !sharing, !disposed else { return }
         let add = LookShop.owned().filter { Self.items[$0] != nil && !shared.contains($0) }
-        if add.isEmpty { return }
+        let prune = playAward == "reset2000" && Settings.get("playReceipt") == PlayRecovery.key(me, playAward)
+        let remove = prune ? shared.subtracting(LookShop.owned()).subtracting(receivedKeys) : Set<String>()
+        if add.isEmpty && remove.isEmpty { return }
         sharing = true
         Task { @MainActor in
             defer { sharing = false }
             var patch = [String:Any]()
             for k in add { patch["giftBoxes/\(me)/owned/\(k)"] = true }
-            do { try await channel.patchTree(patch); shared.formUnion(add) } catch { /* retry on next presence */ }
+            for k in remove { patch["giftBoxes/\(me)/owned/\(k)"] = NSNull() }
+            do { try await channel.patchTree(patch); shared.formUnion(add); shared.subtract(remove) } catch { /* retry on next presence */ }
         }
     }
     static func pack(_ room: String, _ me: String, _ to: String, _ name: String, _ box: String, _ keys: [String], _ revision: Int) -> [String:Any] {

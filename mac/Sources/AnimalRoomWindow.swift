@@ -1364,6 +1364,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         leave.setFrameOrigin(NSPoint(x: w - leave.frame.width - 16, y: 12)); gameHeader.addSubview(leave)
         board.frame = NSRect(x: 0, y: 60, width: w, height: max(1, h - 60)); root.addSubview(board)
         board.resumeGame()
+        if board.acceptsFirstResponder { makeFirstResponder(board) }
     }
 
     private func play(_ a: Animal?) {
@@ -1389,20 +1390,23 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         newRow(14)
         status.stringValue = "내 별  \(AnimalShop.star) \(PetText.grouped(balance))       오늘 놀이로 받은 별  \(state.earned)   ·   내기 제외"
         if section == "games" {
-            let games = [("catch", "간식 받아먹기", "3개마다 \(AnimalShop.star)1\n난이도 \(AnimalShop.wins("catch") + 1)"),
-                         ("shell", "박스 야바위", "찾으면 \(AnimalShop.star)\(AnimalShop.shellStars)\n난이도 \(AnimalShop.wins("shell") + 1)"),
-                         ("pairs", "짝 맞추기", "모두 찾으면 \(AnimalShop.star)5~10\n난이도 \(AnimalShop.wins("pairs") + 1)"),
-                         ("bet", "가위바위보 내기", "\(AnimalShop.star)2부터\n지면 잃어요")]
-            for (kind, title, pays) in games {
-                let start = ClosureButton(title + "\n\n" + pays, kind: kind == "bet" ? .danger : .normal) { [unowned self] in
+            let games = [("catch", "간식 받아먹기", "9개부터 \(AnimalShop.star)3~12"),
+                         ("shell", "박스 야바위", "찾으면 \(AnimalShop.star)\(AnimalShop.shellStars)"),
+                         ("pairs", "짝 맞추기", "모두 찾으면 \(AnimalShop.star)5~10"),
+                         ("memory", "순서 기억하기", "성공하면 \(AnimalShop.star)8"),
+                         ("jump", "장애물 점프", "완주하면 \(AnimalShop.star)8"),
+                         ("bet", "가위바위보 내기", "\(AnimalShop.star)2~100 · 지면 잃어요")]
+            for (kind, name, pays) in games {
+                let title = kind == "bet" ? name : "\(name) · \(AnimalShop.wins(kind) + 1)단계"
+                let start = ClosureButton(title + "\n" + pays, kind: kind == "bet" ? .danger : .normal) { [unowned self] in
                     if kind == "bet" { self.openBet() } else { self.startGame(kind) }
                 }
                 start.picture = Self.gamePicture(kind)
                 start.setAccessibilityLabel(title + " · " + pays.replacingOccurrences(of: "\n", with: " "))
-                start.setFrameSize(NSSize(width: floor((width - 24) / 4), height: 180)); place(start)
+                start.setFrameSize(NSSize(width: floor((width - 16) / 3), height: 102)); place(start)
             }
             newRow(12)
-            if news.isEmpty { note("몇 번이든 할 수 있어요. 별을 받을 때마다 그 게임이 확 어려워지고, 내일이면 다시 쉬워져요.") }
+            if news.isEmpty { note("별을 받으면 그 게임의 단계가 올라가요. 내일은 다시 1단계예요.") }
         } else if section == "draw" {
             heading("오늘의 뽑기 (하루 한 번, 무료)")
             if drew { note("오늘은 이미 열었어요. 내일 또 만나요 !") }
@@ -1475,16 +1479,13 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         stage.speak(result == 1 ? "졌다… 한 판 더 !" : result == 2 ? "\(a.sound) ! 내가 이겼다 !" : "어 ? 비겼네 !")
         if result == 2 { stage.happy() }
     }
-    /// A GO/STOP round's end (user, 2026-12-09): the pot less the stake when it is taken, the stake when it is lost.
-    /// My stars change only here, never on a throw in between (Windows: Settle).
-    func settle(_ stake: Int, _ pot: Int) {
-        if pot > stake { store { try AnimalShop.earn(pot - stake) } } else if pot == 0 && stake > 0 { store { try AnimalShop.lose(stake) } }
+    func betChange(_ credit: Int, _ debit: Int, start: Bool = false, refund: Bool = false) -> Bool {
+        guard debit <= stars else { return false }
+        var saved = false
+        store { try AnimalShop.betChange(credit, debit, start: start, refund: refund); saved = true }
         rebuild()
+        return saved
     }
-    /// A guard's price, and what comes back after a loss.
-    func pay(_ stars: Int) { store { try AnimalShop.lose(stars) }; rebuild() }
-    func give(_ stars: Int) { if stars > 0 { store { try AnimalShop.earn(stars) } }; rebuild() }
-    func refund(_ stake: Int) { store { try AnimalShop.refund(stake) }; rebuild() }
     static func playIcon(_ key: String, scale: CGFloat = 2) -> NSImage {
         let art = AnimalArt.playIcons[key]!
         return NSImage(size: NSSize(width: CGFloat(art[0].count) * scale, height: CGFloat(art.count) * scale), flipped: true) { _ in
@@ -1493,7 +1494,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         }
     }
     private static func gamePicture(_ kind: String) -> NSImage {
-        let image = NSImage(size: NSSize(width: kind == "pairs" ? 90 : 64, height: 64), flipped: true) { r in
+        let image = NSImage(size: NSSize(width: kind == "pairs" ? 60 : 42, height: 42), flipped: true) { r in
             if kind == "bet" {
                 let hand = AnimalArt.hand(2)
                 let scale = floor(r.height / CGFloat(hand.count))
@@ -1502,8 +1503,20 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 Sprites.drawPlain([Sprites.Layer(hand, 0, 0)], left: x, top: y, scale: scale)
                 return true
             }
+            if kind == "memory" {
+                for i in 0..<4 {
+                    let rect = NSRect(x: CGFloat(i % 2) * 21, y: CGFloat(i / 2) * 21, width: 20, height: 20)
+                    PixelTheme.frame(rect, fill: i == 1 ? PixelTheme.yellow : AnimalGame.tileColors[i])
+                }
+                return true
+            }
+            if kind == "jump" {
+                AnimalPortrait.drawIcon("toy", 1, box: NSRect(x: 0, y: 0, width: 32, height: 32))
+                PixelTheme.frame(NSRect(x: 21, y: 28, width: 21, height: 14), fill: Sprites.color(0xFF7F50))
+                return true
+            }
             if kind != "pairs" { AnimalPortrait.drawIcon(kind == "catch" ? "treat" : "house", 1, box: r); return true }
-            let back = NSRect(x: 4, y: 6, width: 40, height: 52), front = NSRect(x: 46, y: 6, width: 40, height: 52)
+            let back = NSRect(x: 2, y: 4, width: 26, height: 35), front = NSRect(x: 30, y: 3, width: 26, height: 35)
             AnimalGame.paw(back); PixelTheme.frame(front, fill: .white)
             AnimalPortrait.drawIcon("hat", 1, box: front.insetBy(dx: 5, dy: 8))
             return true
@@ -1542,56 +1555,42 @@ struct Dice: RandomNumberGenerator {
     }
 }
 
-/// 가위바위보 in its own window, GO / STOP (user, 2026-12-07, 12-09: "재미가 중요, 지면 몰수, 쾅쾅"): the stake is built by
-/// pressing amounts (500 twice is 1,000) and becomes the pot. A win doubles it up the ladder ×2 … ×32, a draw adds a tenth
-/// and keeps the ladder, and after either I go on (GO) or take it (STOP); a loss takes the stake. Five wins is the jackpot,
-/// taken at once. Closing the window takes the pot too. Around it, as in sword-forging games (user, 2026-12-12): guards that
-/// turn a loss into a draw, gloves that win a draw, glasses, a lucky step, a piggy bank, dust and refunds after a loss.
-/// Windows: AnimalBetWindow.
+/// Reserve the stake before showing the first hand. Windows: AnimalBetWindow.
 final class AnimalBetWindow: NSWindow {
     private weak var room: AnimalRoomWindow?
     // Under the table only the stake and the hands; everything else is a picture card in the item shelf on the right.
     private let list = FlippedView(), items = FlippedView()
     private(set) var stake = 0, pot = 0, wins = 0, deciding = false
     private var thrown = 0, against = 0
-    // The items (AnimalShop.betItemNames): how many free ones I hold, which are on for the next throw, and which are used up for this step.
-    private(set) var have = [0, 0, 0, 0], on = [false, false, false, false]
-    private var paid = [false, false, false, false], lost = 0, kept = false
-    /// The hand the glasses ruled out for the next throw, or -1.
+    private var item = -1, lost = 0, kept = 0, fees = 0
     private(set) var barred = -1
-    /// Which item a win gives; the self-check decides instead of the dice (-1: none).
-    var gift: () -> Int = { Int.random(in: 0..<AnimalShop.betItemNames.count) }
     static let icons = ["guard", "glove", "peek", "lucky"]
-    /// What a loss would take: nothing once half the pot is in the piggy bank.
-    private var risk: Int { kept ? 0 : stake }
-    private var itemPrice: Int { AnimalShop.itemPrice(pot > 0 ? pot : stake) }
-    private func buying(_ item: Int) -> Bool { on[item] && !paid[item] && have[item] == 0 }
-    private func canUse(_ item: Int) -> Bool {
-        have[item] > 0 && item != AnimalShop.peekItem || stake >= 2 && (have[item] > 0 || stars - risk - on.indices.filter { $0 != item && buying($0) }.count * itemPrice >= itemPrice)
+    func on(_ index: Int) -> Bool { item == index }
+    private func price(_ index: Int) -> Int {
+        if index < 0 { return 0 }
+        let discount = pot == 0 && AnimalShop.supply() == index ? 2 : 0
+        return max(0, AnimalShop.itemPrice(pot > 0 ? pot : stake, index) - discount)
     }
-    private func use(_ item: Int) { if have[item] > 0 { have[item] -= 1 } else { room?.pay(itemPrice) }; paid[item] = true }
-    func toggle(_ item: Int) {
-        if board.rolling || paid[item] || !on[item] && !canUse(item) { return }
-        on[item].toggle()
-        if item == AnimalShop.peekItem { use(item); barred = Int.random(in: 0..<3) } // seen is seen: used up at once
+    private func canUse(_ index: Int) -> Bool {
+        !deciding && stake >= 2 && barred < 0 && (pot > 0 ? 0 : stake) + price(index) <= stars
+    }
+    func toggle(_ index: Int) {
+        guard !board.rolling, canUse(index) else { return }
+        item = item == index ? -1 : index
+        if item == AnimalShop.peekItem { barred = Int.random(in: 0..<3) }
         rebuild()
     }
-    /// 저금통: half the pot is mine for good and the rest plays on, once a run and only after a win.
-    private var canKeep: Bool { deciding && wins > 0 && !kept }
+    private var canKeep: Bool { deciding && wins > 0 && kept == 0 }
     func keep() {
-        guard canKeep else { return }
-        let half = pot / 2; room?.give(half - stake); pot -= half; kept = true; board.kept(pot); rebuild()
+        guard canKeep, room?.betChange(pot / 2, 0) == true else { return }
+        kept = pot / 2; pot -= kept; board.kept(pot); rebuild()
     }
-    /// A new run: what the last one left is gone, and one of the day's three free items may be there.
-    private func restock() {
-        have = [0, 0, 0, 0]; on = [false, false, false, false]; paid = on; barred = -1; kept = false
-        let item = AnimalShop.supply(); if item >= 0 { take(item) }
-    }
-    /// A free item, on from the start; only the glasses wait to be put on.
-    private func take(_ item: Int) { have[item] += 1; if item != AnimalShop.peekItem { on[item] = true } }
-    // The price of the glasses came from the stake, so it stays once they are on.
     private var betting: Bool { !board.rolling && pot == 0 && barred < 0 }
-    func takeRefund() { if board.rolling || pot > 0 || lost == 0 { return }; room?.refund(lost); lost = 0; rebuild() }
+    func takeRefund() {
+        guard !board.rolling, pot == 0, lost >= 2, AnimalShop.refundsLeft() > 0 else { return }
+        if room?.betChange(AnimalShop.refundAmount(lost), 0, refund: true) == true { lost = 0 }
+        rebuild()
+    }
     let board: BetBoard
     private static let width: CGFloat = 844, tableWidth: CGFloat = 564, boardHeight: CGFloat = 290, height: CGFloat = 436
 
@@ -1605,50 +1604,47 @@ final class AnimalBetWindow: NSWindow {
         list.frame = NSRect(x: 0, y: Self.boardHeight, width: Self.tableWidth, height: Self.height - Self.boardHeight); root.addSubview(list)
         items.frame = NSRect(x: Self.tableWidth, y: 0, width: Self.width - Self.tableWidth - 14, height: Self.height); root.addSubview(items)
         board.landed = { [weak self] in self?.land() }
-        restock(); build(); center()
+        build(); center()
     }
 
     private var stars: Int { room?.stars ?? 0 }
+    private var limit: Int { min(AnimalShop.maxStake, stars) }
     func add(_ amount: Int) {
-        guard betting, amount > 0, stake + amount <= stars else { return }
-        stake += amount; rebuild()
+        if betting && amount > 0 && amount <= limit - stake { put(stake + amount) }
     }
     private func put(_ amount: Int) { guard betting else { return }; stake = amount; rebuild() }
     func throwHand(_ mine: Int, _ theirs: Int) {
-        guard !board.rolling, !deciding else { return }
-        if pot == 0 { guard stake >= 2, stake <= stars else { return }; pot = stake; lost = 0; try? AnimalShop.takeSupply() }
-        for i in on.indices where on[i] && !paid[i] { use(i) }
+        guard !board.rolling, !deciding, stake >= 2, stake <= AnimalShop.maxStake else { return }
+        let cost = price(item)
+        guard room?.betChange(0, (pot == 0 ? stake : 0) + cost, start: pot == 0) == true else { return }
+        fees += cost
+        if pot == 0 { pot = stake; lost = 0 }
         thrown = mine; against = theirs; board.roll(mine, theirs, wins: wins); rebuild()
     }
     func go() { guard deciding else { return }; deciding = false; rebuild() }
     func stop() {
-        guard !board.rolling, pot > 0 else { return }
-        room?.settle(risk, pot); board.banked(pot - risk, jackpot: wins >= AnimalShop.betJackpot)
+        guard !board.rolling, pot > 0, room?.betChange(pot, 0) == true else { return }
+        board.banked(pot + kept - stake - fees, jackpot: wins >= AnimalShop.betJackpot)
         end()
     }
-    private func end() { pot = 0; wins = 0; deciding = false; restock(); if stake > stars { stake = 0 }; rebuild() }
+    private func end() {
+        pot = 0; wins = 0; kept = 0; fees = 0; deciding = false; item = -1; barred = -1
+        if stake > limit { stake = 0 }
+        rebuild()
+    }
     private func land() {
-        var result = AnimalShop.rps(thrown, against)
+        let raw = AnimalShop.rps(thrown, against)
+        let (result, lucky) = AnimalShop.resolve(raw, item, Int.random(in: 0..<3))
         room?.cheer(result)
-        let saved = result == 2 && paid[AnimalShop.guardItem]; if saved { result = 0 } // a guard: the loss counts as a draw
-        let gloved = result == 0 && paid[AnimalShop.gloveItem]; if gloved { result = 1 } // and with a glove any draw as a win, that one too
-        let lucky = result == 1 && paid[AnimalShop.luckyItem]
-        var present = -1
         let before = pot; pot = AnimalShop.betPot(pot, result, lucky: lucky)
-        let dust = result == 2 ? AnimalShop.dust(before, stake) : 0
         if result == 1 {
             wins += 1
-            if wins > Int(Settings.get("betBest")) ?? 0 { try? Settings.set("betBest", String(wins)) }
-            if wins < AnimalShop.betJackpot { present = gift() }
+            if wins > (Int(Settings.get("betBest")) ?? 0) { try? Settings.set("betBest", String(wins)) }
         }
-        board.tell(result, before: before, pot: pot, wins: wins, stake: risk, saved: saved, gloved: gloved, lucky: lucky, dust: dust, gift: present)
-        // A win ends the step and whatever was used in it; the guard that saved the pot is spent too, and the glasses see one throw.
-        for i in on.indices where paid[i] && (result == 1 || i == AnimalShop.peekItem || i == AnimalShop.guardItem && saved) { paid[i] = false; on[i] = i != AnimalShop.peekItem && have[i] > 0 }
-        barred = -1
-        if present >= 0 { take(present) }
-        if pot == 0 { room?.settle(risk, 0); room?.give(dust); lost = risk; end() }
-        else if wins >= AnimalShop.betJackpot { stop() }
-        else { deciding = true; rebuild() }
+        board.tell(result, before: before, pot: pot, wins: wins, stake: kept == 0 ? stake : 0, saved: raw == 2 && result == 0, gloved: raw == 0 && result == 1, lucky: lucky)
+        item = -1; barred = -1
+        if pot == 0 { lost = kept == 0 ? stake : 0; end() }
+        else { deciding = true; if wins >= AnimalShop.betJackpot { stop() } else { rebuild() } }
     }
     /// A hand already thrown is played out, and a pot still on the table is taken: closing never loses what was won.
     override func close() {
@@ -1664,13 +1660,13 @@ final class AnimalBetWindow: NSWindow {
         queued = true
         DispatchQueue.main.async { [weak self] in guard let self else { return }; self.queued = false; self.build() }
     }
-    private static let rules = "이기면 판돈이 2배, 5연승이면 ×32 잭팟 !\n비기면 판돈이 10% 늘어요.\n지면 건 별을 잃어요.\n\n이길 때마다 아이템을 1개 받아요.\n하루 3판은 아이템을 들고 시작해요.\n\n노란 카드가 지금 쓰는 아이템이에요.\n없으면 판돈의 절반으로 살 수 있어요.\n남은 아이템은 판이 끝나면 사라져요."
+    private static let rules = "★2~100을 걸고 이기면 2배, 비기면 그대로예요.\n지면 남은 판돈을 잃고, 5번 이기면 자동 STOP !\n저금통은 이긴 뒤 한 번, 판돈의 절반을 먼저 받아요.\n\n손을 낼 때마다 카드 한 장만 쓸 수 있어요.\n방지권·장갑·대박은 1/3 확률로 발동해요.\n안경이 가리킨 손도 22% 확률로 나와요.\n카드 값은 비겨도 내고, 안경을 켜면 선택이 고정돼요.\n첫 3판은 첫 손에 지정 카드가 최대 ★2 할인돼요.\n환급은 하루 3번, 건 별의 절반까지 최대 ★3이에요."
     func build() {
         list.subviews.forEach { $0.removeFromSuperview() }; items.subviews.forEach { $0.removeFromSuperview() }
         let stars = self.stars, busy = board.rolling, star = AnimalShop.star
-        for i in on.indices where buying(i) && !canUse(i) { on[i] = false } // the stake grew past what I can also pay for
-        let lucky = on[AnimalShop.luckyItem]
-        board.worn = [AnimalShop.guardItem, AnimalShop.gloveItem].filter { on[$0] }.map { Self.icons[$0] }
+        if !busy && item >= 0 && barred < 0 && !canUse(item) { item = -1 }
+        let lucky = on(AnimalShop.luckyItem)
+        board.worn = [AnimalShop.guardItem, AnimalShop.gloveItem].filter { on($0) }.map { Self.icons[$0] }
         board.barred = barred; board.present = pot == 0 ? AnimalShop.supply() : -1; board.needsDisplay = true
         @discardableResult func put(_ into: NSView, _ title: String, _ r: NSRect, _ kind: PixelKind, size: CGFloat = 14, enabled: Bool = true, _ press: @escaping (AnimalBetWindow) -> Void) -> ClosureButton {
             let b = ClosureButton(title, kind: kind) { [weak self] in if let self { press(self) } }
@@ -1688,41 +1684,43 @@ final class AnimalBetWindow: NSWindow {
             let alert = PixelAlert(); alert.messageText = "가위바위보 규칙"; alert.informativeText = Self.rules; alert.runModal()
         }
         if deciding {
-            put(list, lucky ? "GO !  대박 3배 도전" : "GO !  \(AnimalShop.betTimes(wins + 1)) 도전", NSRect(x: left, y: top, width: half, height: 92), .danger, size: 18) { $0.go() }
-            put(list, "STOP\n\(star) +\(PetText.grouped(pot - risk)) 받기", NSRect(x: left + half + gap, y: top, width: half, height: 92), .good, size: 18) { $0.stop() }
+            put(list, "GO !  다음 손", NSRect(x: left, y: top, width: half, height: 92), .danger, size: 18) { $0.go() }
+            put(list, "STOP\n\(star) \(PetText.grouped(pot)) 받기", NSRect(x: left + half + gap, y: top, width: half, height: 92), .good, size: 18) { $0.stop() }
         } else {
             if pot == 0 {
                 let one = ((wide - 6 * gap) / 7).rounded(.down)
                 func chip(_ i: Int, _ title: String, _ enabled: Bool, _ press: @escaping (AnimalBetWindow) -> Void) {
                     put(list, title, NSRect(x: left + CGFloat(i) * (one + gap), y: top, width: one, height: 32), .chip, enabled: betting && enabled, press)
                 }
-                for (i, amount) in [10, 50, 100, 500, 1000].enumerated() { chip(i, "+" + PetText.grouped(amount), stake + amount <= stars) { $0.add(amount) } }
-                chip(5, "전부", stars >= 2 && stake != stars) { $0.put($0.stars) }
+                for (i, amount) in [2, 5, 10, 20, 50].enumerated() { chip(i, "+" + PetText.grouped(amount), stake + amount <= limit) { $0.add(amount) } }
+                chip(5, "최대", limit >= 2 && stake != limit) { $0.put($0.limit) }
                 chip(6, "지우기", stake > 0) { $0.put(0) }
             } else { words(list, "이기면 \(star) \(PetText.grouped(AnimalShop.betPot(pot, 1, lucky: lucky)))", NSRect(x: left, y: top, width: wide, height: 32), font: PixelTheme.font(), align: .center) }
             let third = ((wide - 2 * gap) / 3).rounded(.down)
             for (i, (hand, title)) in [(2, "✌\u{FE0F} 가위"), (0, "✊ 바위"), (1, "✋ 보")].enumerated() { // FE0F: without it ✌ is a small text glyph beside the other two
-                put(list, title, NSRect(x: left + CGFloat(i) * (third + gap), y: top + 40, width: third, height: 52), .primary, size: 18, enabled: !busy && (pot > 0 || stake >= 2)) { $0.throwHand(hand, $0.barred < 0 ? Int.random(in: 0..<3) : ($0.barred + 1 + Int.random(in: 0..<2)) % 3) }
+                put(list, title, NSRect(x: left + CGFloat(i) * (third + gap), y: top + 40, width: third, height: 52), .primary, size: 18, enabled: !busy && (pot > 0 || stake >= 2)) { $0.throwHand(hand, AnimalShop.opponent($0.barred, Int.random(in: 0..<18))) }
             }
         }
 
         // The item shelf, two cards a row: a picture, what it does in a few words, and its price or how many are left.
         let shelf = items.frame.width, column = (shelf - gap) / 2
-        words(items, "아이템 · 이길 때마다 1개 선물 !", NSRect(x: 0, y: 12, width: shelf, height: 20), font: PixelTheme.font(), align: .center)
+        words(items, "한 손에 한 장 · 비겨도 소모", NSRect(x: 0, y: 12, width: shelf, height: 20), font: PixelTheme.font(), align: .center)
         var placed = 0
         func card(_ icon: String, _ name: String, _ does: String, _ state: String, _ kind: PixelKind, enabled: Bool, on: Bool, _ press: @escaping (AnimalBetWindow) -> Void) {
             let b = put(items, "\(name)\n\(does)\n\(state)", NSRect(x: CGFloat(placed % 2) * (column + gap), y: 36 + CGFloat(placed / 2) * 118, width: column, height: 112), kind, enabled: enabled, press)
             b.picture = AnimalRoomWindow.playIcon(icon, scale: 3); b.state = on ? .on : .off; b.setAccessibilityLabel("\(name) · \(does) · \(state)")
             placed += 1
         }
-        for (item, does) in [(AnimalShop.guardItem, "져도 비김"), (AnimalShop.gloveItem, "비겨도 이김"), (AnimalShop.peekItem, "안 낼 손 보기"), (AnimalShop.luckyItem, "이기면 3배")] {
-            card(Self.icons[item], AnimalShop.betItemNames[item], does,
-                 paid[item] ? "쓰는 중" : (on[item] ? "✓ " : "") + (have[item] > 0 ? "공짜 \(have[item])장" : stake >= 2 ? "\(star) \(PetText.grouped(itemPrice))" : "판돈의 절반"),
-                 .normal, enabled: !busy && (paid[item] || on[item] || canUse(item)), on: on[item]) { $0.toggle(item) }
+        for (index, does) in [(AnimalShop.guardItem, "패→무 1/3"), (AnimalShop.gloveItem, "무→승 1/3"), (AnimalShop.peekItem, "낮은 확률 힌트"), (AnimalShop.luckyItem, "3배 확률 1/3")] {
+            let discount = pot == 0 && AnimalShop.supply() == index
+            let label = (on(index) ? "✓ " : "") + (discount ? "할인 " : "") + star + " " + PetText.grouped(price(index))
+            let state = stake < 2 ? (discount ? "★2 할인" : "먼저 걸어요") : label
+            card(Self.icons[index], AnimalShop.betItemNames[index], does, busy && on(index) ? "사용 중" : state,
+                 .normal, enabled: !busy && (canUse(index) || on(index)), on: on(index)) { $0.toggle(index) }
         }
-        card("piggy", "저금통", "절반 챙기기", kept ? "✓ 챙겼어요" : canKeep ? "\(star) \(PetText.grouped(pot / 2))" : "한 판에 한 번", canKeep ? .good : .normal, enabled: canKeep, on: false) { $0.keep() }
+        card("piggy", "저금통", "절반 챙기기", kept > 0 ? "✓ 챙겼어요" : canKeep ? "\(star) \(PetText.grouped(pot / 2))" : "한 판에 한 번", canKeep ? .good : .normal, enabled: canKeep, on: false) { $0.keep() }
         let refunds = AnimalShop.refundsLeft(), back = !busy && pot == 0 && lost >= 2 && refunds > 0
-        card("refund", "환급권", "잃은 별의 절반", back ? "\(star) +\(PetText.grouped(lost / 2)) 받기" : "오늘 \(refunds)번 남음", back ? .good : .normal, enabled: back, on: false) { $0.takeRefund() }
+        card("refund", "환급권", "절반 · 최대 ★3", back ? "\(star) +\(AnimalShop.refundAmount(lost)) 받기" : "오늘 \(refunds)번 남음", back ? .good : .normal, enabled: back, on: false) { $0.takeRefund() }
         let most = min(Int(Settings.get("betBest")) ?? 0, AnimalShop.betJackpot)
         if most > 0 { words(items, "최고 \(AnimalShop.fists[most]) \(AnimalShop.betTimes(most))", NSRect(x: 0, y: 390, width: shelf, height: 26), font: PixelTheme.smallFont(), align: .center) }
     }
@@ -1739,10 +1737,10 @@ final class BetBoard: NSView {
     private var timer: Timer?
     private let started = Date()
     private var skipped = 0.0, rollAt = -1.0, toldAt = -9.0, bankedAt = -9.0
-    private var mine = 0, theirs = 0, result = -1, before = 0, pot = 0, wins = 0, stake = 0, gain = 0, dust = 0, stopped = false, jackpot = false, saved = false, gloved = false, lucky = false, gift = -1
+    private var mine = 0, theirs = 0, result = -1, before = 0, pot = 0, wins = 0, stake = 0, gain = 0, stopped = false, jackpot = false, saved = false, gloved = false, lucky = false
     /// The items (their pictures) by my hand, the hand the pet won't throw (-1: unknown), and the free item this run starts with (-1: none).
     var worn: [String] = [], barred = -1, present = -1
-    static func notThis(_ hand: Int) -> String { ["바위는", "보는", "가위는"][hand] + " 안 내요 !" }
+    static func notThis(_ hand: Int) -> String { ["바위는", "보는", "가위는"][hand] + " 22%" }
     private var t: Double { Date().timeIntervalSince(started) + skipped }
     var rolling: Bool { rollAt >= 0 && !stopped }
     override var isFlipped: Bool { true }
@@ -1767,8 +1765,8 @@ final class BetBoard: NSView {
     /// Half the pot went into the piggy bank: the rest is all mine to lose.
     func kept(_ pot: Int) { before = pot; self.pot = pot; stake = 0; needsDisplay = true }
     /// How the throw ended: the pot before and after it, the wins so far, what was at stake, what the items did and which one it gave.
-    func tell(_ result: Int, before: Int, pot: Int, wins: Int, stake: Int, saved: Bool, gloved: Bool, lucky: Bool, dust: Int, gift: Int) {
-        self.saved = saved; self.gloved = gloved; self.lucky = lucky; self.dust = dust; self.gift = gift
+    func tell(_ result: Int, before: Int, pot: Int, wins: Int, stake: Int, saved: Bool, gloved: Bool, lucky: Bool) {
+        self.saved = saved; self.gloved = gloved; self.lucky = lucky
         self.result = result; self.before = before; self.pot = pot; self.wins = wins; self.stake = stake; toldAt = t; needsDisplay = true
     }
     /// The pot taken: what it gave beyond the stake.
@@ -1850,8 +1848,8 @@ final class BetBoard: NSView {
         let midY = top + size / 2, potY = card.maxY - 62
         let red = Sprites.color(0xE03E3E), green = PetText.board
         if rollAt < 0 {
-            if present >= 0 { say("오늘의 선물 : \(AnimalShop.betItemNames[present]) 1장 !", 14, green, potY + 2) }
-            say("걸 별을 정하고 손을 골라 주세요", 14, ink, potY + (present >= 0 ? 28 : 14))
+            if present >= 0 { say("첫 손 할인 · \(AnimalShop.betItemNames[present]) 최대 ★2", 14, green, potY + 2) }
+            say("★2~100을 걸고 손을 골라 주세요", 14, ink, potY + (present >= 0 ? 28 : 14))
         }
         else if !stopped { slam(p < 1.0 / 3 ? "가위 !" : p < 2.0 / 3 ? "가위 ! 바위 !" : "보 !", w / 2, potY + 22, 28, Sprites.color(Self.heat[0])) } // under the hands, not over them
         else if bankedAt >= toldAt {
@@ -1867,7 +1865,7 @@ final class BetBoard: NSView {
             }
             let s: CGFloat = b < 0.25 ? 2.2 - 1.2 * CGFloat(b / 0.25) : 1
             slam(jackpot ? "잭팟 !" : "STOP !", w / 2, midY, 30 * s, jackpot ? Self.hue(now * 240) : green)
-            say("\(AnimalShop.star) +\(PetText.grouped(gain))개 획득 !", 17, green, potY + 10)
+            say("이번 판 합계 \(AnimalShop.star) \(gain > 0 ? "+" : "")\(PetText.grouped(gain))", 17, green, potY + 10)
         } else if result >= 0 {
             // The bang: times slam down from big, a flash, stars burst out of the pot, and the pot counts up to its new size.
             if result == 1 {
@@ -1881,30 +1879,31 @@ final class BetBoard: NSView {
                 let s: CGFloat = since < 0.25 ? 2.6 - 1.6 * CGFloat(since / 0.25) : 1
                 slam(lucky ? "대박 3배 !" : gloved ? "역전 !" : AnimalShop.betTimes(wins) + " !", w / 2, midY, (lucky || gloved ? 30 : 40) * s, lucky ? Self.hue(now * 240) : heatOf(wins, now))
             } else if result == 0 {
-                slam(saved ? "막았다 !" : "+10% !", w / 2, midY - (since < 0.3 ? CGFloat(sin(.pi * since / 0.3)) * 10 : 0), 30, Sprites.color(saved ? 0x6AB8F0 : Self.heat[0]))
+                slam(saved ? "막았다 !" : "무승부 !", w / 2, midY - (since < 0.3 ? CGFloat(sin(.pi * since / 0.3)) * 10 : 0), 30, Sprites.color(saved ? 0x6AB8F0 : Self.heat[0]))
             } else { slam("몰수…", w / 2, midY, 34, red) }
             if result == 2 {
                 let fall: CGFloat = since < 1 ? CGFloat(since * since) * 60 : 60
                 say("판돈 \(AnimalShop.star) \(PetText.grouped(before))", 17, Sprites.color(0x9A9088).withAlphaComponent(max(0, 1 - CGFloat(since) * 0.8)), potY + fall)
-                say((stake > 0 ? "\(AnimalShop.star) −\(PetText.grouped(stake)) 몰수" : "저금통은 지켰어요 !") + (dust > 0 ? "  ·  별가루 +\(PetText.grouped(dust))" : ""), 14, red, potY + 30)
+                say((stake > 0 ? "\(AnimalShop.star) −\(PetText.grouped(stake)) 몰수" : "저금통은 지켰어요 !"), 14, red, potY + 30)
             } else {
                 let shown = before + Int(Double(pot - before) * min(1, since / 0.6))
                 say("판돈 \(AnimalShop.star) \(PetText.grouped(shown))", 17, ink, potY)
-                // What STOP gives is on its button; a win tells its present here instead.
-                say(result == 1 && gift >= 0 ? "선물 : \(AnimalShop.betItemNames[gift]) 1장 !" : "STOP하면 \(AnimalShop.star) +\(PetText.grouped(pot - stake))개 획득 !", 14, green, potY + 30)
+                say("STOP으로 받거나 GO로 계속해요", 14, green, potY + 30)
             }
         }
     }
 }
 
-/// Three games on one board: catching treats, the box shuffle, matching pairs
+/// All five free games share one board.
 /// (Windows: AnimalGame).
 final class AnimalGame: NSView {
     /// The stars it earned, a moment after it ends.
     var done: (Int) -> Void = { _ in }
-    var title: String { kind == "catch" ? "간식 받아먹기" : kind == "shell" ? "박스 야바위" : "짝 맞추기" }
+    var title: String { ["catch":"간식 받아먹기", "shell":"박스 야바위", "memory":"순서 기억하기", "jump":"장애물 점프"][kind] ?? "짝 맞추기" }
     var help: String {
-        (wins > 0 ? "난이도 \(wins + 1) · " : "") + (kind == "catch" ? wins > 0 ? "펫이 배불러서 느려지고, 간식은 더 빨리 떨어져요!" : "마우스로 간식을 받아요. 20초 동안 점점 빨라져요!"
+        (wins > 0 ? "\(wins + 1)단계 · " : "") + (kind == "catch" ? "간식 가운데를 초록 막대로 받아요. 20초에 9개부터 성공!"
+            : kind == "memory" ? "노랗게 빛난 순서대로 간식을 눌러요."
+            : kind == "jump" ? "클릭이나 스페이스로 점프해 상자를 넘어요."
             : kind == "shell" ? wins > 0 ? "상자 \(shell.boxes)개를 더 빨리 섞어요. 펫이 숨은 상자를 찾아 주세요." : "상자가 멈추면 펫이 숨은 상자를 눌러 주세요."
             : pairs.seconds > 0 ? "\(Int(pairs.seconds.rounded()))초 안에 \(cards.count / 2)쌍을 모두 찾아야 해요." : "카드를 두 장씩 뒤집어 같은 그림을 찾으세요.")
     }
@@ -1927,6 +1926,99 @@ final class AnimalGame: NSView {
     override var isFlipped: Bool { true }
 
     // 받아먹기
+    // 순서 기억하기 · 장애물 점프 (Windows AnimalArcade.cs).
+    static let tileColors = [0xFFC6B8, 0xAAD9FB, 0xB3E8C5, 0xD6C2F5].map { Sprites.color($0) }
+    private(set) var sequence: [Int] = [], crossings: [Double] = []
+    private var entered = 0, passed = 0, tapped = -1
+    private var tappedAt = -9.0, jumpedAt = -9.0
+    private let airTime = 0.72
+    private var beat: Double { max(0.29, 0.76 - 0.055 * Double(wins)) }
+    var recallAt: Double { 0.8 + Double(sequence.count) * beat }
+    private var travel: Double { max(0.65, 1.28 - 0.08 * Double(wins)) }
+    private func planArcade() {
+        if kind == "memory" {
+            for _ in 0..<min(14, 4 + wins) { sequence.append(Int.random(in: 0..<4, using: &dice)) }
+        } else {
+            var at = 2.0
+            for _ in 0..<min(14, 6 + wins) {
+                crossings.append(at)
+                at += max(0.84, 1.45 - 0.07 * Double(wins)) + Double.random(in: 0..<0.35, using: &dice)
+            }
+        }
+    }
+    func tile(_ i: Int) -> NSRect {
+        let side = max(1, min((bounds.width - 30) / 2, (bounds.height - 70) / 2)).rounded(.down)
+        let x = (bounds.width - 10) / 2 - side + CGFloat(i % 2) * (side + 10)
+        let y = (bounds.height + 30) / 2 - side + CGFloat(i / 2) * (side + 10)
+        return NSRect(x: x, y: y, width: side, height: side)
+    }
+    private func pickTile(_ point: NSPoint) {
+        guard t >= recallAt, let i = (0..<4).first(where: { tile($0).contains(point) }) else { return }
+        tapped = i; tappedAt = t
+        if sequence[entered] != i { finish(0); return }
+        entered += 1
+        if entered == sequence.count { finish(8) }
+    }
+    private func drawMemory(_ now: Double) -> String {
+        let phase = (now - 0.8) / beat, showing = now < recallAt
+        let light = phase >= 0 && Int(phase) < sequence.count && phase.truncatingRemainder(dividingBy: 1) < 0.74 ? sequence[Int(phase)] : -1
+        for i in 0..<4 {
+            let box = tile(i)
+            let lit = i == light || i == tapped && (over || now - tappedAt < 0.16)
+            PixelTheme.frame(box, fill: lit ? (over && stars == 0 ? Sprites.color(0xFA8072) : PixelTheme.yellow) : Self.tileColors[i])
+            let pad = box.width / (lit ? 9 : 5)
+            AnimalPortrait.drawIcon("treat", AnimalArt.treats[i].id, box: box.insetBy(dx: pad, dy: pad))
+            if lit { NSColor.white.setStroke(); let ring = NSBezierPath(rect: box.insetBy(dx: 7, dy: 7)); ring.lineWidth = 3; ring.stroke() }
+        }
+        if over { return stars > 0 ? "모두 기억했어요 !" : "여기까지 \(entered)개 성공" }
+        return showing ? "순서를 기억해요  \(max(0, Int(phase.rounded(.down)) + 1))/\(sequence.count)" : "순서대로 눌러요  \(entered)/\(sequence.count)"
+    }
+    override var acceptsFirstResponder: Bool { kind == "jump" }
+    override func keyDown(with event: NSEvent) {
+        if kind == "jump" && event.keyCode == 49 { if !event.isARepeat { jump() }; return }
+        super.keyDown(with: event)
+    }
+    private func lift(_ now: Double) -> Double {
+        let p = (now - jumpedAt) / airTime
+        return max(0, 4 * p * (1 - p)) * 0.39
+    }
+    func jump() {
+        if kind != "jump" || over { return }
+        let now = t; stepJump(now)
+        if !over && now - jumpedAt >= airTime { jumpedAt = now }
+    }
+    private func stepJump(_ now: Double) {
+        let overlap = travel * 0.095
+        while passed < crossings.count {
+            let start = max(previous, crossings[passed] - overlap)
+            let end = min(now, crossings[passed] + overlap)
+            if start <= end && min(lift(start), lift(end)) < 0.115 { finish(0); return }
+            if now < crossings[passed] + overlap { break }
+            passed += 1
+        }
+        previous = now
+        if passed == crossings.count { finish(8) }
+    }
+    private func drawJump(_ now: Double) -> String {
+        let time = over ? overAt : now
+        let w = bounds.width, h = bounds.height, floor = h * 0.83, size = min(w * 0.16, h * 0.31)
+        PetText.board.setFill(); NSRect(x: 0, y: floor, width: w, height: 3).fill()
+        PixelTheme.ink.withAlphaComponent(0.21).setFill()
+        NSBezierPath(ovalIn: NSRect(x: w * 0.16, y: floor, width: w * 0.12, height: 7)).fill()
+        let y = floor - size - CGFloat(lift(time)) * h
+        AnimalPortrait.draw(animal, mood: lift(time) > 0 ? "happy" : "idle", t: time, since: 99,
+                            box: NSRect(x: w * 0.22 - size / 2, y: y, width: size, height: size), bowlOut: false, twinkle: false)
+        for at in crossings {
+            let x = w * (0.22 + CGFloat((at - time) * 0.8 / travel))
+            if x < -w * 0.05 || x > w * 1.05 { continue }
+            let box = NSRect(x: x - w * 0.032, y: floor - h * 0.115, width: w * 0.064, height: h * 0.115)
+            PixelTheme.frame(box, fill: Sprites.color(0xFF7F50))
+            PixelTheme.yellow.setFill()
+            NSRect(x: box.minX + box.width / 3, y: box.minY + 3, width: box.width / 3, height: box.height / 3).fill()
+        }
+        return over ? (stars > 0 ? "완주했어요 !" : "상자 \(passed)개 통과") : "넘은 상자  \(passed)/\(crossings.count)"
+    }
+
     private static let catchSeconds = 20.0
     // Fractional lanes and spaced arrival times, as on Windows (AnimalGame.PlanDrops).
     private(set) var drops: [(start: CGFloat, target: CGFloat, arrival: Double, duration: Double, treat: Int)] = []
@@ -1977,6 +2069,7 @@ final class AnimalGame: NSView {
         let faces = AnimalArt.items.filter { ["hat", "neck", "bowl", "toy"].contains($0.slot) }.shuffled(using: &dice).prefix(pairs.columns * pairs.rows / 2).map { (slot: $0.slot, id: $0.id) }
         cards = (faces + faces).shuffled(using: &dice); matched = [Bool](repeating: false, count: cards.count)
         if kind == "catch" { planDrops() }
+        if kind == "memory" || kind == "jump" { planArcade() }
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     deinit { timer?.invalidate() }
@@ -2004,23 +2097,26 @@ final class AnimalGame: NSView {
     private func step() {
         let now = t
         if overAt >= 0 { if now - overAt > 1.8 && !told { told = true; done(stars) }; return }
+        if kind == "jump" { stepJump(now); return }
         if kind == "pairs" {
             if second >= 0 && now - secondAt > 0.8 { first = -1; second = -1 }
             if pairs.seconds > 0 && now >= pairs.seconds { finish(0) }
             return
         }
         guard kind == "catch", bounds.width > 0 else { return }
-        petX += (mouseX - petX) * CGFloat(1 - exp(-pace.speed * max(0, now - previous)))
+        func position(_ time: Double) -> CGFloat {
+            petX + (mouseX - petX) * CGFloat(1 - exp(-pace.speed * max(0, time - previous)))
+        }
         for i in drops.indices.reversed() {
             let drop = drops[i], age = now - drop.arrival
-            if age < -0.07 { continue }
-            if (age <= 0.07 || previous < drop.arrival) && abs(drop.target - petX) * bounds.width <= catchSize * 0.205 {
+            if age < 0 { continue }
+            if previous < drop.arrival && abs(drop.target - position(drop.arrival)) * bounds.width <= catchHalf {
                 drops.remove(at: i)
                 caught += 1
                 caughtAt = now
             } else if age > 0.45 { drops.remove(at: i) }
         }
-        previous = now
+        petX = position(now); previous = now
         if now >= Self.catchSeconds { finish(AnimalShop.catchStars(caught)) }
     }
 
@@ -2033,6 +2129,8 @@ final class AnimalGame: NSView {
     private var spread: CGFloat { min(0.28, 0.94 / CGFloat(shell.boxes)) }
     private func boxX(_ place: Int) -> CGFloat { bounds.width * (0.5 + (CGFloat(place) - CGFloat(shell.boxes - 1) / 2) * spread) }
     private var catchSize: CGFloat { min(bounds.height * 0.44, bounds.width * 0.22) * CGFloat(pace.size) }
+    var catchHalf: CGFloat { max(13, catchSize * 0.205) }
+    private var catchLine: CGFloat { bounds.height - catchSize - 8 }
     private var boxSize: CGFloat { min(bounds.height * 0.48, bounds.width * spread * 0.96) }
     func card(_ i: Int) -> NSRect {
         let columns = CGFloat(pairs.columns), rows = CGFloat(pairs.rows), pad: CGFloat = pairs.rows > 4 ? 5 : 8
@@ -2051,7 +2149,9 @@ final class AnimalGame: NSView {
     func press(_ at: NSPoint) {
         let now = t
         if overAt >= 0 { return }
-        if kind == "shell" && now >= Self.hideSeconds + Double(swaps.count) * shell.seconds {
+        if kind == "jump" { jump() }
+        else if kind == "memory" { pickTile(at) }
+        else if kind == "shell" && now >= Self.hideSeconds + Double(swaps.count) * shell.seconds {
             let after = places(swaps.count)
             for b in after.indices where overAt < 0 && abs(at.x - boxX(after[b])) < boxSize / 2 { picked = b; finish(b == home ? AnimalShop.shellStars : 0) }
         } else if kind == "pairs" && second < 0 {
@@ -2101,17 +2201,22 @@ final class AnimalGame: NSView {
             }
             AnimalPortrait.draw(animal, mood: now - caughtAt < 0.6 ? "happy" : "idle", t: now, since: now - caughtAt,
                                 box: NSRect(x: x - size / 2, y: h - size - 2, width: size, height: size), bowlOut: false, twinkle: false)
+            let line = catchLine
+            PixelTheme.ink.setFill()
+            NSRect(x: x - catchHalf, y: line - 4, width: 2 * catchHalf, height: 8).fill()
+            (now - caughtAt < 0.2 ? PixelTheme.yellow : Sprites.color(0x3CD184)).setFill()
+            NSRect(x: x - catchHalf, y: line - 2.5, width: 2 * catchHalf, height: 5).fill()
             let r: CGFloat = 15
             for drop in drops {
                 let p = 1 + CGFloat((now - drop.arrival) / drop.duration)
                 if p < 0 { break }
                 let fx = w * (drop.start + (drop.target - drop.start) * min(1, p))
-                let y = 54 + (h - size * 0.55 - 54) * p * (0.65 + 0.35 * p)
+                let y = 54 + (line - 54) * p * (0.65 + 0.35 * p)
                 AnimalPortrait.drawIcon("treat", drop.treat, box: NSRect(x: fx - r, y: y - r, width: r * 2, height: r * 2))
             }
             if now - caughtAt < 0.6 { // +1 rises from the pet's head
                 let lift = CGFloat((now - caughtAt) / 0.6)
-                ("+1" as NSString).draw(at: NSPoint(x: (x - 12).rounded(), y: (h - size - 10 - lift * 26).rounded()),
+                ("+1" as NSString).draw(at: NSPoint(x: (x - 12).rounded(), y: (line - 30 - lift * 26).rounded()),
                                         withAttributes: [.font: PixelTheme.font(18), .foregroundColor: Sprites.color(0xB8661C).withAlphaComponent(1 - lift * 0.7)])
             }
             // The time left as a row of pixel cells under the score.
@@ -2122,7 +2227,9 @@ final class AnimalGame: NSView {
                 (i < leftCells ? PixelTheme.yellow : Sprites.color(0xF0E6D8)).setFill()
                 NSRect(x: bar.minX + 1 + CGFloat(i) * 9, y: bar.minY + 1, width: 8, height: bar.height - 2).fill()
             }
-            hud = "받은 간식 \(caught)개 · \(AnimalShop.star) \(AnimalShop.catchStars(caught))  ·  \(leftCells)초"
+            hud = (caught < AnimalShop.catchGoal ? "간식 \(caught)/\(AnimalShop.catchGoal)개" : "성공 ! \(caught)개 · \(AnimalShop.star) \(AnimalShop.catchStars(caught))") + "  ·  \(leftCells)초"
+        } else if kind == "memory" { hud = drawMemory(now)
+        } else if kind == "jump" { hud = drawJump(now)
         } else if kind == "shell" {
             let s = boxSize, floorY = h * 0.9
             let count = max(0, min(swaps.count, Int(((now - Self.hideSeconds) / shell.seconds).rounded(.down))))

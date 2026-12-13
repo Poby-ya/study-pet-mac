@@ -8,7 +8,7 @@ enum SocialProfile {
   // When the stars began (v0.10): every device counts from the same moment.
   ("petSince","animalSince"),
   // Stars from play and lost bets, today's play, the pet room's look, the second pet (2026-12-07).
-  ("petExtra","animalExtra"),("petPlay","animalPlay"),("petRoom","animalRoom"),("pet2","animal2"),
+  ("petExtra","animalExtra"),("petPlay","animalPlay"),("petBets","animalBets"),("playReceipt","playReceipt"),("petRoom","animalRoom"),("pet2","animal2"),
   // Today's feeling, picked with the subject (v0.16).
   ("feeling","feeling"),
   // The character's bought looks (2026-12-09): merged, never replaced, so no device loses what it was given.
@@ -17,8 +17,9 @@ enum SocialProfile {
  // 4096: what the pet owns outgrew 128 characters with v0.10, and every look on sale passed 1024 with v0.14 (older apps skip a longer value).
  static func apply(_ profile: [String:Any]) throws {
      var changes: [(String, String)] = []
+     let corrected = DeviceSync.str(profile, "playReceipt").hasPrefix("reset2000-")
      for (key, setting) in fields {
-         if let value = profile[key] as? String, value.count <= 4096 { changes.append((setting, setting == "lookOwn" ? LookShop.merge(Settings.get("lookOwn"), value) : value)) }
+         if let value = profile[key] as? String, value.count <= 4096 { changes.append((setting, setting == "lookOwn" && !corrected ? LookShop.merge(Settings.get("lookOwn"), value) : value)) }
      }
      let left = DeviceSync.str(profile, "left")
      if !left.isEmpty && left == DeviceSync.str(profile, "right") { changes.append(("seatmateRight", "")) }

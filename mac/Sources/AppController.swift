@@ -809,6 +809,10 @@ final class AppController: NSObject, NSMenuDelegate {
             guard let self, self.room === joined else { return }
             if !name.isEmpty { self.pet.showFeedback(name + "님이 선물을 보냈어요"); self.animalChanged() }
             else { self.animalRoom?.reload() }
+            if let box = self.room?.gifts, box.ready, !box.playAward.isEmpty {
+                if self.deviceSync != nil { self.syncNow() }
+                else { self.safely("별 보상") { try self.localAward(box) } }
+            }
         }
         joined.chatSignal = { [weak self,weak joined] channel,host,guest,sid,slot,at,peerName in
             guard let self, self.room === joined else { return }
@@ -1378,6 +1382,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// While a call waits, a click answers it; otherwise, and on a right-click, the menu opens.
     @objc private func statusClicked() {
+        if pet.minimized && NSApp.currentEvent?.type != .rightMouseUp { restoreView(); return }
         if waitingPoke != nil && NSApp.currentEvent?.type != .rightMouseUp { answerPoke(); return }
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
@@ -1483,7 +1488,9 @@ final class AppController: NSObject, NSMenuDelegate {
         quietItem.state = remaining > 0 ? .on : .off
         let countItem = item("노트북을 덮어도 계속 측정", #selector(toggleCountWhileClosed)); countItem.state = countWhileClosed ? .on : .off
         let login = item("로그인할 때 자동 실행", #selector(toggleLogin)); login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        group("설정", [quietItem, countItem, login, item("크기 조정…", #selector(showSizes)), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
+        let minimize = item("최소화", #selector(toggleMinimized))
+        minimize.isEnabled = pet.isVisible && !pet.minimized
+        group("설정", [minimize, quietItem, countItem, login, item("크기 조정…", #selector(showSizes)), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
         // A new version is announced at the top level, never inside 설정.
         if updater.available { menu.addItem(item("새 버전 설치하기", #selector(showSettings))) }
         menu.addItem(item("사용 설명서", #selector(showHelp)))
@@ -1599,13 +1606,40 @@ final class AppController: NSObject, NSMenuDelegate {
         guard prompt.runModal() == .alertFirstButtonReturn else { return false }
         stop(); return state == .off
     }
+    private func localAward(_ box: GiftBox) throws {
+        let award = box.playAward
+        guard ["grant400","notice"].contains(award), Settings.get("cloudSync") != "1" else { return }
+        let patch = try PlayRecovery.patch(SocialProfile.capture(), myId, award, 0, 0, [])
+        if !patch.isEmpty { try SocialProfile.apply(patch); animalRoom?.reload() }
+        try awardNotice(award)
+    }
+    private func awardNotice(_ award: String) throws {
+        let key = PlayRecovery.key(myId, award)
+        guard !key.isEmpty, Settings.get("playReceipt") == key, Settings.get("playNotice") != key else { return }
+        try Settings.set("playNotice", key)
+        let note = PixelAlert(); note.messageText = "가위바위보 변경 및 별 보상 안내"
+        note.informativeText = PlayRecovery.message(award); note.runModal()
+    }
+
     private func syncNow() {
         guard let current = deviceSync, !syncBusy, !quitting else { return }; syncBusy = true
         Task { @MainActor in
             defer { syncBusy = false; runQueuedChange() }
             do {
                 try await current.pull()
+                guard self.deviceSync === current, current.account == myId, !quitting else { return }
+                let remote = DeviceSync.obj(current.data, "profile")
+                let receipt = DeviceSync.str(remote, "playReceipt")
+                if !receipt.isEmpty && receipt != Settings.get("playReceipt") { profileDirty = false }
                 if current.account == (await auth?.uid),!DeviceSync.obj(current.data,"profile").isEmpty {var local=SocialProfile.capture();local["invite"]=Settings.get("room");let missing=SocialProfile.missing(DeviceSync.obj(current.data,"profile"),local);if !missing.isEmpty {try await current.change("profile",fields:["profile":missing])}}
+                let award = room?.gifts?.playAward ?? "", key = PlayRecovery.key(myId, award)
+                if let box = room?.gifts, box.ready, !key.isEmpty, receipt != key {
+                    let keys = Dictionary(uniqueKeysWithValues: box.receivedKeys.map { ($0, true) })
+                    try await current.change("play1213", fields:["id":DeviceSync.hash(key), "account":myId,
+                        "award":award, "spent":GiftBox.spent, "received":keys])
+                    guard self.deviceSync === current && !quitting else { return }
+                    profileDirty = false
+                }
                 if profileDirty {
                     let edit = profileEdit
                     var profile: [String:Any] = ["name":nickname,"style":pet.look.code,"extra":pet.look.extra,"customization":(pet.look.customization ?? Customization.legacy(pet.look)).data(),"desk":pet.drink.rawValue + (pet.laptop ? 10 : 0),"invite":Settings.get("room")]
@@ -1613,7 +1647,13 @@ final class AppController: NSObject, NSMenuDelegate {
                     try await current.change("profile",fields:["profile":profile])
                     if profileEdit == edit { profileDirty = false }
                 }
-                if self.deviceSync === current && !quitting { try applySync(); syncReady = true; publish() }
+                if self.deviceSync === current && !quitting {
+                    try applySync(); syncReady = true
+                    if !key.isEmpty && Settings.get("playNotice") != key {
+                        updateProps(); room?.gifts?.shareOwned(); try awardNotice(award)
+                    }
+                    publish()
+                }
             }
             catch { feedback = error.localizedDescription; feedbackUntil = Date().addingTimeInterval(8) }
         }

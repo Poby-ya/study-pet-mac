@@ -67,7 +67,7 @@ final class PetWindow: NSPanel {
     static let ink = Sprites.color(0x3A2E39)
     private static let visitYellow = Sprites.color(0xFFF1A8)
     private static let newsMint = Sprites.color(0xDCF5EA)
-    private static let meBlue = Sprites.color(0xD6EAFF) // my bubble among more than three desks
+    private static let meBlue = Sprites.color(0xD6EAFF) // my bubble, independent of classroom size
     static let wall = Sprites.color(0xF6EEDF)
     static let wainscot = Sprites.color(0xE8D9C0)
     static let wainscotRail = Sprites.color(0xF3E6D0)
@@ -180,7 +180,7 @@ final class PetWindow: NSPanel {
     private var seatNow = [Seat?](repeating: nil, count: PetWindow.maxCells)
     private var cellColumn = Array(repeating: 0, count: PetWindow.maxCells), cellRow = Array(repeating: 0, count: PetWindow.maxCells)
     private var myCell = 1, columnsShown = 1, rowsShown = 1
-    private var crowded = false // more than three desks: my bubble is tinted so I find my desk
+
     private var rowShift: CGFloat = 0 // drawing a row: how far below the back row its floor is
     private(set) var minimized = false
     var canvasSize: NSSize {
@@ -209,7 +209,6 @@ final class PetWindow: NSPanel {
         let given = arrangement()
         let columns = max(1, min(given.columns, Self.maxCells)), rows = max(1, min(given.rows, Self.maxCells / columns))
         myCell = max(0, min(given.me, columns * rows - 1))
-        crowded = columns * rows > 3
         for i in 0..<Self.maxCells { seatNow[i] = i != myCell && i < columns * rows ? cells[i]() : nil }
         func used(_ i: Int) -> Bool { i == myCell || seatNow[i] != nil }
         let shownColumns = (0..<columns).filter { c in (0..<rows).contains { used($0 * columns + c) } }
@@ -861,7 +860,7 @@ final class PetWindow: NSPanel {
         func say(_ text: String, _ cx: CGFloat, _ row: Int, _ maxWidth: CGFloat, _ fill: NSColor, _ who: Look? = nil) -> CGFloat { drawBubble(text, cx: cx, tipY: tip(row), maxWidth: maxWidth, fill: fill, below: below(row), shape: Self.bubbleShape(who)) }
         let mid = CGFloat(Sprites.dx + 16) * scale
         let narrow = min(canvasSize.width-2,max(deskWidth+16,deskWidth+deskGap-6))
-        let myFill = crowded ? PetWindow.meBlue : .white // more than three desks: mine is the blue one
+        let myFill = PetWindow.meBlue
         var stackRow = myRow
         var edge = tip(myRow) // the far edge of the bubbles at my desk, where the next one stacks
         func next() -> CGFloat { below(stackRow) ? edge + 2 : edge - 2 }

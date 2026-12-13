@@ -140,7 +140,20 @@ final class DeviceSync {
         } else if type == "resume" {
             guard str(active,"device") == str(op,"device") && str(active,"state") == "paused" && key(active) == key(observed) else { throw RoomError("다른 기기에서 상태가 바뀌었어요.") }
             active["state"] = "studying"; active["start"] = at
-        } else if type == "profile" { state["profile"] = obj(state,"profile").merging(obj(op,"profile")) { _,value in value } }
+        } else if type == "play1213" {
+            let profile = obj(state, "profile"), award = str(op, "award")
+            let received = Array(obj(op, "received").keys)
+            let patch = try PlayRecovery.patch(profile, str(op,"account"), award, at / 1000, Int(num(op,"spent")), received)
+            if patch.isEmpty { return state }
+            if award == "reset2000" && state["playBackup"] == nil { state["playBackup"] = profile.filter { patch[$0.key] != nil } }
+            state["profile"] = profile.merging(patch) { _, value in value }
+        } else if type == "profile" {
+            let profile = obj(state,"profile"), patch = obj(op,"profile")
+            if !str(profile,"playReceipt").isEmpty && patch["petExtra"] != nil && str(profile,"playReceipt") != str(patch,"playReceipt") {
+                throw RoomError("별 기록이 바뀌어 다시 불러올게요.")
+            }
+            state["profile"] = profile.merging(patch) { _,value in value }
+        }
         else if type == "import" { var imports = obj(state,"imports"); let importId = str(op,"importId"); if imports[importId] == nil { segments.merge(obj(op,"segments")) { old,_ in old }; imports[importId] = true }; state["imports"] = imports }
         else if ["hide","delete"].contains(type) { guard str(active,"subject") != str(op,"subject") else { throw RoomError("공부를 마친 뒤 지워 주세요.") }; hidden[hash(str(op,"subject"))] = str(op,"subject"); if type == "delete" { segments = segments.filter { str($0.value as? [String:Any] ?? [:],"subject") != str(op,"subject") } } }
         else if ["trim","drop"].contains(type) {

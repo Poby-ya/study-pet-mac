@@ -1487,6 +1487,22 @@ enum SelfTest {
         let begun = AnimalShop.start()
         check(begun.since == 1_765_000_000 && begun.spentBefore == 1200 && AnimalShop.balance(30) == 30, "pet: the stars start once, counting what was already bought as spent")
 
+        do {
+            var source = DeviceSync.empty()
+            let old: [String:Any] = ["lookOwn":"~hair1,desk1,top2","petExtra":"6000:500","petOwn":"hat3","pet":"0|0|12|3,0,0,0/3,0,0,0|달이"]
+            source["profile"] = old
+            let op: [String:Any] = ["type":"play1213","id":"once","account":"sample","at":Int64(1700000000000),
+                                    "award":"reset2000","spent":300,"received":["top2":true]]
+            let changed = try DeviceSync.transition(source, op)
+            let wallet = DeviceSync.obj(changed,"profile")
+            check(DeviceSync.str(wallet,"lookOwn") == "~hair1,~top2" && DeviceSync.str(wallet,"petOwn").isEmpty &&
+                  DeviceSync.str(wallet,"petExtra") == "2300:0" && DeviceSync.str(wallet,"petSince") == "1700000000:0" &&
+                  DeviceSync.str(DeviceSync.obj(changed,"playBackup"),"petExtra") == "6000:500", "award: preserve gifts, back up and reset")
+            let again = try DeviceSync.transition(changed,op)
+            let grant = try PlayRecovery.patch(old, "member", "grant400", 0, 0, [])
+            let retry = try PlayRecovery.patch(grant, "member", "grant400", 0, 0, [])
+            check(DeviceSync.num(again,"revision") == 1 && DeviceSync.str(grant,"petExtra") == "6400:500" && retry.isEmpty, "award: once per member")
+        } catch { check(false, "award: unexpected error") }
         // Stars beyond study (2026-12-07): play gives without a daily cap, a lost bet takes (Windows: AnimalSelfTest).
         check(AnimalShop.balance(1000, ["hat5"], [:], extra: 40) == 440 && AnimalShop.balance(100, ["hat5"], [:], extra: -300) == 0, "play: the balance counts what play gave and bets took, never below zero")
         for key in ["animalExtra", "animalPlay", "animalOwn", "animalTreats", "animalSince"] { try? Settings.set(key, "") }
@@ -1505,7 +1521,7 @@ enum SelfTest {
         let fresh = AnimalShop.play()
         check(fresh.earned == 0 && fresh.used == 0 && fresh.flags == 0, "play: another day starts fresh")
         check([0, 39, 40, 69, 70, 79, 80, 84, 85, 99].map(AnimalShop.drawPrize) == [5, 5, 10, 10, 20, 20, 30, 30, 0, 0], "play: the daily draw's prizes")
-        check([2, 29, 36].map(AnimalShop.catchStars) == [0, 9, 12] && [6, 8, 11, 40].map { AnimalShop.pairStars($0) } == [10, 10, 7, 5] && [16, 18].map { AnimalShop.pairStars($0, pairs: 14) } == [10, 8], "play: what catching and matching pay")
+        check([1, 8, 9, 29, 36].map(AnimalShop.catchStars) == [0, 0, 3, 9, 12] && [6, 8, 11, 40].map { AnimalShop.pairStars($0) } == [10, 10, 7, 5] && [16, 18].map { AnimalShop.pairStars($0, pairs: 14) } == [10, 8], "play: what catching and matching pay")
         // Harder with every win, to the absurd; Windows pins the same numbers.
         func hard(_ wins: Int) -> String {
             let c = AnimalShop.catchAt(wins), s = AnimalShop.shellAt(wins), p = AnimalShop.pairsAt(wins)
@@ -1531,10 +1547,10 @@ enum SelfTest {
         }
         check(challenge.caught == 36, "play: every snack can be caught with accurate aim")
         check([[0, 2], [1, 0], [2, 1], [2, 0], [1, 1]].map { AnimalShop.rps($0[0], $0[1]) } == [1, 1, 1, 2, 0], "play: rock beats scissors, paper rock, scissors paper")
-        check(AnimalShop.betPot(1000, 1) == 2000 && AnimalShop.betPot(2000, 0) == 2200 && AnimalShop.betPot(5, 0) == 6 && AnimalShop.betPot(2200, 2) == 0
+        check(AnimalShop.betPot(1000, 1) == 2000 && AnimalShop.betPot(2000, 0) == 2000 && AnimalShop.betPot(5, 0) == 5 && AnimalShop.betPot(2200, 2) == 0
               && AnimalShop.betTimes(3) == "×8" && (0..<AnimalShop.betJackpot).reduce(100) { p, _ in AnimalShop.betPot(p, 1) } == 3200
               && AnimalShop.betPot(900_000_000, 1) == 1_000_000_000,
-              "bet: a win doubles the pot, a draw adds a tenth (at least 1), a loss takes it; five wins are ×32")
+              "bet: a win doubles the pot, a draw keeps the pot, a loss takes it; five wins are ×32")
         check(BetBoard.shown(2, 0.5) == 0 && BetBoard.shown(2, 0.7) == 2, "play: both fists through 가위 ! 바위 !, both hands open on 보 !")
         // 포비's own account (2026-12-09): stars without end, and bets neither add nor take.
         try? Settings.set("animalExtra", "")
@@ -1667,79 +1683,76 @@ enum SelfTest {
         let playRoom = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
         shoot(playRoom, "pet-room-play.png")
         let gameCards = buttons(playRoom.contentView!).filter { $0.title.contains("\n") }
-        check(playRoom.stage.isHidden && gameCards.count == 4 && gameCards.allSatisfy { $0.isEnabled && $0.frame.minY == gameCards[0].frame.minY }
-              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: four enabled game cards share a row")
+        check(playRoom.stage.isHidden && gameCards.count == 6 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 2
+              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: six enabled game cards in two rows")
         for part in ["draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
-        // 가위바위보 GO / STOP: amounts add up as they are pressed; stars change only when a pot is taken or lost.
         if let betting = AnimalShop.mine() {
-            // Three runs a day start with a free item, the same one however often the window opens.
-            try? Settings.set("animalPlay", "")
-            var supplies: [Int] = []
-            while supplies.count < 9 {
-                let supply = AnimalShop.supply(); if supply < 0 { break }
-                let first = AnimalBetWindow(room: playRoom, pet: betting)
-                check(first.have[supply] == 1 && first.on[supply] == (supply != AnimalShop.peekItem) && AnimalShop.supply() == supply, "bet: the day's item waits in the window")
-                if supplies.isEmpty { first.add(500); first.toggle(AnimalShop.peekItem); first.build(); shoot(first, "pet-room-bet-supply.png") }
-                first.close(); supplies.append(supply); try? AnimalShop.takeSupply()
-            }
-            try? Settings.set("animalExtra", "") // what the picture's glasses cost
-            check(Set(supplies).count == 3 && supplies.count == 3 && AnimalShop.suppliesLeft() == 0 && AnimalShop.refundsLeft() == 3, "bet: three different free items a day")
+            try? Settings.set("animalPlay", ""); try? Settings.set("animalBets", "")
             let bet = AnimalBetWindow(room: playRoom, pet: betting)
-            bet.gift = { -1 }
-            func table(_ name: String) { bet.build(); shoot(bet, name) }
+            func table(_ file: String) { bet.build(); shoot(bet, file) }
             func won() -> [Int] { let e = AnimalShop.extra(); return [e.plus, e.minus] }
-            bet.add(500); bet.add(500); bet.add(10_000_000)
-            check(bet.stake == 1000, "play: 500 pressed twice puts 1,000 on the table, and never more than I have (\(bet.stake))")
-            table("pet-room-bet-start.png")
-            bet.throwHand(0, 2); bet.board.skip(0.7)
-            check(bet.board.rolling && won() == [0, 0], "play: nothing changes while the hands are still turning (\(won()))")
-            table("pet-room-bet-roll.png")
-            bet.board.skip(0.8); bet.board.skip(0.1); table("pet-room-bet-win.png") // rock beats scissors: the pot is 2,000
-            check(bet.deciding && bet.pot == 2000 && bet.wins == 1 && won() == [0, 0], "play: a win doubles the pot and waits for GO or STOP (\(bet.pot))")
-            bet.go(); bet.throwHand(1, 1); bet.board.skip(1.5); table("pet-room-bet-draw.png")
-            check(bet.pot == 2200 && bet.wins == 1, "play: a draw adds a tenth and keeps the ladder (\(bet.pot))")
-            bet.stop()
-            check(!bet.deciding && bet.pot == 0 && won() == [1200, 0], "play: STOP takes the pot less the stake (\(won()))")
-            bet.board.skip(0.5); table("pet-room-bet.png")
-            bet.throwHand(0, 2); bet.board.skip(2); bet.go()
-            bet.throwHand(0, 1); bet.board.skip(1.5); table("pet-room-bet-lose.png")
-            check(bet.pot == 0 && won() == [1400, 1000], "play: a loss takes only the stake, not the pot it had grown to, and leaves a little dust (\(won()))")
-            bet.takeRefund(); bet.takeRefund()
-            check(won() == [1900, 1000] && AnimalShop.refundsLeft() == 2, "bet: half of a lost stake comes back once (\(won()))")
-            // A guard turns the loss into a draw, stays on through draws and is paid for once.
-            bet.toggle(AnimalShop.guardItem); bet.throwHand(0, 0); bet.board.skip(2); bet.go()
-            check(bet.on[AnimalShop.guardItem] && bet.pot == 1100 && won() == [1900, 1500], "bet: the guard costs half the pot and outlives a draw (\(won()))")
-            bet.throwHand(0, 1); bet.board.skip(1.5); table("pet-room-bet-guard.png")
-            check(bet.pot == 1210 && bet.deciding && !bet.on[AnimalShop.guardItem] && won() == [1900, 1500], "bet: a guarded loss counts as a draw (\(bet.pot))")
-            // Every win gives an item, already on; a lucky step pays three times.
-            bet.gift = { [unowned bet] in bet.wins == 1 ? AnimalShop.guardItem : bet.wins == 2 ? AnimalShop.luckyItem : -1 }
-            for _ in 0..<2 { bet.go(); bet.throwHand(0, 2); bet.board.skip(2) }
-            check(bet.pot == 4840 && bet.have == [0, 0, 0, 1] && bet.on == [false, false, false, true], "bet: each win brings an item, and a step uses up what was on (\(bet.pot))")
-            bet.go(); table("pet-room-bet-lucky.png")
-            bet.throwHand(0, 2); bet.board.skip(2)
-            check(bet.pot == 14_520 && !bet.on[AnimalShop.luckyItem] && won()[1] == 1500 && Settings.get("betBest") == "3", "bet: a lucky win is three times the pot, and the record is kept (\(bet.pot))")
-            // The piggy bank: half is mine for good, and then a loss takes nothing.
-            bet.keep(); bet.keep(); table("pet-room-bet-piggy.png")
-            check(bet.pot == 7260 && bet.deciding && won() == [8160, 1500], "bet: half the pot is kept, once (\(bet.pot), \(won()))")
-            bet.go(); bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund()
-            check(bet.pot == 0 && won() == [8660, 1500] && AnimalShop.refundsLeft() == 2, "bet: after the piggy bank a loss takes nothing, and dust is never more than half the stake (\(won()))")
-            // The glasses are paid for when put on and hold the stake; the glove wins a draw, even one a guard made of a loss.
-            bet.toggle(AnimalShop.peekItem); bet.toggle(AnimalShop.peekItem); bet.add(500)
-            check((0..<3).contains(bet.barred) && bet.stake == 1000 && won() == [8660, 2000], "bet: the glasses show a hand at once (\(bet.barred), \(won()))")
-            bet.toggle(AnimalShop.gloveItem); bet.throwHand(0, 0); bet.board.skip(1.6); table("pet-room-bet-items.png")
-            check(bet.pot == 2000 && bet.wins == 1 && bet.barred < 0 && !bet.on[AnimalShop.gloveItem] && won() == [8660, 2500], "bet: a gloved draw is a win (\(bet.pot), \(won()))")
-            bet.go(); bet.toggle(AnimalShop.gloveItem); bet.throwHand(0, 1); bet.board.skip(2)
-            check(bet.pot == 4000 && bet.wins == 2 && won() == [8660, 3500], "bet: guard and glove together win a loss (\(bet.pot), \(won()))")
-            bet.stop(); bet.gift = { -1 }
-            for _ in 0..<2 { bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund() }
-            check(AnimalShop.refundsLeft() == 0 && won() == [12_860, 5500], "bet: three refunds a day (\(won()))")
-            try? Settings.set("animalExtra", "1200:1000")
+            bet.add(50); bet.add(50); bet.add(2); table("pet-room-bet-start.png")
+            check(bet.stake == 100, "bet: stake cap")
+            bet.throwHand(0, 2); bet.board.skip(0.7); table("pet-room-bet-roll.png")
+            check(won() == [0,100], "bet: stake reserved once before outcome")
+            bet.board.skip(1); table("pet-room-bet-win.png")
+            bet.go(); bet.throwHand(1, 1); bet.board.skip(2); bet.stop(); bet.stop()
+            check(won() == [200,100], "bet: draw unchanged, stop only once")
+            bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund(); bet.takeRefund()
+            check(won() == [203,200] && AnimalShop.refundsLeft() == 2, "bet: single capped refund")
+            bet.throwHand(0, 2); bet.board.skip(2); bet.keep(); bet.keep(); bet.go(); bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund()
+            check(won() == [303,300] && AnimalShop.refundsLeft() == 2 && AnimalShop.suppliesLeft() == 0, "bet: no refund after banking")
+            check(Settings.get("animalBets") == AnimalShop.play().day + ":3:303:300:200", "bet: journal matches wallet")
+            bet.toggle(AnimalShop.guardItem); bet.toggle(AnimalShop.gloveItem)
+            bet.throwHand(0, 1); bet.board.skip(2)
+            check(bet.pot == 0 && won() == [303,412], "bet: guard plus glove can lose")
+            bet.toggle(AnimalShop.peekItem); bet.toggle(AnimalShop.luckyItem)
+            check(bet.barred >= 0 && bet.on(AnimalShop.peekItem), "bet: hint locks selection")
+            table("pet-room-bet-items.png")
+            bet.throwHand(0, 0); bet.board.skip(2); bet.stop()
+            check(bet.barred < 0 && won() == [403,529], "bet: spent on draw")
             for _ in 0..<AnimalShop.betJackpot { bet.throwHand(0, 2); bet.board.skip(2); bet.go() }
-            check(bet.pot == 0 && won() == [1200 + 31_000, 1000], "play: five wins are the jackpot, taken at once (\(won()))")
+            check(bet.pot == 0 && won() == [3603,629], "bet: five wins auto-pay")
             bet.board.skip(0.6); table("pet-room-bet-jackpot.png")
-            bet.throwHand(0, 2); bet.board.skip(0.5); bet.close() // rock beats scissors, and closing the window takes the pot
-            check(won() == [1200 + 31_000 + 1000, 1000], "play: closing the window on a thrown hand plays it out and takes the pot (\(won()))")
+            bet.throwHand(0, 2); bet.board.skip(0.5); bet.close()
+            check(won() == [3803,729], "bet: closing resolves once")
+            for item in -1...3 {
+                for hand in 0..<3 {
+                    var total = 0, loss = 0
+                    for roll in 0..<18 {
+                        let other = AnimalShop.opponent(item == AnimalShop.peekItem ? 0 : -1, roll)
+                        for effect in 0..<3 {
+                            let (result, lucky) = AnimalShop.resolve(AnimalShop.rps(hand, other), item, effect)
+                            total += AnimalShop.betPot(90, result, lucky: lucky)
+                            if result == 2 { loss += 1 }
+                        }
+                    }
+                    let fee = item < 0 ? 0 : AnimalShop.itemPrice(90, item)
+                    check(loss > 0 && total <= 54 * (90 + fee), "bet: losing outcome and fair paid returns")
+                }
+            }
         } else { check(false, "play: my pet is there to bet with") }
+        for kind in ["memory","jump"] {
+            let window = AnimalRoomWindow(minutes: { 20000 }, start: "play")
+            let before = AnimalShop.wins(kind)
+            window.startGame(kind, seed: 7); window.build()
+            guard let board = window.playing else { check(false, "missing game"); continue }
+            if kind == "memory" {
+                board.skip(1); shoot(window, "pet-room-game-memory.png")
+                board.skip(board.recallAt)
+                for i in board.sequence { let r = board.tile(i); board.press(NSPoint(x: r.midX,y: r.midY)) }
+            } else {
+                var last = 0.0
+                for at in board.crossings {
+                    board.skip(at - 0.36 - last); board.jump(); last = at - 0.36
+                    if at == 2 { board.skip(0.24); last += 0.24; shoot(window, "pet-room-game-jump.png") }
+                }
+                board.skip(1)
+            }
+            board.skip(2); board.skip(2)
+            check(board.over && AnimalShop.wins(kind) == before + 1, "arcade: each game pays once")
+        }
+        try? Settings.set("animalPlay", ""); try? Settings.set("animalExtra", "")
         for kind in ["catch", "shell", "pairs"] {
             let window = AnimalRoomWindow(minutes: { 20000 }, start: "play")
             window.startGame(kind, seed: 7); window.build()
