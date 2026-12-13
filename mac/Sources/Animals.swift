@@ -473,12 +473,12 @@ enum AnimalShop {
     static let shellStars = 10
     /// 0 rock, 1 paper, 2 scissors → 0 a draw, 1 I win, 2 I lose.
     static func rps(_ mine: Int, _ theirs: Int) -> Int { (mine - theirs + 3) % 3 }
-    // One card lasts one throw. A special draw adds 10% before the mandatory replay.
+    // One card lasts one throw. Only a normal draw is replayed.
     static let betJackpot = 5, bonusOdds = 10
-    static func bonusRound(_ cardWon: Bool, _ roll: Int) -> Bool { cardWon && roll == 0 }
+    static func bonusRound(_ roll: Int) -> Bool { roll == 0 }
     static func betPot(_ pot: Int, _ result: Int, triple: Bool = false, bonus: Bool = false) -> Int {
         var paid = 0
-        if result == 0 { paid = bonus ? pot + pot / 10 : pot }
+        if result == 0 && !bonus { paid = pot }
         if result == 1 { paid = bonus || triple ? 3 * pot : 2 * pot }
         return min(1_000_000_000, paid)
     }
@@ -489,9 +489,10 @@ enum AnimalShop {
     static let maxStake = 100
     static let guardItem = 0, gloveItem = 1, luckyItem = 2
     static let betItemNames = ["방패", "황금 장갑", "대박 카드"]
-    static func itemPrice(_ pot: Int) -> Int { (pot + 5) / 6 }
+    static func itemPrice(_ pot: Int) -> Int { (pot + 7) / 8 }
     static func resolve(_ raw: Int, _ item: Int, _ roll: Int, bonus: Bool) -> (result: Int, triple: Bool) {
-        guard !bonus && roll == 0 else { return (raw, false) }
+        if bonus { return (raw == 1 ? 1 : 2, false) }
+        guard roll == 0 else { return (raw, false) }
         if item == guardItem && raw == 2 { return (0, false) }
         if item == gloveItem && raw == 0 { return (1, false) }
         return (raw, item == luckyItem && raw == 1)

@@ -1561,7 +1561,7 @@ final class AnimalBetWindow: NSWindow {
     private let list = FlippedView(), items = FlippedView()
     private(set) var stake = 0, pot = 0, wins = 0, deciding = false
     private var thrown = 0, against = 0, fees = 0
-    private(set) var item = -1, bonus = false, cardWon = false
+    private(set) var item = -1, bonus = false
     private var betting: Bool { !board.rolling && pot == 0 }
     private var price: Int { AnimalShop.itemPrice(pot > 0 ? pot : stake) }
     private var canUse: Bool { !board.rolling && !deciding && !bonus && stake >= 2 && (pot > 0 ? 0 : stake) + price <= stars }
@@ -1604,7 +1604,7 @@ final class AnimalBetWindow: NSWindow {
     }
     func go(roll: Int = Int.random(in: 0..<AnimalShop.bonusOdds)) {
         guard deciding, wins < AnimalShop.betJackpot else { return }
-        deciding = false; bonus = AnimalShop.bonusRound(cardWon, roll); cardWon = false
+        deciding = false; bonus = AnimalShop.bonusRound(roll)
         board.prepare(); rebuild()
     }
     func stop() {
@@ -1613,7 +1613,7 @@ final class AnimalBetWindow: NSWindow {
         end()
     }
     private func end() {
-        pot = 0; wins = 0; fees = 0; deciding = false; item = -1; bonus = false; cardWon = false
+        pot = 0; wins = 0; fees = 0; deciding = false; item = -1; bonus = false
         if stake > limit { stake = 0 }
         rebuild()
     }
@@ -1627,7 +1627,6 @@ final class AnimalBetWindow: NSWindow {
             if wins > (Int(Settings.get("betBest")) ?? 0) { try? Settings.set("betBest", String(wins)) }
         }
         board.tell(result, before: before, pot: pot, wins: wins, stake: stake + fees, saved: raw == 2 && result == 0, gloved: raw == 0 && result == 1, lucky: lucky || bonus)
-        cardWon = item >= 0 && result == 1
         item = -1; bonus = false
         if pot == 0 { end() }
         else if result == 0 { deciding = false; rebuild() }
@@ -1650,7 +1649,7 @@ final class AnimalBetWindow: NSWindow {
         queued = true
         DispatchQueue.main.async { [weak self] in guard let self else { return }; self.queued = false; self.build() }
     }
-    private static let rules = "★2~100을 걸고 손을 고르세요. 상대 손은 각각 1/3이에요.\n승리 2배 · 무승부 다시 내기 · 패배 전부 몰수\n이기면 STOP으로 받거나 GO로 계속해요. 5승이면 자동 정산!\n\n카드는 한 손에 한 장, 효과는 1/3 확률이에요.\n카드 값은 판돈의 1/6을 올림해요. 비겨도 카드를 써요.\n카드를 쓴 손에서 이기고 GO를 누르면 10% 확률로 특별판!\n특별판은 카드 없이 승리 3배 · 무승부 +10% 후 다시 내기 · 패배 몰수예요.\n별 보상은 소수점을 버려요. 진행 중 닫으면 카드 없이 승패를 정해요."
+    private static let rules = "★2~100을 걸고 손을 고르세요. 상대 손은 각각 1/3이에요.\n일반판은 승리 2배 · 무승부 다시 내기 · 패배 몰수예요.\n이기면 STOP으로 받거나 GO로 계속해요. 5승이면 자동으로 받아요.\n\nGO를 누를 때마다 10% 확률로 특별판이 나와요.\n특별판은 카드 없이 승리 3배 · 무승부와 패배는 전부 몰수예요.\n\n일반판 카드는 한 손에 한 장, 발동 확률은 1/3이에요.\n카드 값은 판돈의 1/8을 올림해요. 비겨도 카드를 써요.\nGO 후나 무승부일 때 닫으면 카드 없이 자동으로 승패를 정해요."
     func build() {
         list.subviews.forEach { $0.removeFromSuperview() }; items.subviews.forEach { $0.removeFromSuperview() }
         let stars = self.stars, busy = board.rolling, star = AnimalShop.star
@@ -1702,17 +1701,16 @@ final class AnimalBetWindow: NSWindow {
         if deciding {
             line("지금 받으면", 30); line("★ " + PetText.grouped(pot), 63, 24)
             line("다음에 이기면", 134); line(amount(1,false), 170, 24)
-            if cardWon {
-                line("특별판 10% · 카드 사용 불가", 239)
-                line("특별판 승리   " + amount(1,true), 270, 16)
-            } else { line("카드를 쓰고 이기면 특별판 기회!", 248) }
+            line("GO 시 10% 확률로 카드 금지", 239)
+            line("특별판 승리   " + amount(1,true), 270, 16)
+            line("특별판은 비겨도 몰수!", 300)
             line("지면 판돈을 모두 잃어요", 326)
             line("GO 후 닫으면 자동으로 손을 내요", 364, 12)
         } else if bonus {
             line("특별판", 48, 22); line("이번 손은 카드 없이!", 94)
             line("승리   ×3     " + amount(1,true), 169, 17)
-            line("무승부   +10%     " + amount(0,true), 219)
-            line("패배   전부 몰수", 269)
+            line("무승부 · 패배", 219, 17)
+            line("판돈 전부 몰수", 257, 17)
             line("가위 · 바위 · 보 각 1/3", 352)
         } else {
             line("카드 한 장 고르기", 12, 17)
@@ -1721,9 +1719,10 @@ final class AnimalBetWindow: NSWindow {
                 let selected = item == i
                 let title = (selected ? "✓ " : "") + AnimalShop.betItemNames[i] + "\n" + effect
                 let b = put(items, title, NSRect(x: 0, y: 80 + CGFloat(i) * 86, width: shelf, height: 78), selected ? .good : .normal, enabled: canUse) { $0.toggle(i) }
+                b.picture = AnimalRoomWindow.playIcon(["guard","glove","lucky"][i], scale: 2)
                 b.state = selected ? .on : .off
             }
-            line(item < 0 ? (base >= 2 && !canUse && !busy ? "카드에 쓸 별이 부족해요" : "카드 없이 플레이") : "카드로 승리 후 GO · 특별판 10%", 347)
+            line(item < 0 ? (base >= 2 && !canUse && !busy ? "카드에 쓸 별이 부족해요" : "카드 없이 플레이") : "한 번 더 누르면 선택 취소", 347)
             line(base < 2 ? "먼저 별을 걸어 주세요" : "승리 시 " + amount(1,false) + (item == 2 ? " 또는 " + amount(1,true) : ""), 385, 16)
         }
     }
@@ -1848,7 +1847,7 @@ final class BetBoard: NSView {
         let midY = top + size / 2, potY = card.maxY - 62
         let red = Sprites.color(0xE03E3E), green = PetText.board
         if rollAt < 0 {
-            say(bonus ? "특별판 · 승리 3배  /  무승부 +10%  /  패배 몰수" : "승리 2배  /  무승부 다시 내기  /  패배 몰수", 14, bonus ? red : green, potY + 1)
+            say(bonus ? "특별판 · 승리 3배  /  무승부와 패배는 몰수" : "승리 2배  /  무승부 다시 내기  /  패배 몰수", 14, bonus ? red : green, potY + 1)
             say(prepared ? "손을 골라 주세요" : "★2~100을 걸고 손을 골라 주세요", 14, ink, potY + 27)
         }
         else if !stopped { slam(p < 1.0 / 3 ? "가위 !" : p < 2.0 / 3 ? "가위 ! 바위 !" : "보 !", w / 2, potY + 22, 28, Sprites.color(Self.heat[0])) } // under the hands, not over them
@@ -1879,8 +1878,8 @@ final class BetBoard: NSView {
                 let s: CGFloat = since < 0.25 ? 2.6 - 1.6 * CGFloat(since / 0.25) : 1
                 slam(lucky ? "대박 3배 !" : gloved ? "역전 !" : AnimalShop.betTimes(wins) + " !", w / 2, midY, (lucky || gloved ? 30 : 40) * s, lucky ? Self.hue(now * 240) : heatOf(wins, now))
             } else if result == 0 {
-                slam(saved ? "막았다 !" : lucky ? "무승부 +10%" : "무승부 !", w / 2, midY - (since < 0.3 ? CGFloat(sin(.pi * since / 0.3)) * 10 : 0), 30, Sprites.color(saved ? 0x6AB8F0 : Self.heat[0]))
-            } else { slam("몰수…", w / 2, midY, 34, red) }
+                slam(saved ? "막았다 !" : "무승부 !", w / 2, midY - (since < 0.3 ? CGFloat(sin(.pi * since / 0.3)) * 10 : 0), 30, Sprites.color(saved ? 0x6AB8F0 : Self.heat[0]))
+            } else { slam(lucky && mine == theirs ? "비겨서 몰수!" : "몰수…", w / 2, midY, 34, red) }
             if result == 2 {
                 let fall: CGFloat = since < 1 ? CGFloat(since * since) * 60 : 60
                 say("판돈 \(AnimalShop.star) \(PetText.grouped(before))", 17, Sprites.color(0x9A9088).withAlphaComponent(max(0, 1 - CGFloat(since) * 0.8)), potY + fall)

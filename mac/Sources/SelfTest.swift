@@ -1702,8 +1702,8 @@ enum SelfTest {
             bet.throwHand(0, 2); bet.board.skip(0.7); table("pet-room-bet-roll.png")
             check(won() == [0,100], "bet: stake reserved once before outcome")
             bet.board.skip(1); table("pet-room-bet-win.png")
-            bet.go(roll: 0); bet.throwHand(1, 1); bet.board.skip(2); bet.stop()
-            check(!bet.deciding && !bet.bonus && bet.pot == 200 && won() == [0,100], "bet: draw requires replay, no free bonus")
+            bet.go(roll: 1); bet.throwHand(1, 1); bet.board.skip(2); bet.stop()
+            check(!bet.deciding && !bet.bonus && bet.pot == 200 && won() == [0,100], "bet: ordinary draw requires replay")
             bet.throwHand(0, 2); bet.board.skip(2); bet.stop(); bet.stop()
             check(won() == [400,100], "bet: stop only once")
             bet.toggle(0); bet.toggle(1); check(bet.item == 1, "bet: exactly one card")
@@ -1712,15 +1712,19 @@ enum SelfTest {
             check(bet.item == -1 && bet.bonus && bet.pot == 200, "bet: no cards on special hand")
             table("pet-room-bet-special.png")
             bet.throwHand(0,0); bet.board.skip(2)
-            check(bet.pot == 220 && !bet.deciding && !bet.bonus, "bet: special draw +10% then ordinary replay")
-            bet.throwHand(0,1); bet.board.skip(2)
-            check(won() == [400,217] && Settings.get("animalBets") == AnimalShop.play().day + ":2:400:217:400", "bet: loss includes card; journal matches")
-            for _ in 0..<AnimalShop.betJackpot { bet.throwHand(0, 2); bet.board.skip(2); bet.go() }
-            check(bet.pot == 0 && won() == [3600,317], "bet: five wins auto-pay")
+            check(bet.pot == 0 && !bet.deciding && !bet.bonus, "bet: special draw forfeited")
+            check(won() == [400,213] && Settings.get("animalBets") == AnimalShop.play().day + ":2:400:213:400", "bet: loss includes card; journal matches")
+            bet.throwHand(0,2); bet.board.skip(2); bet.go(roll: 0)
+            check(bet.bonus, "bet: special available even without buying a card")
+            bet.throwHand(1,0); bet.board.skip(2); bet.stop()
+            check(won() == [1000,313], "bet: special win triples")
+            for _ in 0..<AnimalShop.betJackpot { bet.throwHand(0, 2); bet.board.skip(2); bet.go(roll: 1) }
+            check(bet.pot == 0 && won() == [4200,413], "bet: five wins auto-pay")
             bet.board.skip(0.6); table("pet-room-bet-jackpot.png")
             bet.throwHand(0, 2); bet.board.skip(0.5); bet.close()
-            check(won() == [3800,417], "bet: closing resolves once")
+            check(won() == [4400,513], "bet: closing resolves once")
             check(AnimalShop.betPot(100,1,bonus:true) == 300 && AnimalShop.betPot(100,2,bonus:true) == 0, "bet: special payout")
+            check((0..<AnimalShop.bonusOdds).filter { AnimalShop.bonusRound($0) }.count == 1, "bet: 10% special")
             for item in -1...2 {
                 for hand in 0..<3 {
                     var total = 0, loss = 0
@@ -1728,12 +1732,12 @@ enum SelfTest {
                         for effect in 0..<3 {
                             let (result, triple) = AnimalShop.resolve(AnimalShop.rps(hand, other), item, effect, bonus:false)
                             let paid = AnimalShop.betPot(90, result, triple:triple)
-                            total += paid * (result == 1 && item >= 0 ? 311 : 300)
+                            total += paid
                             if result == 2 { loss += 1 }
                         }
                     }
                     let fee = item < 0 ? 0 : AnimalShop.itemPrice(90)
-                    check(loss > 0 && total <= 2700 * (90 + fee), "bet: possible loss and no positive expectation including bonus")
+                    check(loss > 0 && total <= 9 * (90 + fee), "bet: possible loss and no positive expectation including bonus")
                 }
             }
         } else { check(false, "play: my pet is there to bet with") }
