@@ -1706,7 +1706,7 @@ final class AnimalBetWindow: NSWindow {
                 for (i, amount) in [2, 5, 10, 20, 50].enumerated() { chip(i, "+" + PetText.grouped(amount), stake + amount <= limit) { $0.add(amount) } }
                 chip(5, "최대", limit >= 2 && stake != limit) { $0.put($0.limit) }
                 chip(6, "지우기", stake > 0) { $0.put(0) }
-            } else { words(list, "이기면 \(star) \(PetText.grouped(AnimalShop.betPot(pot, 1)))", NSRect(x: left, y: top, width: wide, height: 32), font: PixelTheme.font(), align: .center) }
+            } else { words(list, rescue ? "펫 승리 시 판돈 ★ \(pot) 회수" : "이기면 \(star) \(PetText.grouped(AnimalShop.betPot(pot, 1)))", NSRect(x: left, y: top, width: wide, height: 32), font: PixelTheme.font(), align: .center) }
             let third = ((wide - 2 * gap) / 3).rounded(.down)
             for (i, (hand, title)) in [(2, "✌\u{FE0F} 가위"), (0, "✊ 바위"), (1, "✋ 보")].enumerated() { // FE0F: without it ✌ is a small text glyph beside the other two
                 put(list, title, NSRect(x: left + CGFloat(i) * (third + gap), y: top + 40, width: third, height: 52), .primary, size: 18, enabled: !busy && (pot > 0 || stake >= 2)) { $0.throwHand(hand, Int.random(in: 0..<3)) }
@@ -1767,7 +1767,7 @@ final class BetBoard: NSView {
     private var spinning = false, spinAt = 0.0, sector = 0, hiddenHand = 0
     var busy: Bool { rolling || spinning }
     func spin(_ slot: Int, _ hand: Int) {
-        spinning = true; spinAt = t; sector = slot; hiddenHand = hand; hint = "투시 중…"
+        prepare(); petTurn = false; spinning = true; spinAt = t; sector = slot; hiddenHand = hand; hint = "투시 중…"
     }
     var rolling: Bool { rollAt >= 0 && !stopped }
     override var isFlipped: Bool { true }
@@ -1884,12 +1884,20 @@ final class BetBoard: NSView {
 
         let bold = PixelTheme.font(), ink = PetWindow.ink
         let below = top + size + 2, half = card.width / 2
+        if combo > 0 {
+            for i in 0..<min(24,combo*5) {
+                let phase = (now * 1.6 + Double(i) * 0.39).truncatingRemainder(dividingBy:1)
+                let x = i % 2 == 0 ? 48 + CGFloat(i%7)*5 : w-48-CGFloat(i%7)*5
+                Sprites.color(i%2 == 0 ? 0xFF8A1F : 0xFFC22E).setFill()
+                NSRect(x:x,y:175-CGFloat(phase)*90,width:5,height:5).fill()
+            }
+        }
         if petTurn || combo > 0 {
             let count = petTurn ? 1 : min(combo,5)
             for j in 0..<count {
-                let left = petTurn ? CGFloat(28) : w/2 + CGFloat(j*32-count*16)
+                let left = petTurn ? CGFloat(14) : w/2 + CGFloat(j*32-count*16)
                 let jump = CGFloat(abs(sin(now*6 + Double(j))))*7
-                Sprites.drawPlain(AnimalArt.layers(helper,"sit"),left:left,top:(petTurn ? 98 : 45)-jump,scale:petTurn ? 2 : 1)
+                Sprites.drawPlain(AnimalArt.layers(helper,"sit"),left:left,top:(petTurn ? 98 : 45)-jump,scale:petTurn ? 3 : 1)
             }
         }
         drawLine(petTurn ? "펫 찬스!" : "나 · " + AnimalShop.fists[lit], font: bold, color: ink, in: NSRect(x: card.minX, y: below, width: half, height: 20))
@@ -1915,7 +1923,7 @@ final class BetBoard: NSView {
                 }
             }
             let s: CGFloat = b < 0.25 ? 2.2 - 1.2 * CGFloat(b / 0.25) : 1
-            slam(jackpot ? "잭팟 !" : "STOP !", w / 2, midY, 30 * s, jackpot ? Self.hue(now * 240) : green)
+            slam(petTurn ? "펫 승리!" : jackpot ? "잭팟 !" : "STOP !", w / 2, midY, 30 * s, jackpot ? Self.hue(now * 240) : green)
             say("이번 판 합계 \(AnimalShop.star) \(gain > 0 ? "+" : "")\(PetText.grouped(gain))", 17, green, potY + 10)
         } else if result >= 0 {
             // The bang: times slam down from big, a flash, stars burst out of the pot, and the pot counts up to its new size.

@@ -87,7 +87,7 @@ final class GiftWindow: NSWindow {
     private func sendBox() {
         guard !busy else { return }
         let alert = PixelAlert(); alert.messageText = "\(recipient)에게 \(packed.count)개를 보낼까요?"
-        alert.informativeText = "내 별 ★\(total)이 차감돼요."
+        alert.informativeText = packed.prefix(8).map { $0.caption }.joined(separator:"\n") + "\n내 별 ★\(total)이 차감돼요."
         alert.addButton(withTitle:"보내기"); alert.addButton(withTitle:"취소")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         busy = true; refreshBox(); standardWindowButton(.closeButton)?.isEnabled = false

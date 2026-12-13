@@ -371,6 +371,12 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
         }
         return group == "classroom" ? scene(size, scale: 1, room: true) : group == "character" ? portrait(size, look: previewLook(slot), slot: slot) : scene(size, scale: 1, room: false, back: .clear)
     }
+    private func removeUnavailable() {
+        guard let clean = Wardrobe.clean(read()) else { return }
+        custom = clean.customization ?? custom
+        values[1] = clean.hairColor; values[3] = clean.topColor; values[4] = clean.bottom
+        values[5] = clean.ribbon; values[9] = clean.sleeve; values[12] = clean.bag
+    }
     private func closetMenu() {
         defer { rebuild() }
         func pick(_ title: String, _ options: [String], _ details: String = "") -> Int {
@@ -420,7 +426,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
                             custom.slots[p[0]] = Customization.Choice(enabled:n>=0,value:max(0,n))
                         }
                     }
-                    custom = Wardrobe.clean(read())?.customization ?? custom
+                    removeUnavailable()
                 }
             case 2:
                 guard pick("코디 슬롯 구매",["★500 내고 한 칸 추가"]) == 0 else { return }
@@ -444,7 +450,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
                 guard pick("판매 확인",[Wardrobe.title(k)+"  +★\(LookShop.price(k)*4/10)"]) == 0 else { return }
                 var sold = Wardrobe.sold; sold.insert(k)
                 try Settings.setMany(("lookOwn",all.filter{$0 != k}.joined(separator:",")),("soldLooks",sold.sorted().joined(separator:",")),AnimalShop.extraWith(0,LookShop.price(k)*6/10))
-                custom = Wardrobe.clean(read())?.customization ?? custom
+                removeUnavailable()
             case 5:
                 let rows = Wardrobe.rows.filter { Wardrobe.active.contains($0[0]) }
                 guard !rows.isEmpty else { throw RoomError("대여 중인 상품이 없어요.") }
@@ -463,7 +469,9 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate {
     }
 
     private func apply() {
-        if !LookShop.buy(unowned(), minutes: minutes) { rebuild(); return }
+        let pending = unowned()
+        if !pending.isEmpty && applyButton.title == "적용" { rebuild(); return }
+        if !LookShop.buy(pending, minutes: minutes) { rebuild(); return }
         selected = read(); applied = true; NSApp.stopModal()
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool { NSApp.stopModal(); return true }

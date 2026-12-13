@@ -30,7 +30,8 @@ enum LookShop {
     static func grant(_ c: Customization, _ look: Look) {
         if Settings.get("lookGranted") == "1" { return }
         var own = entries(Settings.get("lookOwn")); var have = Set(own.map(bare))
-        for k in worn(c, look) where price(k) > 0 && have.insert(k).inserted { own.append("~" + k) }
+        let temporary = Set(Wardrobe.rows.map{$0[0]}).union(Wardrobe.sold)
+        for k in worn(c, look) where price(k) > 0 && !temporary.contains(k) && have.insert(k).inserted { own.append("~" + k) }
         try? Settings.setMany(("lookOwn", own.joined(separator: ",")), ("lookGranted", "1"))
     }
     /// Buys everything in keys not yet owned, if the stars cover all of it.
