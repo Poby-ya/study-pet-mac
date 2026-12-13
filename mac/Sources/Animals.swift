@@ -473,51 +473,40 @@ enum AnimalShop {
     static let shellStars = 10
     /// 0 rock, 1 paper, 2 scissors → 0 a draw, 1 I win, 2 I lose.
     static func rps(_ mine: Int, _ theirs: Int) -> Int { (mine - theirs + 3) % 3 }
-    // Draws leave the pot unchanged. Each card lasts one throw.
-    static func betPot(_ pot: Int, _ result: Int, lucky: Bool = false) -> Int {
-        min(1_000_000_000, result == 1 ? pot * (lucky ? 3 : 2) : result == 0 ? pot : 0)
+    // One card lasts one throw. A special draw adds 10% before the mandatory replay.
+    static let betJackpot = 5, bonusOdds = 10
+    static func bonusRound(_ cardWon: Bool, _ roll: Int) -> Bool { cardWon && roll == 0 }
+    static func betPot(_ pot: Int, _ result: Int, triple: Bool = false, bonus: Bool = false) -> Int {
+        var paid = 0
+        if result == 0 { paid = bonus ? pot + pot / 10 : pot }
+        if result == 1 { paid = bonus || triple ? 3 * pot : 2 * pot }
+        return min(1_000_000_000, paid)
     }
-    static let betJackpot = 5
-    static func betTimes(_ wins: Int) -> String { "×" + String(1 << wins) }
+    static func betTimes(_ wins: Int) -> String { String(wins) + "승" }
     // Growing the fist, like the sword-forging games (user, 2026-12-12); Windows matches.
     static let fists = ["맨주먹", "돌주먹", "무쇠 주먹", "황금 주먹", "다이아 주먹", "전설의 주먹"]
     static let fistColors = ["s", "X", "M", "p", "S", "V"]
     static let maxStake = 100
-    static let guardItem = 0, gloveItem = 1, peekItem = 2, luckyItem = 3
-    static let betItemNames = ["소멸 방지권", "황금 장갑", "투시 안경", "대박 찬스"]
-    static func itemPrice(_ pot: Int, _ item: Int) -> Int { item == peekItem ? (pot + 5) / 6 : (pot + 8) / 9 }
-    static func opponent(_ hint: Int, _ roll: Int) -> Int {
-        hint < 0 ? roll % 3 : (hint + (roll < 4 ? 0 : roll < 11 ? 1 : 2)) % 3
-    }
-    static func resolve(_ raw: Int, _ item: Int, _ roll: Int) -> (result: Int, lucky: Bool) {
-        if roll != 0 { return (raw, false) }
+    static let guardItem = 0, gloveItem = 1, luckyItem = 2
+    static let betItemNames = ["방패", "황금 장갑", "대박 카드"]
+    static func itemPrice(_ pot: Int) -> Int { (pot + 5) / 6 }
+    static func resolve(_ raw: Int, _ item: Int, _ roll: Int, bonus: Bool) -> (result: Int, triple: Bool) {
+        guard !bonus && roll == 0 else { return (raw, false) }
         if item == guardItem && raw == 2 { return (0, false) }
         if item == gloveItem && raw == 0 { return (1, false) }
         return (raw, item == luckyItem && raw == 1)
     }
-    private static let supplyFlags = [256, 512, 1024]
-    static func suppliesLeft() -> Int { let used = play().flags; return supplyFlags.filter { used & $0 == 0 }.count }
-    /// The free item the next run starts with, or -1: set by the day, so opening the window again never draws another.
-    static func supply() -> Int { let left = suppliesLeft(); return left == 0 ? -1 : ((Int(play().day) ?? 0) + left) % betItemNames.count }
-    private static let refundFlags = [32, 64, 128]
-    static func refundsLeft() -> Int { let used = play().flags; return refundFlags.filter { used & $0 == 0 }.count }
-    static func refundAmount(_ stake: Int) -> Int { min(3, stake / 2) }
 
-    // Same rolling counters and upfront stake as Windows AnimalShop.BetChange.
-    static func betChange(_ credit: Int, _ debit: Int, start: Bool = false, refund: Bool = false) throws {
+    static func betChange(_ credit: Int, _ debit: Int, start: Bool = false) throws {
+        if unlimited { return }
         let p = play()
-        let flag = (refund ? refundFlags : supplyFlags).first(where: { p.flags & $0 == 0 }) ?? 0
-        if refund && flag == 0 { return }
-        let mark = (start || refund) && flag != 0
-        if unlimited { if mark { try Settings.setMany(playWith(flags: flag)) }; return }
         let rows = Settings.get("animalBets").split(separator: "|").map(String.init)
         let today = rows.first { $0.hasPrefix(p.day + ":") } ?? ""
         let values = today.split(separator: ":")
         func n(_ i: Int) -> Int { values.count == 5 ? Int(values[i]) ?? 0 : 0 }
         let row = "\(p.day):\(n(1) + (start ? 1 : 0)):\(n(2) + credit):\(n(3) + debit):\(max(n(4), credit))"
         let history = ("animalBets", ([row] + rows.filter { $0 != today }.prefix(6)).joined(separator: "|"))
-        if mark { try Settings.setMany(history, extraWith(credit, debit), playWith(flags: flag)) }
-        else { try Settings.setMany(history, extraWith(credit, debit)) }
+        try Settings.setMany(history, extraWith(credit, debit))
     }
 
     static let boxPrice = 200

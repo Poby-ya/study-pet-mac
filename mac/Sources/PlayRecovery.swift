@@ -7,9 +7,9 @@ enum PlayRecovery {
         return award + "-" + DeviceSync.hash("play1213/" + uid)
     }
     static func message(_ award: String) -> String {
-        let intro = "가위바위보에서 아이템을 함께 쓰면 지지 않는 문제가 있어 규칙을 고쳤어요.\n이제 한 번에 한 장만 쓸 수 있고, 비겨도 판돈은 그대로예요.\n\n"
-        if award == "reset2000" { return intro + "구매 시점을 구분할 수 없어 이전에 산 유료 품목도 함께 회수하고 별 잔액을 2,000개로 조정했어요.\n공부 기록과 무료로 받거나 선물 받은 품목은 그대로예요." }
-        return intro + (award == "grant400" ? "불편을 드려 죄송해요. 보상으로 별 400개를 더 드렸어요." : "기존 회원에게 보상과 잔액 조정을 적용합니다.")
+        let intro = "메리 크리스마스!\n올해도 함께 공부해 줘서 고마워요. 따뜻한 연말 보내세요!\n\n"
+        if award == "reset2000" { return intro + "내 계정 변경 안내\n이전에 산 유료 품목을 모두 회수하고 별 잔액을 2,000개로 맞췄어요.\n공부 기록과 무료로 받거나 선물 받은 품목은 그대로예요." }
+        return intro + (award == "grant400" ? "크리스마스 선물로 별 400개를 넣어 뒀어요." : "교실 친구들에게 크리스마스 선물을 준비했어요.")
     }
     static func patch(_ profile: [String:Any], _ uid: String, _ award: String, _ now: Int64, _ gifts: Int, _ received: [String]) throws -> [String:Any] {
         let stamp = key(uid, award)

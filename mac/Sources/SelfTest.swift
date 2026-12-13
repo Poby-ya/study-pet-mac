@@ -714,6 +714,12 @@ enum SelfTest {
             check(m0.leftDx == 27 && m0.rightDx == -12 && !m0.frame.isEmpty && !m0.frame.hasPrefix("walk") && Animal.meet(1504, pair: 1).frame.isEmpty
                   && mb.back && mb.leftDx > 0 && mb.leftDx < 27 && Animal.meet(1509, pair: 0).frame.isEmpty, "pets: neighbours meet now and then, one pair at a time")
         }
+        var timerCheck = StudyCheck()
+        let initial = Date()
+        let prior = [60,62,72,75,660].map { Segment(start: initial.addingTimeInterval(-Double($0) * 60), end: initial, subject: "test") }
+        check(StudyCheck.threshold(prior) == 144 && StudyCheck.threshold([]) == 180, "timer: an outlier does not inflate usual time")
+        func askTime(_ m: Double, _ active: Bool, _ ready: Bool = true) -> Bool { timerCheck.due(initial, initial.addingTimeInterval(m * 60), active, ready) { 144 } }
+        check(!askTime(180,true) && !askTime(200,false) && !askTime(220,true) && !askTime(230,false) && !askTime(300,true,false) && askTime(301,true) && !askTime(302,true), "timer: personal and once on return")
         check(!AppController.screenInUse(inputAge: 400, displayHeldByFront: false) && AppController.screenInUse(inputAge: 400, displayHeldByFront: true) && AppController.screenInUse(inputAge: 10, displayHeldByFront: false), "viewing: idle 5 minutes is away unless the app in front keeps the screen awake")
         check(LimitedInput.clip("가나다라마바사아자차카타파하가나다", 16) == "가나다라마바사아자차카타파하가나" && LimitedInput.clip("짧은 쪽지", 16) == "짧은 쪽지", "note: the box stops at the limit")
         check(written.utf16.count <= 20 && FriendInteractions.noteLength + FriendInteractions.noteMark.utf16.count == 20 && FriendInteractions.isNote(written) && FriendInteractions.isNote("민지 : " + written) && FriendInteractions.isNote("민지에게\n" + written) && FriendInteractions.isNote("내일 봐 !")
@@ -1548,7 +1554,7 @@ enum SelfTest {
         check(challenge.caught == 36, "play: every snack can be caught with accurate aim")
         check([[0, 2], [1, 0], [2, 1], [2, 0], [1, 1]].map { AnimalShop.rps($0[0], $0[1]) } == [1, 1, 1, 2, 0], "play: rock beats scissors, paper rock, scissors paper")
         check(AnimalShop.betPot(1000, 1) == 2000 && AnimalShop.betPot(2000, 0) == 2000 && AnimalShop.betPot(5, 0) == 5 && AnimalShop.betPot(2200, 2) == 0
-              && AnimalShop.betTimes(3) == "×8" && (0..<AnimalShop.betJackpot).reduce(100) { p, _ in AnimalShop.betPot(p, 1) } == 3200
+              && AnimalShop.betTimes(3) == "3승" && (0..<AnimalShop.betJackpot).reduce(100) { p, _ in AnimalShop.betPot(p, 1) } == 3200
               && AnimalShop.betPot(900_000_000, 1) == 1_000_000_000,
               "bet: a win doubles the pot, a draw keeps the pot, a loss takes it; five wins are ×32")
         check(BetBoard.shown(2, 0.5) == 0 && BetBoard.shown(2, 0.7) == 2, "play: both fists through 가위 ! 바위 !, both hands open on 보 !")
@@ -1696,39 +1702,38 @@ enum SelfTest {
             bet.throwHand(0, 2); bet.board.skip(0.7); table("pet-room-bet-roll.png")
             check(won() == [0,100], "bet: stake reserved once before outcome")
             bet.board.skip(1); table("pet-room-bet-win.png")
-            bet.go(); bet.throwHand(1, 1); bet.board.skip(2); bet.stop(); bet.stop()
-            check(won() == [200,100], "bet: draw unchanged, stop only once")
-            bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund(); bet.takeRefund()
-            check(won() == [203,200] && AnimalShop.refundsLeft() == 2, "bet: single capped refund")
-            bet.throwHand(0, 2); bet.board.skip(2); bet.keep(); bet.keep(); bet.go(); bet.throwHand(0, 1); bet.board.skip(2); bet.takeRefund()
-            check(won() == [303,300] && AnimalShop.refundsLeft() == 2 && AnimalShop.suppliesLeft() == 0, "bet: no refund after banking")
-            check(Settings.get("animalBets") == AnimalShop.play().day + ":3:303:300:200", "bet: journal matches wallet")
-            bet.toggle(AnimalShop.guardItem); bet.toggle(AnimalShop.gloveItem)
-            bet.throwHand(0, 1); bet.board.skip(2)
-            check(bet.pot == 0 && won() == [303,412], "bet: guard plus glove can lose")
-            bet.toggle(AnimalShop.peekItem); bet.toggle(AnimalShop.luckyItem)
-            check(bet.barred >= 0 && bet.on(AnimalShop.peekItem), "bet: hint locks selection")
+            bet.go(roll: 0); bet.throwHand(1, 1); bet.board.skip(2); bet.stop()
+            check(!bet.deciding && !bet.bonus && bet.pot == 200 && won() == [0,100], "bet: draw requires replay, no free bonus")
+            bet.throwHand(0, 2); bet.board.skip(2); bet.stop(); bet.stop()
+            check(won() == [400,100], "bet: stop only once")
+            bet.toggle(0); bet.toggle(1); check(bet.item == 1, "bet: exactly one card")
             table("pet-room-bet-items.png")
-            bet.throwHand(0, 0); bet.board.skip(2); bet.stop()
-            check(bet.barred < 0 && won() == [403,529], "bet: spent on draw")
+            bet.throwHand(0, 2); bet.board.skip(2); bet.go(roll: 0); bet.toggle(2)
+            check(bet.item == -1 && bet.bonus && bet.pot == 200, "bet: no cards on special hand")
+            table("pet-room-bet-special.png")
+            bet.throwHand(0,0); bet.board.skip(2)
+            check(bet.pot == 220 && !bet.deciding && !bet.bonus, "bet: special draw +10% then ordinary replay")
+            bet.throwHand(0,1); bet.board.skip(2)
+            check(won() == [400,217] && Settings.get("animalBets") == AnimalShop.play().day + ":2:400:217:400", "bet: loss includes card; journal matches")
             for _ in 0..<AnimalShop.betJackpot { bet.throwHand(0, 2); bet.board.skip(2); bet.go() }
-            check(bet.pot == 0 && won() == [3603,629], "bet: five wins auto-pay")
+            check(bet.pot == 0 && won() == [3600,317], "bet: five wins auto-pay")
             bet.board.skip(0.6); table("pet-room-bet-jackpot.png")
             bet.throwHand(0, 2); bet.board.skip(0.5); bet.close()
-            check(won() == [3803,729], "bet: closing resolves once")
-            for item in -1...3 {
+            check(won() == [3800,417], "bet: closing resolves once")
+            check(AnimalShop.betPot(100,1,bonus:true) == 300 && AnimalShop.betPot(100,2,bonus:true) == 0, "bet: special payout")
+            for item in -1...2 {
                 for hand in 0..<3 {
                     var total = 0, loss = 0
-                    for roll in 0..<18 {
-                        let other = AnimalShop.opponent(item == AnimalShop.peekItem ? 0 : -1, roll)
+                    for other in 0..<3 {
                         for effect in 0..<3 {
-                            let (result, lucky) = AnimalShop.resolve(AnimalShop.rps(hand, other), item, effect)
-                            total += AnimalShop.betPot(90, result, lucky: lucky)
+                            let (result, triple) = AnimalShop.resolve(AnimalShop.rps(hand, other), item, effect, bonus:false)
+                            let paid = AnimalShop.betPot(90, result, triple:triple)
+                            total += paid * (result == 1 && item >= 0 ? 311 : 300)
                             if result == 2 { loss += 1 }
                         }
                     }
-                    let fee = item < 0 ? 0 : AnimalShop.itemPrice(90, item)
-                    check(loss > 0 && total <= 54 * (90 + fee), "bet: losing outcome and fair paid returns")
+                    let fee = item < 0 ? 0 : AnimalShop.itemPrice(90)
+                    check(loss > 0 && total <= 2700 * (90 + fee), "bet: possible loss and no positive expectation including bonus")
                 }
             }
         } else { check(false, "play: my pet is there to bet with") }

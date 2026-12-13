@@ -331,12 +331,55 @@ final class AppController: NSObject, NSMenuDelegate {
         return heldDisplay
     }
 
+    private var studyCheck = StudyCheck()
+    private func myStart() -> Date? {
+        guard !quitting, state == .studying else { return nil }
+        guard let sync = deviceSync else { return segmentStart }
+        guard syncReady, sync.mine, DeviceSync.str(sync.active,"state") == "studying" else { return nil }
+        let stamp = DeviceSync.num(sync.active,"start")
+        guard stamp > 0, stamp <= DeviceSync.now else { return nil }
+        return Date(timeIntervalSince1970: Double(stamp) / 1000)
+    }
+    private func checkMyTime(_ available: Bool, _ recent: Bool) {
+        let sync = deviceSync, start = myStart()
+        let end = sync == nil ? (start.map { segmentEnd($0) } ?? Date()) : Date()
+        func ready() -> Bool { !changing && !syncBusy && sleptFrom == 0 && !pet.minimized && Date() >= quietUntil }
+        let canAsk = recent && ready()
+        let due = studyCheck.due(start, end, available, canAsk) { StudyCheck.threshold((try? Records.load()) ?? []) }
+        guard due, let start else { return }
+        let f = DateFormatter(); f.dateFormat = "M월 d일 HH:mm"
+        let note = PixelAlert()
+        note.messageText = "내 공부 시간 확인"
+        note.informativeText = "\(f.string(from: start))부터 \(Records.duration(end.timeIntervalSince(start) / 60))째예요.\n한동안 화면을 쓰지 않았어요. 계속 공부 중인가요?"
+        note.addButton(withTitle: "계속 공부"); note.addButton(withTitle: "끝 시각 고치기")
+        guard note.runModal() == .alertSecondButtonReturn else { return }
+        let picker = NSDatePicker(frame: NSRect(x: 0, y: 0, width: 200, height: 26))
+        picker.datePickerStyle = .textFieldAndStepper; picker.datePickerElements = [.yearMonthDay, .hourMinute]
+        let latest = end.addingTimeInterval(-1)
+        picker.minDate = start.addingTimeInterval(60); picker.maxDate = latest; picker.dateValue = latest
+        let confirm = PixelAlert(); confirm.messageText = "언제 공부를 마쳤나요?"
+        confirm.informativeText = "\(f.string(from: start))부터 선택한 시각까지만 기록해요."
+        confirm.accessoryView = picker
+        confirm.addButton(withTitle: "공부 마치기"); confirm.addButton(withTitle: "취소")
+        guard confirm.runModal() == .alertFirstButtonReturn else { return }
+        let earlier = picker.dateValue
+        guard earlier > start, earlier < end else { return }
+        guard deviceSync === sync, start == myStart(), ready() else { alert("타이머 상태가 바뀌어 수정하지 않았어요."); return }
+        if let sync {
+            syncChange("stop", correction: ["at": Int64(earlier.timeIntervalSince1970 * 1000), "observed": sync.active])
+            return
+        }
+        guard closeSegment(earlier: earlier) else { state = .paused; pet.setMood(.dozing); publish(); return }
+        state = .off; farewell = "수고했어요!"; pet.standUpAndLeave(); publish()
+    }
+
     private func updateViewing() {
-        guard let room else { return }
         let now = Date()
         let inputAge = Self.viewingInput.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
         let available = !quitting && !sleepingSystem && !sleepingScreen && !sessionLocked && !inactiveSession &&
             Self.screenInUse(inputAge: inputAge, displayHeldByFront: inputAge >= 300 && displayIsHeldAwake(now))
+        checkMyTime(available, inputAge < 300)
+        guard let room else { return }
         if viewingRoom === room && viewing == available && (!available || now.timeIntervalSince(viewingSent) < 120) { return }
         // Auth saves the device UID, independently of the linked account that appears in the room.
         let device = auth == nil ? localId : Settings.get("uid")
@@ -704,10 +747,11 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     /// Writes the running segment to sessions.csv. Safe to call when nothing is running.
-    @discardableResult private func closeSegment() -> Bool {
+    @discardableResult private func closeSegment(earlier: Date? = nil) -> Bool {
         if deviceSync != nil { return true }
         if let start = segmentStart {
-            let end = segmentEnd(start)
+            var end = segmentEnd(start)
+            if let earlier, earlier >= start && earlier < end { end = earlier }
             pendingCommit = Segment(start: start, end: end, subject: subject)
             segmentStart = nil
             banked += end.timeIntervalSince(start)
@@ -1617,7 +1661,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let key = PlayRecovery.key(myId, award)
         guard !key.isEmpty, Settings.get("playReceipt") == key, Settings.get("playNotice") != key else { return }
         try Settings.set("playNotice", key)
-        let note = PixelAlert(); note.messageText = "가위바위보 변경 및 별 보상 안내"
+        let note = PixelAlert(); note.messageText = "공부 친구의 크리스마스 선물"
         note.informativeText = PlayRecovery.message(award); note.runModal()
     }
 
@@ -1633,19 +1677,19 @@ final class AppController: NSObject, NSMenuDelegate {
                 if !receipt.isEmpty && receipt != Settings.get("playReceipt") { profileDirty = false }
                 if current.account == (await auth?.uid),!DeviceSync.obj(current.data,"profile").isEmpty {var local=SocialProfile.capture();local["invite"]=Settings.get("room");let missing=SocialProfile.missing(DeviceSync.obj(current.data,"profile"),local);if !missing.isEmpty {try await current.change("profile",fields:["profile":missing])}}
                 let award = room?.gifts?.playAward ?? "", key = PlayRecovery.key(myId, award)
-                if let box = room?.gifts, box.ready, !key.isEmpty, receipt != key {
-                    let keys = Dictionary(uniqueKeysWithValues: box.receivedKeys.map { ($0, true) })
-                    try await current.change("play1213", fields:["id":DeviceSync.hash(key), "account":myId,
-                        "award":award, "spent":GiftBox.spent, "received":keys])
-                    guard self.deviceSync === current && !quitting else { return }
-                    profileDirty = false
-                }
                 if profileDirty {
                     let edit = profileEdit
                     var profile: [String:Any] = ["name":nickname,"style":pet.look.code,"extra":pet.look.extra,"customization":(pet.look.customization ?? Customization.legacy(pet.look)).data(),"desk":pet.drink.rawValue + (pet.laptop ? 10 : 0),"invite":Settings.get("room")]
                     profile.merge(SocialProfile.capture()) {_,value in value}
                     try await current.change("profile",fields:["profile":profile])
                     if profileEdit == edit { profileDirty = false }
+                }
+                if !profileDirty, self.deviceSync === current, !quitting, let box = room?.gifts, box.ready, !key.isEmpty, receipt != key {
+                    let keys = Dictionary(uniqueKeysWithValues: box.receivedKeys.map { ($0, true) })
+                    try await current.change("play1213", fields:["id":DeviceSync.hash(key), "account":myId,
+                        "award":award, "spent":GiftBox.spent, "received":keys])
+                    guard self.deviceSync === current && !quitting else { return }
+                    profileDirty = false
                 }
                 if self.deviceSync === current && !quitting {
                     try applySync(); syncReady = true
@@ -1658,7 +1702,7 @@ final class AppController: NSObject, NSMenuDelegate {
             catch { feedback = error.localizedDescription; feedbackUntil = Date().addingTimeInterval(8) }
         }
     }
-    private func syncChange(_ action: String, _ picked: String = "") {
+    private func syncChange(_ action: String, _ picked: String = "", correction: [String:Any]? = nil) {
         guard let sync = deviceSync, !changing else { return }
         // A press during the background sync waits for it instead of being lost.
         if syncBusy { queuedChange = (action, picked); return }
@@ -1666,7 +1710,7 @@ final class AppController: NSObject, NSMenuDelegate {
         Task { @MainActor in
             defer { syncBusy = false; changing = false }
             do {
-                try await sync.change(action, subject: picked, fields: sleepCut(action))
+                try await sync.change(action, subject: picked, fields: correction ?? sleepCut(action))
                 guard self.deviceSync === sync && !quitting else { return }
                 try applySync(); syncReady = true
                 // As without linked devices: the bookmark goes in and the drink changes. It travels with my profile.
