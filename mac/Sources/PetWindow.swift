@@ -91,7 +91,11 @@ final class PetWindow: NSPanel {
     private var transitionFrom = Sprites.Pose.writeA
     private var blends: [Int: PoseBlend] = [:]
     private func blendOf(_ seat: Int) -> PoseBlend { if let blend = blends[seat] { return blend }; let blend = PoseBlend(); blends[seat] = blend; return blend }
+    private var roomImage: NSImage?
     private var roomKey = ""
+    /// What paints the classroom behind the desks, and how often it has changed.
+    private(set) var roomPaint: () -> Void = {}
+    private(set) var roomSerial = 0
     private var subjectChangedAt = -100.0
     private var animating = true
     private var updateAvailable = false
@@ -333,6 +337,7 @@ final class PetWindow: NSPanel {
         if frame.size != size { setContentSize(size) }
         contentView?.frame = NSRect(origin: .zero, size: size)
         contentView?.bounds = NSRect(origin: .zero, size: canvasSize)
+        (contentView as? Canvas)?.fit()
         setFrameOrigin(Self.clampDesk(NSPoint(x: x, y: old.minY), area: area, size: size, deskTop: displayedDeskTop))
     }
 
@@ -590,7 +595,7 @@ final class PetWindow: NSPanel {
         if (frameCount != beforeFrame || animating) && !unseen { redraw() }
     }
 
-    func redraw() { fitDesks(); contentView?.needsDisplay = true }
+    func redraw() { fitDesks(); prepareRoom(); (contentView as? Canvas)?.update() }
 
     /// Today's weather in the window (by the season it shows; none over the Christmas view) and what is
     /// passing by right now, the same on every screen.
@@ -685,11 +690,21 @@ final class PetWindow: NSPanel {
     private func restSeconds(_ i: Int) -> Double { restSince[i] < 0 ? 0 : animationSeconds - restSince[i] }
 
     /// Draws one frame into the current (flipped) graphics context.
-    func paint() {
+    /// `room` false: only the desks, over a classroom that is a layer of its own (Canvas).
+    func paint(room: Bool = true) {
         rowShift = 0
         painted += 1
         if painted % 40 == 0 { stamps = stamps.filter { painted - $0.value.used < 40 } }
-        if let board = board() { drawRoom(board.title, board.lines) } else { windowGlass = .zero }
+        if room {
+            prepareRoom()
+            if !roomKey.isEmpty && roomImage == nil {
+                let image = NSImage(size: canvasSize, flipped: true) { [weak self] _ in self?.roomPaint(); return true }
+                image.cacheMode = .always
+                roomImage = image
+            }
+            roomImage?.draw(in: NSRect(origin: .zero, size: canvasSize), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        if !roomKey.isEmpty { drawRoomMotion() }
 
         // Who is at each desk this frame: friends going and coming back, resting, worrying me after ten minutes.
         for i in 0..<Self.maxCells {
@@ -1073,19 +1088,14 @@ final class PetWindow: NSPanel {
         return below ? lastBubble.maxY : lastBubble.minY
     }
 
-    /// What looks the same frame after frame (the classroom, a bubble, a nameplate) is painted once and then copied, a pixel for
-    /// a pixel (Windows: Stamped). Only from the second frame on, unless `atOnce`: a picture that keeps moving is never worth keeping.
+    /// What looks the same frame after frame (a bubble, a nameplate) is painted once and then copied, a pixel for a pixel
+    /// (Windows: Stamped). Only from the second frame on: a picture that keeps moving is never worth keeping.
     private struct Stamp { var area: NSRect, used: Int, image: CGImage? = nil, at = CGRect.zero, to = CGAffineTransform.identity, bubble = NSRect.zero }
     private var stamps = [[AnyHashable]: Stamp]()
     private var painted = 0
-    private func stamped(_ key: [AnyHashable], area: @autoclosure () -> NSRect, atOnce: Bool = false, _ paint: () -> Void) {
+    private func stamped(_ key: [AnyHashable], area: @autoclosure () -> NSRect, _ paint: () -> Void) {
         guard let cg = NSGraphicsContext.current?.cgContext else { return paint() }
-        if stamps[key] == nil {
-            if !atOnce { paint() }
-            stamps[key] = Stamp(area: area(), used: painted)
-            if !atOnce { return }
-        }
-        var stamp = stamps[key]!
+        guard var stamp = stamps[key] else { paint(); stamps[key] = Stamp(area: area(), used: painted); return }
         stamp.used = painted
         let to = cg.userSpaceToDeviceSpaceTransform, bitmap = cg.bitsPerPixel > 0
         // A context that doesn't tell the screen's real pixels would leave the copies blurred.
@@ -1438,7 +1448,12 @@ final class PetWindow: NSPanel {
 
     /// The classroom hardly changes, so it is painted once and reused until something in it does:
     /// the board's text, the sky, the scene, or a cloud moving on (one column every six seconds).
-    private func drawRoom(_ title: String, _ lines: [String]) {
+    func prepareRoom() {
+        guard let (title, lines) = board() else {
+            if !roomKey.isEmpty { roomKey = ""; roomSerial += 1 }
+            windowGlass = .zero; roomPaint = {}; roomImage = nil
+            return
+        }
         let now = clock()
         let drift = Int(now.timeIntervalSince1970 / 6) % 100000
         let swing = look.customization.map { $0.on("clock") && $0.value("clock") == 1 } ?? false
@@ -1446,15 +1461,15 @@ final class PetWindow: NSPanel {
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         let season = Self.seasonNow(now), sky = Self.skyAt(now), scene = windowScene
         let key = "\(canvasSize)|\(title)|\(lines)|\(sky)|\(season)|\(scene)|\(weatherIndex)|\(drift)|\(swing ? 0 : minute)|\(boardFactor)|\(Calendar.current.startOfDay(for: now))"
-        if key != roomKey {
-            roomKey = key
-            windowGlass = windowRect() ?? .zero
-            stamps[["room"]] = nil
-        }
-        stamped(["room"], area: NSRect(origin: .zero, size: canvasSize), atOnce: true) {
-            drawClassroom(title, lines, withClock: !swing, sky: sky, season: season, scene: scene, drift: drift)
-        }
-        if swing { drawWallClock(now, look) }
+        if key == roomKey { return }
+        roomKey = key; roomSerial += 1; roomImage = nil
+        windowGlass = windowRect() ?? .zero
+        roomPaint = { [weak self] in self?.drawClassroom(title, lines, withClock: !swing, sky: sky, season: season, scene: scene, drift: drift) }
+    }
+    /// What moves in the classroom: the swinging clock, and the weather behind the glass.
+    private func drawRoomMotion() {
+        let now = clock(), season = Self.seasonNow(now), sky = Self.skyAt(now), scene = windowScene
+        if look.customization.map({ $0.on("clock") && $0.value("clock") == 1 }) ?? false { drawWallClock(now, look) }
         if windowGlass == .zero { return }
         // Whatever the season blows past the glass, behind the desks and in front of the view.
         NSGraphicsContext.saveGraphicsState()
@@ -1978,14 +1993,37 @@ final class PetWindow: NSPanel {
     }
 }
 
-/// The pet window's only view: transparent, with the top-left as origin like the Windows app.
+/// The pet window's view: transparent, with the top-left as origin like the Windows app. The classroom is a layer of its own
+/// behind the desks, painted only when something in it changes: copying it for every frame was most of the work.
 private final class Canvas: NSView {
+    private final class Sheet: NSView {
+        var paint: () -> Void = {}
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); needsDisplay = true }
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.clear.set()
+            dirtyRect.fill(using: .copy)
+            paint()
+        }
+    }
+    private let room = Sheet(), desks = Sheet()
+    private var shownRoom = -1
     weak var owner: PetWindow?
     private var tracking: NSTrackingArea?
 
     init(owner: PetWindow) {
         self.owner = owner
         super.init(frame: NSRect(origin: .zero, size: petSize))
+        room.paint = { [weak owner] in owner?.roomPaint() }
+        desks.paint = { [weak owner] in owner?.paint(room: false) }
+        for sheet in [room, desks] { sheet.wantsLayer = true; addSubview(sheet) }
+        fit()
+    }
+    func fit() { for sheet in [room, desks] { sheet.frame = bounds; sheet.needsDisplay = true } }
+    func update() {
+        if let serial = owner?.roomSerial, serial != shownRoom { shownRoom = serial; room.needsDisplay = true }
+        desks.needsDisplay = true
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -2006,12 +2044,6 @@ private final class Canvas: NSView {
     override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
     override func mouseMoved(with event: NSEvent) { owner?.hover(at: convert(event.locationInWindow, from: nil)) }
     override func mouseExited(with event: NSEvent) { owner?.hover(at: nil) }
-
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.clear.set()
-        dirtyRect.fill(using: .copy)
-        owner?.paint()
-    }
 
     override func mouseDown(with event: NSEvent) { owner?.mouseDown(event, at: convert(event.locationInWindow, from: nil)) }
     override func mouseDragged(with event: NSEvent) { owner?.mouseDragged() }

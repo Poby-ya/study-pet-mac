@@ -40,23 +40,38 @@ enum Bench {
             NSApp.finishLaunching()
             pet.setMood(.studying)
             pet.contentView!.addSubview(Probe(frame: NSRect(x: 0, y: 0, width: 1, height: 1)))
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 8))
-            for round in 0..<3 {
-                let before = cpu()
-                RunLoop.main.run(until: Date(timeIntervalSinceNow: 20))
-                print(String(format: "live %d: %.0f ms = %.2f%% of a core over 20 s, visible %d", round, (cpu() - before) * 1000, (cpu() - before) * 5, pet.occlusionState.contains(.visible) ? 1 : 0))
+            pet.setDisplaySize(130)
+            var before = 0.0
+            DispatchQueue.main.asyncAfter(deadline: .now() + 8) { before = cpu() }
+            for round in 1...2 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 8 + 50 * Double(round)) {
+                    print(String(format: "live %d: %.2f%% of a core over 50 s, visible %d", round, (cpu() - before) * 2, pet.occlusionState.contains(.visible) ? 1 : 0))
+                    before = cpu()
+                    if round < 2 { return }
+                    let shot = Process(); shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                    shot.arguments = ["-x", "-o", "-l\(pet.windowNumber)", CommandLine.arguments[2]]
+                    try? shot.run(); shot.waitUntilExit()
+                    exit(0)
+                }
             }
-            let shot = Process(); shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            shot.arguments = ["-x", "-o", "-l\(pet.windowNumber)", CommandLine.arguments[2]]
-            try? shot.run(); shot.waitUntilExit()
-            return 0
+            NSApp.run()
         }
         pet.preview(.studying, frame: 8)
         let size = pet.canvasSize
         // Twice the points, as a Retina screen has.
         let cg = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2), bitsPerComponent: 8, bytesPerRow: 0,
-                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                           space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)! // as a window's
         cg.translateBy(x: 0, y: size.height * 2); cg.scaleBy(x: 2, y: -2)
+        #if LAYERED // the classroom is a layer of its own, painted when it changes
+        var shown = -1
+        func paint() {
+            pet.prepareRoom()
+            if pet.roomSerial != shown { shown = pet.roomSerial; pet.roomPaint(); cg.clear(CGRect(origin: .zero, size: size)) }
+            pet.paint(room: false)
+        }
+        #else
+        func paint() { pet.paint() }
+        #endif
         for round in 0..<4 {
             sim = 0
             var frames = 0
@@ -69,7 +84,7 @@ enum Bench {
                     NSGraphicsContext.saveGraphicsState()
                     NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
                     cg.clear(CGRect(origin: .zero, size: size))
-                    pet.paint()
+                    paint()
                     NSGraphicsContext.restoreGraphicsState()
                     frames += 1
                 }
