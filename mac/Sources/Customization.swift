@@ -41,7 +41,7 @@ final class Customization: Equatable {
     }
     func copy() -> Customization {let c=Customization();c.slots=slots;return c}
     /// Slots newer than the first room rules go out only when used, so a plain look still passes older rules.
-    private static let later: Set<String> = ["fabric","bottom","bottomDye","shoes"]
+    private static let later: Set<String> = ["fabric","bottom","bottomDye","shoes","outer","charm"]
     func data(shared: Bool=false) -> [String:Any] { var result: [String:Any]=[:];for s in Self.categories where !shared || (s.group != "classroom" && (!Self.later.contains(s.key) || on(s.key))) {let v=slots[s.key]!;var entry: [String:Any]=["enabled":v.enabled,"value":v.value];if !shared{entry["locked"]=v.locked};result[s.key]=entry};return ["version":1,"slots":result] }
     var json: String {String(data:try! JSONSerialization.data(withJSONObject:data(),options:.sortedKeys),encoding:.utf8)!}
     static func ==(a: Customization,b: Customization) -> Bool {a === b || a.slots == b.slots}

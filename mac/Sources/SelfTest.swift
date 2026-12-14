@@ -139,6 +139,8 @@ enum SelfTest {
         save(image,out,"customization.png")
         check(!Customization.categories.contains { $0.key.lowercased().contains("sticker") },"customization: stickers are gone")
         let shared=legacy.data(shared:true)["slots"] as! [String:Any];check(shared["floor"] == nil && (shared["hat"] as! [String:Any])["locked"] == nil,"customization: shared state excludes classroom and locks")
+        let dressed=legacy.copy();dressed.slots["outer"]=Customization.Choice(enabled:true,value:1);let sent=dressed.data(shared:true)["slots"] as! [String:Any]
+        check(["outer","charm"].allSatisfy { shared[$0] == nil } && sent["outer"] != nil && sent["charm"] == nil,"customization: an outer layer and a charm are sent only while worn")
         // The study effect: about as much of it on each side of the head's middle (x 16 of the sitter), and still in focus mode.
         for v in Customization.categories.first(where: { $0.key == "aura" })!.values.dropFirst() {
             let c = Customization.legacy(basic); c.slots["aura"] = Customization.Choice(enabled: true, value: v); let look = c.legacyLook(basic)
