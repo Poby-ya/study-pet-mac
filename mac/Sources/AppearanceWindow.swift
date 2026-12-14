@@ -293,7 +293,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let price = o.key.map(LookShop.price) ?? 0, have = price == 0 || owned.contains(o.key!)
         let before = o.key.map { originallyWorn.contains($0) } ?? false, short = max(0, price - balance)
         cell.worn = o.worn(); cell.trying = cell.worn && !have; cell.favorite = o.key.map { wishes.contains($0) } ?? false
-        if cell.worn { cell.note = !have ? "미리 보는 중" : o.key != nil && !before ? "✓ 선택함" : "✓ 사용 중" }
+        if cell.worn { cell.note = !have ? "미리 보기" : o.key != nil && !before ? "✓ 선택함" : "✓ 사용 중" }
         else if before { cell.note = "현재 사용" }
         else if cell.favorite && !have && short > 0 { cell.note = "★\(price) · \(short)분" }
         else { cell.note = have ? (price == 0 ? "무료" : "보유") : AnimalShop.star + price.formatted() }
@@ -402,7 +402,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             let keys = unowned(), sum = keys.reduce(0) { $0 + LookShop.price($1) }, stars = AnimalShop.balance(minutes), look = read()
             var words = keys.isEmpty ? "담은 물건이 없어요." : "누르면 빠져요  ·  \(keys.count)개 · 합계 ★ \(sum.formatted())  /  보유 ★ \(stars.formatted())"
             if sum > stars { words += "  ·  ★ \((sum - stars).formatted()) 부족" }
-            label.attributedStringValue = PetText.starred(words, font: PixelTheme.font(), color: PixelTheme.ink); label.alignment = .center
+            label.attributedStringValue = PetText.starred(words, font: PixelTheme.font(), color: PixelTheme.ink, align: .center)
             let cells = PixelPage(frame: NSRect(x: 0, y: 0, width: list.contentSize.width, height: max(list.contentSize.height, CGFloat((keys.count + 2) / 3) * 114 + 8)))
             for (i, k) in keys.enumerated() {
                 let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % 3) * 146, y: 4 + CGFloat(i / 3) * 114, width: 140, height: 108))

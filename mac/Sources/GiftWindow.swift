@@ -25,7 +25,7 @@ final class GiftWindow: NSWindow {
         }
         cats.documentView=left
         shop.frame=NSRect(x:155,y:80,width:370,height:380);scroll.frame=NSRect(x:535,y:110,width:220,height:345)
-        for sc in [cats,shop,scroll]{sc.hasVerticalScroller=true;sc.drawsBackground=false;page.addSubview(sc)}
+        for sc in [cats,shop,scroll]{sc.hasVerticalScroller=true;sc.autohidesScrollers=true;sc.drawsBackground=false;page.addSubview(sc)}
         let heading=PixelTheme.label("선물 상자");heading.frame=NSRect(x:550,y:80,width:200,height:28);page.addSubview(heading)
         label.frame=NSRect(x:155,y:465,width:370,height:40);page.addSubview(label)
         confirm.frame=NSRect(x:535,y:465,width:210,height:40);page.addSubview(confirm)

@@ -78,11 +78,11 @@ enum SelfTest {
         seat(5, 1, [0, 1, 9, 2, 4])
         pet.preview(.studying, frame: 0)
         save(render(pet.canvasSize) { pet.paint() }, out, "classroom-5x1.png")
-        check(pet.canvasSize.height == oneRow && pet.canvasSize.width <= (NSScreen.main?.visibleFrame.width ?? 10000), "classroom: 5×1 is one row and fits the screen")
+        check(pet.canvasSize.height == oneRow && pet.frame.width <= (NSScreen.main?.visibleFrame.width ?? 10000) + 1, "classroom: 5×1 is one row and fits the screen")
         seat(3, 2, [0, 1, 2, 3, 9, 4])
         pet.preview(.studying, frame: 0)
         save(render(pet.canvasSize) { pet.paint() }, out, "classroom-3x2.png")
-        check(pet.canvasSize.height > oneRow && pet.canvasSize.height <= (NSScreen.main?.visibleFrame.height ?? 10000), "classroom: 3×2 is taller and fits the screen")
+        check(pet.canvasSize.height > oneRow && pet.frame.height <= (NSScreen.main?.visibleFrame.height ?? 10000) + 1, "classroom: 3×2 is taller and fits the screen")
         pet.newsText = { "민지 · 수학\n공부 시작!" }
         pet.preview(.studying, frame: 20)
         save(render(pet.canvasSize) { pet.paint() }, out, "classroom-3x2-news.png")
@@ -103,7 +103,7 @@ enum SelfTest {
     private static func checkCustomization(_ out: URL) {
         let basic=Look(girl:true,2,1,1,2,4,0).withExtras("00000000"),legacy=Customization.legacy(Look(girl:true,2,1,1,2,4,0).withExtras("00000000"))
         let entries=Customization.categories.flatMap { s in s.art.map { (s,$0) } }
-        check(entries.count==403,"customization: exactly 403 wardrobe and room designs")
+        check(entries.count==620,"customization: exactly 620 wardrobe and room designs")
         let folding = legacy.copy()
         folding.slots["desk"]!.value = 7
         folding.slots["theme"]!.value = 11
@@ -320,8 +320,10 @@ enum SelfTest {
         check(appearance.testApply.title == AnimalShop.star + "300에 사서 적용" && appearance.testApply.isEnabled && appearance.testCells.filter(\.trying).count == 1, "looks: trying on shows the price to pay")
         snap("-try")
         chooseRibbon()
-        check(bareAccessories.count == 5 && bareAccessories == accessoryPictures(),
-              "looks: accessory previews and cards show the complete accessories with a hat selected")
+        let hatted = accessoryPictures(), changed = zip(bareAccessories, hatted).enumerated().filter { $0.element.0 != $0.element.1 }.map(\.offset)
+        for i in changed { save(NSBitmapImageRep(data: bareAccessories[i])!, out, "accessory-\(i)-bare.png"); save(NSBitmapImageRep(data: hatted[i])!, out, "accessory-\(i)-hat.png") }
+        check(bareAccessories.count == 5 && hatted.count == 5 && changed.isEmpty,
+              "looks: accessory previews and cards show the complete accessories with a hat selected (\(bareAccessories.count)/\(hatted.count), \(changed))")
         snap("-head-accessories")
         appearance.testApplyNow()
         check(LookShop.spent() == 300 && AnimalShop.balance(rich) == before - 300 && appearance.testSelected.customization?.on("hat") == true, "looks: buying takes the stars and wears it")
@@ -1814,11 +1816,11 @@ enum SelfTest {
         } } }
         for key in ["delivery","spot"] {
             let late = AnimalRoomWindow(minutes:{20000},start:"play")
-            late.startGame(key,seed:7,region:2,level:5); shoot(late,"pet-room-late-\(key).png")
+            late.startGame(key,seed:7,region:2,level:5); late.build(); shoot(late,"pet-room-late-\(key).png")
         }
         for key in ["delivery","spot","cafe"] {
             let window = AnimalRoomWindow(minutes:{20000},start:"play")
-            window.startGame(key,seed:7); shoot(window,"pet-room-game-\(key).png")
+            window.startGame(key,seed:7); window.build(); shoot(window,"pet-room-game-\(key).png")
             let r = ArcadeRound(key,7,2,-1)
             var result = 0
             if key == "spot" { for i in 0..<9 where r.before[i] != r.after[i] { result = r.press(i) } }
@@ -1832,7 +1834,7 @@ enum SelfTest {
         for (key, value) in places { try? Settings.set(key, value) }
         // The star shop and the star book, whose lines add up to what I have (Windows: the same checks).
         let keptScent = Settings.get("scent"), keptMinutes = Extras.minutes
-        try? Settings.set("scent","2:\(Wardrobe.now + 5400)"); Extras.minutes = 5000
+        try? Settings.set("scent","2:\(Wardrobe.now + 5400)"); Extras.minutes = 20000
         check(Extras.left("scent") == "1시간 30분 남음","star shop: what is in use says the time left (\(Extras.left("scent")))")
         shoot(StarShopWindow(studying: { true }, used: { _ in }),"star-shop.png")
         try? Settings.set("scent",keptScent)

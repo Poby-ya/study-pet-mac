@@ -35,8 +35,7 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
         Set(Settings.get("tickets").components(separatedBy: ",")).subtracting(Settings.get("usedTickets").components(separatedBy: ",")).contains("fx\(n + 1)")
     }
     private func fill() {
-        balance.attributedStringValue = PetText.starred("내 별  ★ \(PetText.grouped(AnimalShop.balance(Extras.minutes)))", font: PixelTheme.font(), color: PixelTheme.ink)
-        balance.alignment = .center
+        balance.attributedStringValue = PetText.starred("내 별  ★ \(PetText.grouped(AnimalShop.balance(Extras.minutes)))", font: PixelTheme.font(), color: PixelTheme.ink, align: .center)
         for (n, cell) in cells.enumerated() {
             let kind = Extras.kind(n)
             cell.worn = Extras.active(kind) == n % 3 + 1
@@ -73,7 +72,7 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
     }
 }
 
-/// Where the stars came from and went, line by line; the lines add up to the balance. What happened before v0.19 was
+/// Where the stars came from and went, line by line; the lines add up to the balance. What happened before v2.0 was
 /// not kept apart, so it is one line each way (Windows: StarBookWindow).
 enum StarBook {
     static func rows() -> [(title: String, stars: Int)] {
@@ -99,7 +98,7 @@ enum StarBook {
         window.title = "별 통장 · 공부 친구"; window.isReleasedWhenClosed = false; window.delegate = window; window.dressPixel()
         let page = PixelPage(frame: NSRect(x: 0, y: 0, width: width, height: height)); window.contentView = page
         func place(_ text: String, _ at: NSRect, _ font: NSFont, _ color: NSColor, _ align: NSTextAlignment, in view: NSView) {
-            let l = PixelTheme.label(text); l.attributedStringValue = PetText.starred(text, font: font, color: color); l.alignment = align; l.frame = at; view.addSubview(l)
+            let l = PixelTheme.label(text); l.attributedStringValue = PetText.starred(text, font: font, color: color, align: align); l.frame = at; view.addSubview(l)
         }
         place("현재 잔액  ★ \(PetText.grouped(AnimalShop.balance(Extras.minutes)))", NSRect(x: 0, y: 13, width: width, height: 22), PixelTheme.font(), PixelTheme.ink, .center, in: page)
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 44, width: width, height: height - 44 - 72)); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false

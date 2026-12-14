@@ -3,8 +3,13 @@ import AppKit
 enum PetText {
     static let gold = Sprites.color(0xFFC83D), board = Sprites.color(0x2F5D50), edge = Sprites.color(0xEADFCB)
     /// Text whose ★ is gold, as Windows draws its little star.
-    static func starred(_ text: String, font: NSFont, color: NSColor) -> NSAttributedString {
+    /// align: a label ignores its own alignment once its words carry attributes, so they carry that too.
+    static func starred(_ text: String, font: NSFont, color: NSColor, align: NSTextAlignment? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        if let align {
+            let style = NSMutableParagraphStyle(); style.alignment = align
+            out.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: out.length))
+        }
         var at = text.startIndex
         while let range = text.range(of: AnimalShop.star, range: at..<text.endIndex) { out.addAttributes([.foregroundColor:gold,.strokeColor:Sprites.color(0x4b3530),.strokeWidth:-3.5],range:NSRange(range,in:text)); at = range.upperBound }
         return out
@@ -1503,7 +1508,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             place(item)
         }
         newRow(14)
-        status.stringValue = "내 별  \(AnimalShop.star) \(PetText.grouped(balance))       오늘 놀이로 받은 별  \(state.earned)   ·   내기 제외"
+        status.attributedStringValue = PetText.starred("내 별  \(AnimalShop.star) \(PetText.grouped(balance))       오늘 놀이로 받은 별  \(state.earned)   ·   내기 제외", font: PixelTheme.font(), color: status.textColor ?? PixelTheme.ink)
         if section == "games" {
             let games = [("catch", "간식 받아먹기", "9개부터 \(AnimalShop.star)3~12"),
                          ("shell", "박스 야바위", "찾으면 \(AnimalShop.star)\(AnimalShop.shellStars)"),
@@ -1879,7 +1884,7 @@ final class AnimalBetWindow: NSWindow {
             line("현재 순이익  ★ \(pot - stake - fees)",235)
             line("GO 후 20% 확률로 아이템 금지", 289)
             line("지면 판돈을 모두 잃어요", 326)
-            line("GO 후 닫으면 자동으로 손을 내요", 364, 12)
+            line("닫으면 자동으로 손을 내요", 364, 12)
         } else if bonus || rescue {
             line(rescue ? "펫 찬스!" : "아이템 사용 불가!", 107, 18)
             line(rescue ? "펫이 대신 도전 중이에요" : "이번 손은 카드 없이!", 159)
@@ -1888,7 +1893,7 @@ final class AnimalBetWindow: NSWindow {
         } else {
             line("카드 한 장 고르기", 8, 17)
             line(base > 0 ? "한 장 ★ \(price)  ·  판돈의 20%" : "선택 사항  ·  판돈의 20%", 38)
-            let effects = ["패→무 50%","무→승 50%","상대가 낼 패 보기","지면 판돈 절반 회수","무승부 1.5배 종료","지면 펫이 도전"]
+            let effects = ["패→무 50%","무→승 50%","상대 패 보기","지면 절반 회수","비기면 1.5배","지면 펫이 도전"]
             let col = (shelf - 6) / 2
             for i in 0..<6 {
                 let title = AnimalShop.betItemNames[i] + "\n" + effects[i]
