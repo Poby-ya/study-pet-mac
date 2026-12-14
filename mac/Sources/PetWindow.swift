@@ -1075,7 +1075,7 @@ final class PetWindow: NSPanel {
 
     /// What looks the same frame after frame (the classroom, a bubble, a nameplate) is painted once and then copied, a pixel for
     /// a pixel (Windows: Stamped). Only from the second frame on, unless `atOnce`: a picture that keeps moving is never worth keeping.
-    private struct Stamp { var area: NSRect, used: Int, image: CGImage?, at = CGRect.zero, to = CGAffineTransform.identity, bubble = NSRect.zero }
+    private struct Stamp { var area: NSRect, used: Int, image: CGImage? = nil, at = CGRect.zero, to = CGAffineTransform.identity, bubble = NSRect.zero }
     private var stamps = [[AnyHashable]: Stamp]()
     private var painted = 0
     private func stamped(_ key: [AnyHashable], area: @autoclosure () -> NSRect, atOnce: Bool = false, _ paint: () -> Void) {
