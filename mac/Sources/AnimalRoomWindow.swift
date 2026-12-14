@@ -2028,8 +2028,8 @@ final class BetBoard: NSView {
         let lx = (w * 0.25 - wide / 2).rounded(.down), rx = (w * 0.75 - wide / 2).rounded(.down)
         // My fist is forged harder with every win, and falls back to bare skin when the pot is gone.
         Sprites.drawPlain([Sprites.Layer(AnimalArt.hand(left).map { $0.replacingOccurrences(of: "s", with: AnimalShop.fistColors[lit]) }, 0, 0)], left: lx, top: top + bobL.rounded(.towardZero), scale: scale)
-        let used = stopped && bankedAt < toldAt ? (saved ? ["guard"] : []) + (gloved ? ["glove"] : []) : []
-        for (i, icon) in (used + worn.filter { !used.contains($0) }).enumerated() {
+        let icons = stopped && bankedAt < toldAt ? (saved ? ["guard"] : []) + (gloved ? ["glove"] : []) : []
+        for (i, icon) in (icons + worn.filter { !icons.contains($0) }).enumerated() {
             Sprites.drawPlain([Sprites.Layer(AnimalArt.playIcons[icon]!, 0, 0)], left: lx + CGFloat(i * 14 - 4) * scale, top: top + size - 10 * scale, scale: scale)
         }
         Sprites.drawPlain([Sprites.Layer(AnimalArt.hand(right, flipped: true), 0, 0)], left: rx, top: top + bobR.rounded(.towardZero), scale: scale)
