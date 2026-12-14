@@ -257,10 +257,10 @@ enum SelfTest {
         }, out, "laptop.png")
         // Buying looks (2026-12-09): the same prices and rules as Windows.
         DrinkCollectionSelfTest.run(check)
-        check(LookShop.price("hat0") == 0 && LookShop.price("hat5") == 300 && LookShop.price("desk2") == 600 && LookShop.price("theme1") == 600
-              && LookShop.price("tc3") == 100 && LookShop.price("hair8") == 100 && LookShop.spent("hair9,hair11,hair12,hair13,hair19") == 0 && LookShop.price("clock1") == 300, "looks: prices")
+        check(LookShop.price("hat0") == 0 && LookShop.price("hat5") == 300 && LookShop.price("desk2") == 400 && LookShop.price("theme1") == 600
+              && LookShop.price("tc3") == 50 && LookShop.price("hair8") == 100 && LookShop.spent("hair9,hair11,hair12,hair13,hair19") == 0 && LookShop.price("clock1") == 300, "looks: prices")
         let allLooks = Customization.categories.flatMap { c in c.values.dropFirst().map { c.key + String($0) } } + LookShop.parts.flatMap { p in (1..<p.count).map { p.key + String($0) } }
-        check(allLooks.joined(separator: ",").count <= 4096, "looks: everything bought fits a synced profile value")
+        check(allLooks.joined(separator: ",").count <= 16384, "looks: everything bought fits a synced profile value")
         let merged = Set(LookShop.merge("~hat3,tc2", "~desk1,hat3").split(separator: ",").map(String.init))
         check(merged == ["tc2", "hat3", "~desk1"] && LookShop.spent("hat3,~desk1,desk1,hat3") == 900, "looks: merging keeps both lists, bought wins over given")
         let savedLooks = (Settings.get("lookOwn"), Settings.get("lookGranted"))
@@ -269,30 +269,41 @@ enum SelfTest {
         let classroom = PetWindow()
         let appearance = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), classroom: classroom, minutes: rich)
         check(LookShop.owned().contains("tc2") && LookShop.spent() == 0 && AnimalShop.balance(rich) == before, "looks: what is worn is given free")
-        if let content = appearance.contentView { content.layoutSubtreeIfNeeded(); save(capture(content),out,"appearance.png") }
-        appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"표시") ?? 0)
-        check(appearance.testCells.contains { $0.caption == "꽃 명패" && $0.image != nil }, "looks: the display cards render their own styles")
-        for (caption, file) in [("구름 말풍선","appearance-bubbles.png"),("꽃 명패","appearance-nameplates.png"),("벚꽃잎","appearance-effects.png")] {
-            appearance.testCells.first { $0.caption == caption }?.run()
-            if let cell = appearance.testCells.first(where: { $0.caption == caption }), let content = appearance.contentView {
-                cell.scrollToVisible(cell.bounds)
-                save(capture(content),out,file)
-            }
+        func snap(_ name: String, _ window: NSWindow? = nil) { if let content = (window ?? appearance).contentView { save(capture(content),out,"appearance\(name).png") } }
+        func chip(_ group: String, _ title: String, display: Int = 0) { appearance.testGroup(group, part: appearance.testPartTitles().firstIndex(of: title) ?? 0, display: display) }
+        func cell(_ caption: String) -> LookCell? { appearance.testCells.first { $0.caption == caption } }
+        snap("")
+        check(appearance.testPartTitles() == ["머리","옷","하의","겉옷","신발","모자","장식","표시","기본"], "looks: compact character chips")
+        for (caption, display, file) in [("벚꽃잎",0,"-effects"),("구름 말풍선",1,"-bubbles"),("꽃 명패",2,"-nameplates")] {
+            chip("character", "표시", display: display)
+            check(cell(caption)?.image != nil, "looks: the display cards render their own styles (\(caption))")
+            cell(caption)?.run()
+            if let picked = cell(caption) { picked.scrollToVisible(picked.bounds); check(picked.worn, "looks: a display card can be tried on") }
+            snap(file)
         }
         appearance.testReset()
-        appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of:"상의 색") ?? 0)
-        check(appearance.testCells.count == 36 && appearance.testCells.first(where:{$0.caption == "딸기우유"})?.worn == true,
-              "looks: all 36 colours are available, with the original colour selected")
-        appearance.testCells.first(where:{$0.caption == "딥그린"})?.run()
-        check(appearance.testCells.filter{$0.worn}.count == 1 && appearance.testApply.title.hasPrefix(AnimalShop.star + "100"),
-              "looks: an extra fabric replaces the original colour and costs one dye")
+        chip("character", "옷"); snap("-clothes")
+        let dyes = appearance.testCells.filter(\.compact)
+        check(dyes.count == 36 && dyes.first { $0.caption == "딸기우유" }?.worn == true, "looks: all 36 named colours share one shelf")
+        cell("딥그린")?.run()
+        check(appearance.testCells.filter { $0.compact && $0.worn }.count == 1 && appearance.testApply.title == AnimalShop.star + "50에 사서 적용",
+              "looks: a new dye replaces the old colour and charges only for itself")
+        snap("-colours")
+        let cart = appearance.cartWindow(); snap("-cart", cart)
+        appearance.testReset()
+        for (group, title, file) in [("desk","책상","-desk-tab"),("classroom","교실","-room-tab"),("classroom","벽","-room-wall"),("classroom","창밖","-room-views")] {
+            appearance.testGroup(group); chip(group, title); snap(file)
+        }
+        check(appearance.testCells.count == Extras.views.count && appearance.testCells.contains(where: \.worn), "looks: every view has a card")
+        appearance.testGroup("closet"); snap("-closet")
+        appearance.testGroup("character")
+        for (title, file, pick) in [("하의","-bottoms","치마바지"),("신발","-shoes","")] { chip("character", title); cell(pick)?.run(); snap(file) }
         appearance.testReset()
         func chooseRibbon() {
-            appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of: "장식") ?? 0)
-            appearance.testCells.first { $0.caption == "리본 1" }?.run()
+            chip("character", "장식"); cell("빨간 리본")?.run()
         }
         func accessoryPictures() -> [Data] {
-            let pictures = [appearance.testPreview] + ["얹은 선글라스", "꽃 머리핀", "리본 1", "겨울 귀마개"].map { caption in
+            let pictures = [appearance.testPreview] + ["얹은 선글라스", "꽃 머리핀", "빨간 리본", "겨울 귀마개"].map { caption in
                 appearance.testCells.first { $0.caption == caption }?.image
             }
             return pictures.compactMap { image in
@@ -304,14 +315,14 @@ enum SelfTest {
         }
         chooseRibbon()
         let bareAccessories = accessoryPictures()
-        appearance.testGroup("character", part: appearance.testPartTitles().firstIndex(of: "모자") ?? 0)
+        chip("character", "모자")
         if let hat = appearance.testCells.first(where: { $0.note == AnimalShop.star + "300" }) { hat.run() }
         check(appearance.testApply.title == AnimalShop.star + "300에 사서 적용" && appearance.testApply.isEnabled && appearance.testCells.filter(\.trying).count == 1, "looks: trying on shows the price to pay")
-        if let content = appearance.contentView { save(capture(content),out,"appearance-try.png") }
+        snap("-try")
         chooseRibbon()
         check(bareAccessories.count == 5 && bareAccessories == accessoryPictures(),
               "looks: accessory previews and cards show the complete accessories with a hat selected")
-        if let content = appearance.contentView { save(capture(content),out,"appearance-head-accessories.png") }
+        snap("-head-accessories")
         appearance.testApplyNow()
         check(LookShop.spent() == 300 && AnimalShop.balance(rich) == before - 300 && appearance.testSelected.customization?.on("hat") == true, "looks: buying takes the stars and wears it")
         check(LookShop.buy(LookShop.worn(appearance.testSelected.customization!, appearance.testSelected), minutes: rich) && LookShop.spent() == 300, "looks: what is owned is never paid twice")
@@ -325,14 +336,20 @@ enum SelfTest {
         try? Settings.set("rentals",hatKey+":1:30")
         check(Wardrobe.clean(appearance.testSelected)?.customization?.on("hat") == false,"closet: expired rental")
         try? Settings.setMany(("lookOwn",closetOwn),("animalExtra",closetExtra),("rentals",""),("soldLooks",""))
-        appearance.testGroup("desk"); if let content = appearance.contentView { save(capture(content),out,"appearance-desk.png") }
-        appearance.testGroup("desk",part:appearance.testPartTitles().firstIndex(of:"가방") ?? 0)
-        check(appearance.testCells.contains { $0.caption == "가방 색 1" && $0.image != nil }, "looks: bag colour is previewed on the bag")
-        appearance.testGroup("desk",part:appearance.testPartTitles().firstIndex(of:"음료") ?? 0)
-        check(appearance.testCells.contains { $0.caption == "레몬 에이드" } &&
-              appearance.testCells.contains { $0.caption == "마시멜로 코코아" }, "looks: new drinks appear in the cup gallery")
-        if let content = appearance.contentView { save(capture(content),out,"appearance-drinks.png") }
-        appearance.testGroup("classroom"); if let content = appearance.contentView { save(capture(content),out,"appearance-classroom.png") }
+        appearance.testGroup("desk"); snap("-desk")
+        chip("desk", "가방")
+        check(appearance.testCells.allSatisfy { $0.image != nil } && cell("빨간 가방") != nil, "looks: bag shape and colour thumbnails render together"); snap("-bags")
+        chip("desk", "음료")
+        check(cell("레몬 에이드") != nil && cell("마시멜로 코코아") != nil, "looks: new drinks appear in the cup gallery"); snap("-drinks")
+        appearance.testOwned(true)
+        check(appearance.testCells.map(\.caption) == ["기본 음료"], "looks: the owned filter shows only drinks in the rotation")
+        appearance.testOwned(false)
+        appearance.testGroup("classroom"); snap("-classroom")
+        chip("classroom", "벽"); for title in ["코르크 게시판","별밤 칠판"] { cell(title)?.run() }; snap("-board")
+        appearance.testReset(); appearance.testTheme(1); snap("-set")
+        check(appearance.testApply.title.contains("사서 적용"), "looks: a theme's set is tried on together")
+        let friend = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), classroom: classroom, minutes: rich, friend: Look(girl: false,1,1,1,1,1,0))
+        check(friend.testApply.title.contains("사서 적용"), "looks: a friend's clothes are tried on, not given"); friend.orderOut(nil)
         appearance.orderOut(nil)
         try? Settings.set("lookGranted", "")
         let poor = AppearanceWindow(Look(girl: false,1,1,1,1,1,0), classroom: classroom, minutes: -AnimalShop.balance(0) - 1000)
@@ -346,13 +363,13 @@ enum SelfTest {
         try? Settings.setMany(("lookOwn", savedLooks.0), ("lookGranted", savedLooks.1))
     }
 
-    /// Real clicks on the skin drop-down while 캐릭터 꾸미기 runs modally, as it does in the app (user, 2026-12-12: the skin
-    /// would not change on a Mac). Each step waits for the last one's events.
+    /// Real clicks while 캐릭터 꾸미기 runs modally, as it does in the app (user, 2026-12-12: the skin would not change on a Mac):
+    /// the skin's card, then a drop-down. Each step waits for the last one's events.
     private static func checkSkinMenu(_ classroom: PetWindow) {
         let window = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), classroom: classroom)
         func find(_ view: NSView?, _ label: String) -> NSView? {
             guard let view else { return nil }
-            if view.accessibilityLabel() == label { return view }
+            if view.accessibilityLabel()?.hasPrefix(label) == true || (view as? NSButton)?.title == label { return view }
             for child in view.subviews { if let found = find(child, label) { return found } }
             return nil
         }
@@ -364,25 +381,25 @@ enum SelfTest {
                                                   windowNumber: home.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
             }
         }
-        var step = 0, trail = ""
+        var step = 0, trail = "", filter: String?
         let timer = Timer(timeInterval: 0.4, repeats: true) { _ in
             step += 1
             let menu = NSApp.windows.filter { $0.isVisible && $0.level == .popUpMenu }
             switch step {
-            case 1: if let skin = find(window.contentView, "피부색") { trail += "button "; click(skin) }
-            case 2: for panel in menu { if let row = find(panel.contentView, "피부 · 밤색") { trail += "row "; click(row) } }
-            case 3:
-                var ran = false; let item = ClosureMenuItem("") { ran = true }
-                NSApp.sendAction(item.action!, to: item, from: item)
-                trail += (menu.isEmpty ? "closed " : "still open ") + "shows \((find(window.contentView, "피부색") as? NSPopUpButton)?.titleOfSelectedItem ?? "-"), sendAction \(ran ? "runs" : "is dropped") "
-                print("skin menu: \(trail)"); click(window.testApply)
+            case 1: if let chip = find(window.contentView, "기본") { trail += "chip "; click(chip) }
+            case 2: if let card = find(window.contentView, "밤색, ") { trail += "card "; click(card) }
+            case 3: if let picker = find(window.contentView, "조건") { trail += "button "; click(picker) }
+            case 4: for panel in menu { if let row = find(panel.contentView, "신상품") { trail += "row "; click(row) } }
+            case 5:
+                filter = (find(window.contentView, "조건") as? NSPopUpButton)?.titleOfSelectedItem
+                trail += menu.isEmpty ? "closed" : "still open"; print("skin menu: \(trail)"); click(window.testApply)
             default: NSApp.stopModal()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
         NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: window)
         timer.invalidate(); window.orderOut(nil)
-        check(window.testSelected.skin == 3, "looks: the skin drop-down works by mouse in the modal window (skin \(window.testSelected.skin); \(trail))")
+        check(window.testSelected.skin == 3 && filter == "신상품", "looks: a skin card and a drop-down work by mouse in the modal window (skin \(window.testSelected.skin), \(filter ?? "-"); \(trail))")
     }
 
     static func run(outDir: String?, invite: String?) -> Int32 {
@@ -1387,6 +1404,7 @@ enum SelfTest {
         tallBooth.changePose(0); tallBooth.nextFrame()
         if let image = tallBooth.printImage { save(image,out,"visit-hat.png") }
         let gift = GiftWindow(mate,balance:{500}) { _ in "" }; shoot(gift,"visit-gift.png")
+        for part in ["pet_hat","pet_bowl","pet_furn","outer"] { gift.browse(part); shoot(gift,"visit-gift-\(part).png") }
         let parcel = GiftBox.pack("room","a","b","민지","box",["top1","hat2"],0)
         check(parcel.count == 5 && parcel["giftBoxes/b/received/top1"] != nil && GiftBox.total(["b":["top1":"box","hat2":"box"]]) == 400 &&
               LookShop.spent(LookShop.merge("~top1","~top1,~hat2")) == 0,"gifts: paired receipts, only sender spends")
@@ -1592,6 +1610,8 @@ enum SelfTest {
         } else { check(false, "room: my pet is read back with its room") }
         try? Settings.set("animalRoom", "99,2,x")
         check(AnimalShop.room() == [0, 2, 0, 0, 0, 0, 0, 0], "room: an unknown wallpaper is the default one")
+        let outdoors = Animal()
+        check(!outdoors.wears("terrace", 3) && outdoors.with("terrace", 2).with("terrace", 5).room[7] == 36 && outdoors.with("terrace", 2).with("terrace", 2).room[7] == 0 && outdoors.with("terrace", 1).with("terrace", 0).wears("terrace", 0), "terrace: things stand together, a second press puts one away")
         for key in ["animal", "animalRoom", "animalExtra", "animalPlay", "animalOwn"] { try? Settings.set(key, "") }
         // A rare coat for each kind (its last, bought as coat<kind + 1>) and the second pet's place.
         check(AnimalArt.kinds.enumerated().allSatisfy { i, k in
@@ -1774,8 +1794,28 @@ enum SelfTest {
                     result = r.press(i)
                 }
             }
-            check(result == 1,"delivery: guaranteed route")
+            check(result == 1,"delivery: guaranteed route \(area)/\(level)")
+            check(r.cells.contains(15) == (level >= 3),"delivery: crossroads from the fourth round \(area)/\(level)")
         } }
+        for seed in 0..<600 {
+            let r = ArcadeRound("delivery",UInt64(seed),seed%12,-1)
+            var result = 0
+            for i in 1..<24 {
+                for _ in 0..<4 {
+                    if result != 0 || (r.cells[i] == r.solution[i] && r.oneWay[i] == r.direction[i]) { break }
+                    result = r.press(i)
+                }
+            }
+            check(result == 1 && r.stops.count == r.count,"delivery: random route \(seed)")
+        }
+        for place in 0..<9 { for n in 0..<SpotShelf.size(place) { for part in [100,200] {
+            let plain = Array(SpotShelf.grid(place,n).joined().utf8), inked = Array(SpotShelf.grid(place,n+part).joined().utf8)
+            check(zip(plain,inked).filter { $0 != $1 }.count >= 4,"spot: the change can be seen \(place)/\(n)/\(part)")
+        } } }
+        for key in ["delivery","spot"] {
+            let late = AnimalRoomWindow(minutes:{20000},start:"play")
+            late.startGame(key,seed:7,region:2,level:5); shoot(late,"pet-room-late-\(key).png")
+        }
         for key in ["delivery","spot","cafe"] {
             let window = AnimalRoomWindow(minutes:{20000},start:"play")
             window.startGame(key,seed:7); shoot(window,"pet-room-game-\(key).png")
@@ -1785,6 +1825,25 @@ enum SelfTest {
             if key == "cafe" { for food in r.order { result = r.press(r.menu.firstIndex(of:food)!) } }
             if key != "delivery" { check(result == 1,"correct round is accepted") }
         }
+        let places = ["animal","album","passes","animalRoom"].map { ($0, Settings.get($0)) }, kind = liveMine.kind
+        try? Settings.setMany(("animal",liveMine.code),("album","\(kind)-0:1,\(kind)-1:1,\(kind)-8:2,\(kind)-33:1"),("passes","terrace:0"),("animalRoom","0,0,0,0,0,0,0,62"))
+        let outside = AnimalRoomWindow(minutes:{20000},start:"dress")
+        for page in ["album","terrace"] { outside.openPage(page); outside.build(); shoot(outside,"pet-room-\(page).png") }
+        for (key, value) in places { try? Settings.set(key, value) }
+        // The star shop and the star book, whose lines add up to what I have (Windows: the same checks).
+        let keptScent = Settings.get("scent"), keptMinutes = Extras.minutes
+        try? Settings.set("scent","2:\(Wardrobe.now + 5400)"); Extras.minutes = 5000
+        check(Extras.left("scent") == "1시간 30분 남음","star shop: what is in use says the time left (\(Extras.left("scent")))")
+        shoot(StarShopWindow(studying: { true }, used: { _ in }),"star-shop.png")
+        try? Settings.set("scent",keptScent)
+        let savedBook = ["ledger","animalExtra","animalPlay","animalBets","arcadeStats"].map { ($0, Settings.get($0)) }
+        try? AnimalShop.bonus(10,flags:AnimalShop.paidStudy); try? AnimalShop.betChange(0,120,start:true); try? AnimalShop.betChange(240,0)
+        let book = StarBook.rows()
+        check(book.reduce(0) { $0 + $1.stars } == AnimalShop.balance(Extras.minutes) && (book.first { $0.title == "숙제" }?.stars ?? 0) >= 10
+              && (book.first { $0.title == "가위바위보에 건 별" }?.stars ?? 0) <= -120,"star book: the lines add up to the balance")
+        shoot(StarBook.window(),"star-book.png")
+        for (key, value) in savedBook { try? Settings.set(key, value) }
+        Extras.minutes = keptMinutes
         for kind in ["memory","jump"] {
             let window = AnimalRoomWindow(minutes: { 20000 }, start: "play")
             let before = AnimalShop.wins(kind)

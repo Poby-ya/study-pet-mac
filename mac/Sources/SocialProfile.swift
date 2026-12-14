@@ -17,9 +17,12 @@ enum SocialProfile {
  // 4096: what the pet owns outgrew 128 characters with v0.10, and every look on sale passed 1024 with v0.14 (older apps skip a longer value).
  static func apply(_ profile: [String:Any]) throws {
      var changes: [(String, String)] = []
-     let corrected = !DeviceSync.str(profile,"soldLooks").isEmpty || DeviceSync.str(profile, "playReceipt").hasPrefix("reset2000-")
+     // Bought here and not sent yet: receipts, tickets and prints are joined, so a pull never takes them back. A reset wallet replaces everything once.
+     let receipt = DeviceSync.str(profile, "playReceipt"), reset = receipt.hasPrefix("reset2000-") && receipt != Settings.get("playReceipt")
+     let corrected = !DeviceSync.str(profile,"soldLooks").isEmpty || receipt.hasPrefix("reset2000-")
      for (key, setting) in fields {
-         if let value = profile[key] as? String, value.count <= 16384 { changes.append((setting, setting == "lookOwn" && !corrected ? LookShop.merge(Settings.get("lookOwn"), value) : value)) }
+         guard let value = profile[key] as? String, value.count <= 16384 else { continue }
+         changes.append((setting, setting == "lookOwn" && !corrected ? LookShop.merge(Settings.get("lookOwn"), value) : reset ? value : Extras.join(setting, Settings.get(setting), value)))
      }
      let left = DeviceSync.str(profile, "left")
      if !left.isEmpty && left == DeviceSync.str(profile, "right") { changes.append(("seatmateRight", "")) }

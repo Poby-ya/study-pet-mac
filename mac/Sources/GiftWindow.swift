@@ -1,44 +1,5 @@
 import AppKit
 
-private final class GiftPreview: NSView {
-    var friend = Look.parse("",girl:false)
-    var item: GiftBox.Item? { didSet { needsDisplay = true } }
-    override var isFlipped: Bool { true }
-    override func draw(_ dirtyRect: NSRect) {
-        PixelTheme.frame(bounds, fill:PixelTheme.cream)
-        guard let item else { return }
-        let k=item.slot,v=item.value
-        if k.hasPrefix("pet_"){
-            if k=="pet_coat" {var a=Animal();a.kind=v-1;a.design=AnimalArt.kinds[a.kind].designs.count-1;AnimalPortrait.draw(a,mood:"idle",t:0,since:0,box:bounds)}
-            else if k=="pet_spot"{AnimalRoomWindow.playIcon("draw").draw(in:bounds)}
-            else{AnimalPortrait.drawIcon(String(k.dropFirst(4)),v,box:bounds)}
-            return
-        }
-        if k=="view" {Sprites.drawWindow(88,56,sky:2,season:1,left:0,top:0,scale:1,scene:v);return}
-        if k=="garden" || k=="fx"{AnimalRoomWindow.playIcon("draw").draw(in:bounds);return}
-        let c = friend.customization?.copy() ?? Customization.legacy(friend)
-        if c.slots[k] != nil {c.slots[k] = Customization.Choice(enabled:true,value:v)}
-        if k=="top" || k=="tc" { c.slots["fabric"]?.enabled = false }
-        if k=="bt"{c.slots["bottom"]?.enabled=false}
-        let base=Look(girl:friend.girl,friend.hair,k=="hc" ? v : friend.hairColor,friend.top,k=="tc" ? v : friend.topColor,k=="bt" ? v : friend.bottom,k=="rb" ? v : friend.ribbon)
-        var digits=Array(friend.extra)
-        if k=="sl"{digits[3]=Character(String(v))}
-        if k=="bg"{digits[6]=Character(String(v))}
-        let look=c.legacyLook(base.withExtras(String(digits)).withAdditions(k=="rb" ? 1 : friend.additions)),scale:CGFloat=1.5
-        if item.slot == "theme" {
-            (c.themeColor("wall") ?? PixelTheme.paper).setFill(); bounds.fill()
-            Customization.drawFloor(NSRect(x:0,y:bounds.height*0.75,width:bounds.width,height:bounds.height/4),scale,false,fill:c.themeColor("floor"),seam:c.themeColor("seam"))
-        }
-        if ["lamp","cup","prop","desk","pen","bg","bagShape","charm"].contains(item.slot) {
-            Sprites.draw(.writeA,look,left:bounds.midX-30*scale,top:0,scale:scale,decor:Sprites.Decor(drink:.mug,seed:1))
-        } else if c.slots[k] != nil, let grid = c.layers(k).first?.grid, !grid.isEmpty {
-            Sprites.draw(layers:[Sprites.Layer(grid,0,0)],look,left:bounds.midX-CGFloat(grid[0].count)*scale/2,top:3,scale:scale)
-        } else {
-            Sprites.draw(layers:Sprites.visitor(look,.stand,alt:false),look,left:bounds.midX-CGFloat(16+Sprites.dx)*scale,top:8,scale:scale)
-        }
-    }
-}
-
 final class GiftWindow: NSWindow {
     private let balance: () -> Int
     private let deliver: @MainActor ([String]) async -> String
@@ -46,10 +7,11 @@ final class GiftWindow: NSWindow {
     private let shop=NSScrollView(),scroll=NSScrollView(),label=PixelTheme.label("")
     private let confirm=ClosureButton("선물 보내기",kind:.primary) {}
     private var packed=[GiftBox.Item](), slot="top", sent=Set<String>()
-    private var look:Look
+    private var look:Look, pet:Animal?
+    private var chips=[String:ClosureButton]()
     private(set) var busy = false
     init(_ friend:Member,balance:@escaping ()->Int,sent:Set<String> = [],send:@escaping @MainActor ([String]) async->String) {
-        self.balance=balance;deliver=send;recipient=friend.name;look=friend.look;self.sent=sent
+        self.balance=balance;deliver=send;recipient=friend.name;look=friend.look;pet=friend.animal;self.sent=sent
         let rect=NSRect(x:0,y:0,width:764,height:525)
         super.init(contentRect:rect,styleMask:[.titled,.closable],backing:.buffered,defer:false)
         isReleasedWhenClosed=false;dressPixel();title="선물하기 · 공부 친구"
@@ -59,7 +21,7 @@ final class GiftWindow: NSWindow {
         let left=PixelPage(frame:NSRect(x:0,y:0,width:120,height:GiftBox.slots.count*35))
         for (i,key) in GiftBox.slots.enumerated() {
             let b=ClosureButton(GiftBox.category(key),kind:.chip){[weak self] in self?.slot=key; self?.refreshBox()}
-            b.frame=NSRect(x:2,y:i*35,width:115,height:31);left.addSubview(b)
+            b.frame=NSRect(x:2,y:i*35,width:115,height:31);left.addSubview(b);chips[key]=b
         }
         cats.documentView=left
         shop.frame=NSRect(x:155,y:80,width:370,height:380);scroll.frame=NSRect(x:535,y:110,width:220,height:345)
@@ -72,16 +34,59 @@ final class GiftWindow: NSWindow {
     }
     required init?(coder:NSCoder){fatalError("not used")}
     private var total:Int {packed.reduce(0){$0+$1.price}}
-    static func picture(_ it:GiftBox.Item,_ look:Look)->NSImage {
-        NSImage(size:LookCell.picture,flipped:true){r in
-            let v=GiftPreview(frame:r);v.item=it;v.friend=look;v.draw(r);return true
+    /// The friend's own character or pet with it on; a thing for the pet's room stands beside the pet (Windows: GiftWindow.Picture).
+    static func picture(_ item: GiftBox.Item, _ look: Look, _ pet: Animal? = nil) -> NSImage {
+        NSImage(size: LookCell.picture, flipped: true) { r in
+            NSBezierPath(rect: r).addClip()
+            draw(item, look, pet, r); return true
         }
     }
-    static func grid(_ items:[GiftBox.Item],_ look:Look,_ note:(GiftBox.Item)->String,_ tap:@escaping(GiftBox.Item)->Void)->NSView {
+    private static func draw(_ item: GiftBox.Item, _ look: Look, _ pet: Animal?, _ r: NSRect) {
+        let k = item.slot, v = item.value
+        func box() {
+            let icon = AnimalRoomWindow.playIcon("draw")
+            icon.draw(in: NSRect(x: ((r.width - icon.size.width) / 2).rounded(.down), y: 3, width: icon.size.width, height: icon.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        if k == "pet_coat" {
+            var a = Animal(); a.kind = v - 1; a.design = AnimalArt.kinds[a.kind].designs.count - 1
+            AnimalPortrait.draw(a, mood: "idle", t: 0, since: 0, box: r)
+        } else if k == "pet_spot" || k == "garden" || k == "fx" { box() }
+        else if k.hasPrefix("pet_") {
+            let part = String(k.dropFirst(4))
+            var friend = Animal(); friend.kind = 1
+            if let pet { friend = pet }
+            if Animal.roomSlots.contains(part) {
+                AnimalPortrait.draw(friend.with(part, v), mood: "happy", t: 0, since: 99, box: NSRect(x: (r.width - r.height) / 2, y: 0, width: r.height, height: r.height), bowlOut: part == "bowl", twinkle: false)
+            } else {
+                AnimalPortrait.drawIcon(part, v, box: NSRect(x: 0, y: 0, width: r.width * 0.7, height: r.height))
+                AnimalPortrait.draw(friend, mood: "happy", t: 0, since: 99, box: NSRect(x: r.width - r.height * 0.6, y: r.height * 0.4, width: r.height * 0.6, height: r.height * 0.6), bowlOut: false, twinkle: false)
+            }
+        } else if k == "view" { Sprites.drawWindow(88, 56, sky: 2, season: 1, left: 0, top: 0, scale: 1, scene: v) }
+        else {
+            let c = look.customization?.copy() ?? Customization.legacy(look)
+            if c.slots[k] != nil { c.slots[k] = Customization.Choice(enabled: true, value: v) }
+            if k == "top" || k == "tc" { c.slots["fabric"]?.enabled = false }
+            if k == "bt" { c.slots["bottom"]?.enabled = false }
+            func part(_ key: String, _ old: Int) -> Int { k == key ? v : old }
+            let base = Look(girl: look.girl, look.hair, part("hc", look.hairColor), look.top, part("tc", look.topColor), part("bt", look.bottom), part("rb", look.ribbon))
+            let shown = c.legacyLook(base.withExtras("0\(look.skin)0\(part("sl", look.sleeve))00\(part("bg", look.bag))\(k == "rb" ? 1 : look.additions & 1)"))
+            if k == "theme" {
+                (c.themeColor("wall") ?? PixelTheme.paper).setFill(); r.fill()
+                Customization.drawFloor(NSRect(x: 0, y: r.height * 0.7, width: r.width, height: r.height * 0.3), 1, false, fill: c.themeColor("floor"), seam: c.themeColor("seam"))
+            } else if k == "bubble" || k == "plate" { PetWindow.drawDisplayStyle(k, look: shown, in: r) }
+            else if Customization.categories.contains(where: { $0.key == k && $0.group != "character" }), let grid = c.layers(k).first?.grid, let top = grid.first, !top.isEmpty {
+                let size = max(1, min(r.width / CGFloat(top.count), r.height / CGFloat(grid.count)).rounded(.down))
+                Sprites.draw(layers: [Sprites.Layer(grid, 0, 0)], shown, left: ((r.width - CGFloat(top.count) * size) / 2).rounded(.down), top: ((r.height - CGFloat(grid.count) * size) / 2).rounded(.down), scale: size)
+            } else if ["desk", "bg", "cup", "lamp"].contains(k) {
+                Sprites.draw(.writeA, shown, left: ((r.width - 60) / 2).rounded(.down), top: 5, scale: 1, decor: Sprites.Decor(drink: .mug, seed: 1))
+            } else { AppearanceWindow.drawPortrait(r, shown, k) }
+        }
+    }
+    static func grid(_ items:[GiftBox.Item],_ look:Look,_ pet:Animal?,_ note:(GiftBox.Item)->String,_ tap:@escaping(GiftBox.Item)->Void)->NSView {
         let grid=PixelPage(frame:NSRect(x:0,y:0,width:350,height:max(110,((items.count+2)/3)*115)))
         for (i,it) in items.enumerated() {
             let cell=LookCell(frame:NSRect(x:i%3*116,y:i/3*115,width:110,height:108))
-            cell.image=picture(it,look);cell.note=note(it);cell.caption=it.title;cell.toolTip=it.caption
+            cell.make={picture(it,look,pet)};cell.note=note(it);cell.caption=it.title;cell.toolTip=it.caption
             cell.worn=cell.note=="✓ 담았어요";cell.run={tap(it)}
             grid.addSubview(cell)
         }
@@ -90,7 +95,8 @@ final class GiftWindow: NSWindow {
     private func refreshBox() {
         let options=GiftBox.items.values.filter{$0.slot==slot}.sorted{$0.value<$1.value}
         let old=shop.contentView.bounds.origin
-        shop.documentView=Self.grid(options,look,{ it in
+        for (key,chip) in chips { chip.state = key == slot ? .on : .off }
+        shop.documentView=Self.grid(options,look,pet,{ it in
             if sent.contains(it.key){return "이미 보냄"}
             return packed.contains(where:{$0.key==it.key}) ? "✓ 담았어요" : "★ \(it.price)"
         }){ [weak self] it in
@@ -107,10 +113,11 @@ final class GiftWindow: NSWindow {
         }
         scroll.documentView=list
     }
+    func browse(_ key:String) { slot=key;refreshBox() } // the self-test's shelf
     private func sendBox() {
         guard !busy else { return }
         let alert = PixelAlert(); alert.messageText = "\(recipient)에게 \(packed.count)개를 보낼까요?"
-        alert.informativeText = packed.prefix(8).map { $0.caption }.joined(separator:"\n") + "\n내 별 ★\(total)이 차감돼요."
+        alert.informativeText = packed.prefix(8).map { $0.caption }.joined(separator:"\n") + "\n내 별 ★ \(PetText.grouped(balance())) → ★ \(PetText.grouped(balance()-total))"
         alert.addButton(withTitle:"보내기"); alert.addButton(withTitle:"취소")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         busy = true; refreshBox(); standardWindowButton(.closeButton)?.isEnabled = false

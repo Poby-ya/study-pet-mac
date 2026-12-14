@@ -1,6 +1,8 @@
 import AppKit
 
 extension ArcadeRound {
+    /// What is in my own classroom now.
+    static var mine: Customization? { NSApp.windows.compactMap { $0 as? PetWindow }.first?.look.customization }
     func tile(_ i: Int,_ size: NSSize,_ left: Bool = false) -> NSRect {
         let top: CGFloat = 46, h = size.height - top, w = size.width
         func grid(_ columns: Int,_ unit: CGFloat,_ x: CGFloat,_ y: CGFloat) -> NSRect {
@@ -44,19 +46,24 @@ extension ArcadeRound {
                     arrow.close(); NSColor.white.setFill(); arrow.fill()
                 }
             }
-            return "\(moves)회 회전  ·  경유지 \(stops.intersection(trail).count)/\(count)" + (region >= 0 ? "  ·  \(wins+1)/12" : "")
+            return "\(moves)회 회전" + (count > 0 ? "  ·  경유지 \(stops.intersection(trail).count)/\(count)" : "") + (region >= 0 ? "  ·  \(wins+1)/12" : "")
         }
         if kind == "spot" {
-            let room = NSApp.windows.compactMap { $0 as? PetWindow }.first
+            // My own wall colour, with the things of the room on three shelves.
+            let wall = Self.mine?.themeColor("wall") ?? PixelTheme.paper
             for left in [true,false] {
-                let box = NSRect(x:left ? 2 : size.width/2+2,y:46,width:size.width/2-4,height:max(1,size.height-50))
-                PixelTheme.frame(box,fill:PixelTheme.cream)
-                if let room { room.drawClassroomPreview(room.look,in:box.insetBy(dx:3,dy:3)) }
+                let box = NSRect(x:left ? 2 : floor(size.width/2)+2,y:46,width:floor(size.width/2)-4,height:max(1,size.height-50))
+                PixelTheme.frame(box,fill:wall)
                 for i in 0..<9 {
-                    let b = tile(i,size,left), d = b.width/7
-                    (found.contains(i) ? Sprites.color(0xb4debc) : PixelTheme.cream.withAlphaComponent(0.77)).setFill()
-                    b.insetBy(dx:d,dy:d).fill()
-                    AnimalPortrait.drawIcon("hat",left ? before[i] : after[i],box:b.insetBy(dx:d+2,dy:d+2))
+                    let b = tile(i,size,left), d = max(2,floor(b.height/24))
+                    if i%3 == 0 {
+                        let plank = NSRect(x:box.minX+3*d,y:b.maxY-2*d,width:box.width-6*d,height:d)
+                        Sprites.color(0xC9985F).setFill(); plank.fill(); Sprites.color(0x7A4E36).setFill(); plank.offsetBy(dx:0,dy:d).fill()
+                    }
+                    if found.contains(i) { Sprites.color(0xb4debc).setFill(); NSRect(x:b.minX+d,y:b.minY+d,width:b.width-2*d,height:b.height-3*d).fill() }
+                    let art = SpotShelf.grid(i,(left ? before : after)[i]), columns = CGFloat(art[0].count), rows = CGFloat(art.count)
+                    let u = max(1,floor(min((b.width-2*d)/columns,(b.height-4*d)/rows)))
+                    Sprites.drawSwatch(art,left:floor(b.minX+(b.width-columns*u)/2),top:floor(b.maxY-2*d-rows*u),scale:u)
                 }
             }
             return error.isEmpty ? "\(time)초  ·  발견 \(found.count)/\(count)" : error

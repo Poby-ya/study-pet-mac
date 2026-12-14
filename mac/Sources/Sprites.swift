@@ -119,7 +119,7 @@ enum Sprites {
 
     private static let root = Customization.root
     private static let colorData = root["colors"] as! [String: Any]
-    private static let palette = colors(root["palette"] as! [String: String])
+    static let palette = colors(root["palette"] as! [String: String])
     private static let hairColorSet = (colorData["hair"] as! [[String]]).map { $0.map { color($0) } }
     private static let topColorSet = (colorData["tops"] as! [[String]]).map { $0.map { color($0) } }
     private static let bottomColorSet = (colorData["bottoms"] as! [String]).map { color($0) }
@@ -321,7 +321,9 @@ enum Sprites {
 
     /// An arm from the shoulder to a hand, the sleeve patterned like the top.
     private static func arm(_ look: Look, _ path: (Int, Int)...) -> Layer {
-        stroke(path, size: 2, fill: { i, count in
+        let coat = (look.customization?.worn("outer")?["arm"] as? String).map(Array.init)
+        return stroke(path, size: 2, fill: { i, count in
+            if let coat { return coat[i >= count - 3 ? 1 : 0] }
             if look.sleeve == 1 && i >= count - 3 { return "C" }
             if look.sleeve == 3 && i >= count - 3 { return "R" }
             switch look.top {
@@ -329,7 +331,7 @@ enum Sprites {
             case 3: return i % 2 == 0 ? "C" : "A"     // stripes
             default: return "A"
             }
-        }, tip: look.sleeve == 2 ? "A" : "s", rooted: true)
+        }, tip: look.sleeve == 2 ? coat?[0] ?? "A" : "s", rooted: true)
     }
 
     /// A pencil from its eraser to its tip; a chosen pen (`pen` slot) paints its own two letters.
@@ -407,7 +409,7 @@ enum Sprites {
     }
 
     /// A drink's cup; a chosen cup (`cup`) replaces each drink's own, its `O` taking the drink's colour.
-    private static let specials = [
+    static let specials = [
             ["....5....", "...BkB...", "..wwwww..", ".wFwwwww.", ".kBBBBBk.", ".krwrwrk.", "..krrrk..", "...kwk...", "..kkkkk.."],
             [".kkkkkk..", "kOwwOwk..", "kOOwwOkk.", "kbwwwxk.k", "kb666xk.k", "kbwwbxkkk", ".kkkkk..."],
             [".....pp..", "....pwpk.", ".kkkppkk.", "kpp0p0kkk", "kbpdp0k.k", "k00pp0kkk", "kbpbp0k..", ".kkkkk..."]
@@ -896,7 +898,7 @@ enum Sprites {
     // From the date and the clock, so everyone sees the same rain and the same plane at the same moment.
     // Opaque palette pixels only. Sprites.WeatherPixels (C#) and web/sprites.js match.
 
-    private static func hash(_ n: Int64) -> UInt32 { var h = UInt32(truncatingIfNeeded: n) &* 0x9E37_79B1; h ^= h >> 15; h = h &* 0x2C1B_3C6D; h ^= h >> 12; return h }
+    static func hash(_ n: Int64) -> UInt32 { var h = UInt32(truncatingIfNeeded: n) &* 0x9E37_79B1; h ^= h >> 15; h = h &* 0x2C1B_3C6D; h ^= h >> 12; return h }
     /// Days since 1970-01-01 by the local calendar.
     static func dayIndex(_ date: Date) -> Int {
         var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
@@ -1159,6 +1161,8 @@ enum Sprites {
         return SeatImage(image:image,pixels:pixels,x:left,y:top,width:w,height:h)
     }
 
+    /// Palette art that takes no colour from the look (a nameplate's ornament).
+    static func drawSwatch(_ grid: [String], left: CGFloat, top: CGFloat, scale: CGFloat) { drawGrid(grid, palette, left: left, top: top, scale: scale) }
     private static func drawGrid(_ grid: [String], _ paints: [Character: NSColor], left: CGFloat, top: CGFloat, scale: CGFloat) {
         // Anti-aliasing would show seams between the pixel squares.
         let context = NSGraphicsContext.current

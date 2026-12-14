@@ -1291,12 +1291,13 @@ final class PetWindow: NSPanel {
     }
 
     /// A wooden nameplate standing on the left end of the desk top, like on a teacher's desk.
-    private static let deskExtras = [
+    static let deskExtras = [
             ["...p...", "..pwp..", "...k...", ".kkkkk.", ".krrFk.", ".krrFk.", ".kkkkk."],
             [".....k.", "....D..", "...D...", "..D....", "kkkkkkk", "k0ddd0k", ".kkkkk."],
             [".r..pp.", "rwrpwp.", ".r585..", "..8585.", ".kwwwk.", ".k666k.", ".k666k.", ".kkkkk."],
             ["..F.r..", ".rwrwr.", "5FrBrF5", ".58p85.", "..ppp..", "..kFk..", ".krFrk."],
-            ["..kkk..", ".kpppk.", ".kpmpk.", ".kpmwk.", ".kpmpk.", ".kpppk.", ".kkkkk.", "..m.m.."]
+            ["..kkk..", ".kpppk.", ".kpmpk.", ".kpmwk.", ".kpmpk.", ".kpppk.", ".kkkkk.", "..m.m.."],
+            [".rr.rr.", "..rrr..", "kkkrkkk", "kpprppk", "kkkrkkk", "kFFrFFk", "kFFrFFk", "kkkkkkk"]
     ]
     private func drawDeskExtras() {
         let scent = Extras.active("scent"), cheer = Extras.active("cheer")
@@ -1309,26 +1310,36 @@ final class PetWindow: NSPanel {
                 NSRect(x:myX + CGFloat(12 + rise % 2) * scale, y:floorY + CGFloat(20 - rise) * scale, width:scale, height:scale * 2).fill()
             }
         }
-        if cheer == 1 || cheer == 2 {
+        if (1...3).contains(cheer) {
             Sprites.draw(layers:[Sprites.Layer(Self.deskExtras[cheer+2],43,30)],look,left:myX,top:floorY,scale:scale)
         }
     }
     private func drawAura() {
         let effect = Extras.active("aura")
         if effect == 0 { return }
-        let t = focus ? 0 : animationSeconds
-        Sprites.color(effect == 1 ? 0xffb6c1 : effect == 2 ? 0xfafad2 : 0xffffff).setFill()
-        let w = max(1,Int(canvasSize.width/scale)), h = max(1,Int((canvasSize.height - boardSpace)/scale))
-        let shift = Int(t * (effect == 2 ? 2 : 6))
+        Self.drawAura(effect,focus ? 0 : animationSeconds,NSRect(x:0,y:boardSpace,width:canvasSize.width,height:canvasSize.height-boardSpace),scale)
+    }
+    /// 1 petals drifting down, 2 fireflies floating and blinking, 3 snow crystals. Scattered by hash (Windows: DrawAura).
+    static func drawAura(_ effect: Int,_ t: Double,_ area: NSRect,_ scale: CGFloat) {
+        let w = max(1,Int(area.width/scale)), h = max(1,Int(area.height/scale))
+        func fill(_ color: Int,_ alpha: CGFloat,_ x: Int,_ y: Int,_ wide: Int,_ high: Int) {
+            Sprites.color(color).withAlphaComponent(alpha).setFill()
+            NSRect(x:area.minX+CGFloat(x)*scale,y:area.minY+CGFloat(y)*scale,width:CGFloat(wide)*scale,height:CGFloat(high)*scale).fill(using:.sourceOver)
+        }
         for i in 0..<24 {
-            let dx = Int(5 * sin(t + Double(i)))
-            let x = CGFloat((i * 37 + 6 + dx) % w) * scale
-            let y = boardSpace + CGFloat((i * 23 + shift) % h) * scale
-            NSRect(x:x,y:y,width:scale,height:scale).fill()
-            if effect == 1 { NSRect(x:x+scale,y:y-scale,width:scale,height:scale).fill() }
-            else if (i + Int(t * 3)) % 6 == 0 {
-                NSRect(x:x-scale,y:y,width:scale*3,height:scale).fill()
-                NSRect(x:x,y:y-scale,width:scale,height:scale*3).fill()
+            let sway = Int((sin(t*0.8+Double(i))*4).rounded(.down))
+            let fall = Int((t*(effect == 2 ? -1.2 : Double(4+i%3))).rounded(.down))
+            let x = ((Int(Sprites.hash(Int64(i*2+1))%UInt32(w))+sway)%w+w)%w
+            let y = ((Int(Sprites.hash(Int64(i*2+2))%UInt32(h))+fall)%h+h)%h
+            if effect == 1 {
+                fill(0xff9fb8,1,x,y,2,1); fill(0xffd3df,1,(i+Int(t*2))%2 == 0 ? x+1 : x,y-1,1,1)
+            } else if effect == 2 {
+                let lit = sin(t*2+Double(i)*1.7) > -0.3
+                if lit { fill(0xffe27a,0.35,x-1,y,3,1); fill(0xffe27a,0.35,x,y-1,1,3) }
+                fill(lit ? 0xfff3a8 : 0xc9b458,1,x,y,1,1)
+            } else {
+                if i%3 == 0 { fill(0xa9d3ec,1,x-1,y,3,1); fill(0xa9d3ec,1,x,y-1,1,3) }
+                fill(0xffffff,1,x,y,1,1)
             }
         }
     }
@@ -1361,6 +1372,10 @@ final class PetWindow: NSPanel {
                 NSRect(x: mx - u, y: my, width: 3 * u, height: u).fill(); NSRect(x: mx, y: my - u, width: u, height: 3 * u).fill() // a plus: a star's or a flower's four points
                 if mark == "flower" { NSColor(srgbRed: 1, green: 0xC9 / 255.0, blue: 0x3C / 255.0, alpha: 1).setFill(); NSRect(x: mx, y: my, width: u, height: u).fill() }
             }
+        }
+        if let rows = plate?["icon"] as? [String], let first = rows.first {
+            let u = scale / 2
+            for x in [face.minX - u, face.maxX + u - CGFloat(first.count) * u] { Sprites.drawSwatch(rows, left: x, top: face.minY - 2 * u, scale: u) }
         }
         drawLine(name, font: font, color: pick("text", PetWindow.plateText), in: face)
     }
@@ -1437,7 +1452,7 @@ final class PetWindow: NSPanel {
         var look = wearing ?? self.look
         if let source = look.customization, let defaults = source.worn("theme")?["defaults"] as? [String:Int] {
             let copy = source.copy()
-            for (key,value) in defaults where copy.slots[key] != nil && !copy.on(key) && copy.slots[key]?.locked != true {
+            for (key,value) in defaults where copy.slots[key] != nil && (!copy.on(key) || copy.value(key) == 0) && copy.slots[key]?.locked != true {
                 copy.slots[key] = Customization.Choice(enabled:true,value:value)
             }
             look = look.withCustomization(copy)

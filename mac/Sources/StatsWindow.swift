@@ -62,7 +62,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         let prior = calendar.date(byAdding:.day,value:-7,to:week)!
         let sameDay = calendar.date(byAdding:.day,value:-7,to:until)!
         let delta = Int((Records.minutes(daily,from:week,to:until) - Records.minutes(daily,from:prior,to:sameDay)).rounded())
-        header.comparison = delta == 0 ? "지난주와 같음" : "지난주보다 " + (delta > 0 ? "+" : "−") + "\(abs(delta))분"
+        header.comparison = delta == 0 ? "지난주와 같음" : "지난주보다 " + (delta > 0 ? "+" : "−") + Records.duration(Double(abs(delta)))
         header.frame = NSRect(x: 12, y: 10, width: size.width - 24, height: 70)
         header.autoresizingMask = [.width, .maxYMargin]
         content.addSubview(header)
@@ -456,9 +456,10 @@ private final class BarChart: NSView {
         let n = points.count
         let slot = plot.width / CGFloat(n)
         let bar = max(2, slot * 0.66)
+        // Today's column first: painted in its turn it covered the label of the bar before it.
+        if let now = points.firstIndex(where: { $0.2 }) { StatsWindow.todayColumn.setFill(); NSRect(x: plot.minX + CGFloat(now) * slot, y: plot.minY - 22, width: slot, height: plot.height + 42).fill() }
         for (i, point) in points.enumerated() {
             let cx = plot.minX + (CGFloat(i) + 0.5) * slot
-            if point.2 { StatsWindow.todayColumn.setFill(); NSRect(x: cx - slot / 2, y: plot.minY - 22, width: slot, height: plot.height + 42).fill() }
             if point.1 >= 0.5 {
                 if parts.indices.contains(i) {
                     var base = 0.0
@@ -648,7 +649,8 @@ private final class RecordPage: NSView {
         if let pet = AnimalShop.mine() { AnimalPortrait.draw(pet,mood:"happy",t:0,since:0,box:NSRect(x:223,y:153,width:126,height:126)) }
         line(weekly ? "이번 주 공부 시간" : "오늘 공부 시간",band,25,400,130,350)
         line(Records.duration(total),ink,40,398,177,375)
-        line("\(rows.count)과목   ·   " + label(start,"yyyy.MM.dd"),band,20,400,247,360)
+        let mood = Feelings.diary().last { $0.at >= start }?.feeling.title
+        line("\(rows.count)과목" + (mood.map { "   ·   " + $0 } ?? ""),band,20,400,247,360)
         for i in stride(from:0,to:800,by:20) { rect(band,i,310,12,3) }
         var y = 340
         for item in rows {

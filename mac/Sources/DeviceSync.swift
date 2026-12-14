@@ -152,9 +152,9 @@ final class DeviceSync {
             if !str(profile,"playReceipt").isEmpty && patch["petExtra"] != nil && str(profile,"playReceipt") != str(patch,"playReceipt") {
                 throw RoomError("별 기록이 바뀌어 다시 불러올게요.")
             }
-            var merged = profile.merging(patch) { _,value in value }
-            for k in ["expenses","passes","album"] where patch[k] != nil {merged[k]=Extras.merge(str(profile,k),str(patch,k))}
-            state["profile"]=merged
+            var merged = profile
+            for (k,v) in patch { if let now = v as? String { merged[k] = Extras.join(k,str(profile,k),now) } else { merged[k] = v } }
+            state["profile"] = merged
         }
         else if type == "import" { var imports = obj(state,"imports"); let importId = str(op,"importId"); if imports[importId] == nil { segments.merge(obj(op,"segments")) { old,_ in old }; imports[importId] = true }; state["imports"] = imports }
         else if ["hide","delete"].contains(type) { guard str(active,"subject") != str(op,"subject") else { throw RoomError("공부를 마친 뒤 지워 주세요.") }; hidden[hash(str(op,"subject"))] = str(op,"subject"); if type == "delete" { segments = segments.filter { str($0.value as? [String:Any] ?? [:],"subject") != str(op,"subject") } } }

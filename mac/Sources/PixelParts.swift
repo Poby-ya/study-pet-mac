@@ -394,6 +394,13 @@ final class PixelAlert: NSObject, NSWindowDelegate {
         return answer
     }
     func windowShouldClose(_ sender: NSWindow) -> Bool { NSApp.stopModal(withCode: .abort); return false }
+    static func tell(_ text: String) { let a = PixelAlert(); a.messageText = text; a.runModal() }
+    /// Which answer, from 0; closing the window is none of them.
+    static func ask(_ title: String, _ text: String, _ answers: [String]) -> Int {
+        let a = PixelAlert(); a.messageText = title; a.informativeText = text
+        for answer in answers { a.addButton(withTitle: answer) }
+        return a.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+    }
 }
 private final class PixelDialog: NSWindow {
     override func cancelOperation(_ sender: Any?) { NSApp.stopModal(withCode: .abort) }

@@ -11,7 +11,7 @@ enum DrinkCollectionSelfTest {
         check(DrinkCollection.current(preview) == 13 && DrinkCollection.current(plain) == 0 && owned.count == 5, "drinks: preview and rotation preserve the source look and ownership")
         for cup in 11...14 {
             let look = DrinkCollection.withCup(plain, cup), kind = DrinkCollection.kind(cup)
-            check(LookShop.price("cup\(cup)") == 300 && Sprites.drinkArt(look, .mug) == Sprites.art("Drink\(kind.rawValue)"), "drinks: original drink is paid and previews in its own colours \(cup)")
+            check(LookShop.price("cup\(cup)") == 200 && Sprites.drinkArt(look, .mug) == Sprites.art("Drink\(kind.rawValue)"), "drinks: original drink is paid and previews in its own colours \(cup)")
         }
         for cup in [2, 3, 4, 5, 6, 8, 9, 11, 12, 13, 14] {
             let look = DrinkCollection.withCup(plain, cup)

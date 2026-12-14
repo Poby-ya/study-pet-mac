@@ -32,8 +32,7 @@ final class GiftBox {
             }
         }
         for p in LookShop.parts {for v in 1..<p.count {
-            let title=["tc","hc"].contains(p.key) ? Customization.baseTitle(p.key,v,girl:false) : p.title+" "+String(v)
-            all[p.key+String(v)]=Item(slot:p.key,value:v,title:title)
+            all[p.key+String(v)]=Item(slot:p.key,value:v,title:Customization.baseTitle(p.key,v,girl:false))
         }}
         for i in 11..<Extras.views.count {all["view"+String(i)]=Item(slot:"view",value:i,title:Extras.views[i])}
         for p in AnimalArt.items {all["pet_"+p.slot+String(p.id)]=Item(slot:"pet_"+p.slot,value:p.id,title:p.title,cost:p.price)}

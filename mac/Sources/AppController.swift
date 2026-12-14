@@ -667,7 +667,7 @@ final class AppController: NSObject, NSMenuDelegate {
         panel.informativeText = history.isEmpty ? "아직 받은 선물이 없어요" : "받은 물건은 꾸미기와 별 상점에서 쓸 수 있어요"
         if let received=room?.gifts?.receivedNames,!received.isEmpty {
             let scroll=NSScrollView(frame:NSRect(x:0,y:0,width:370,height:300))
-            scroll.documentView=GiftWindow.grid(received.keys.sorted().compactMap{GiftBox.items[$0]},pet.look,{received[$0.key] ?? ""},{_ in})
+            scroll.documentView=GiftWindow.grid(received.keys.sorted().compactMap{GiftBox.items[$0]},pet.look,pet.myAnimal,{received[$0.key] ?? ""},{_ in})
             scroll.hasVerticalScroller=true;panel.accessoryView=scroll
         }
         panel.runModal()
@@ -1395,7 +1395,7 @@ final class AppController: NSObject, NSMenuDelegate {
     /// (I may be sharing my screen): only the red dot, and a visit to a desk already on screen.
     private func receivePoke(_ poke: Poke) {
         if quitting { return }
-        if poke.message == Self.flowers || poke.message == Self.charm {try? Settings.set("cheer",(poke.message == Self.flowers ? "1:" : "2:")+String(Wardrobe.now+3600))}
+        takeCheer(poke)
         if poke.message == FriendInteractions.updateNotice { updater.check() }
         let side = pet.cellOf(poke.from) // their desk, -1 when they aren't at one
         // The caller as they look in the room, hat and all; a name-only entry (never published) has no look of its own.
@@ -1471,7 +1471,7 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func answerPoke() {
         guard let poke = waitingPoke, !quitting, !invitePromptOpen else { return }
         clearWaitingPoke()
-        if poke.message == Self.flowers || poke.message == Self.charm {try? Settings.set("cheer",(poke.message == Self.flowers ? "1:" : "2:")+String(Wardrobe.now+3600))}
+        takeCheer(poke)
         if poke.message == FriendInteractions.updateNotice { DispatchQueue.main.async { [weak self] in self?.showSettings() }; return }
         if FriendInteractions.isSeatInvite(poke.message) { DispatchQueue.main.async { [weak self] in self?.acceptSeat(poke) }; return }
         invitePromptOpen = true
@@ -2058,82 +2058,54 @@ final class InboxList: NSView {
 }
 
 extension AppController {
-    private static let flowers="꽃다발을 보냈어요!", charm="합격 부적을 보냈어요!"
+    /// What a paid cheer leaves on the friend's desk for an hour, told apart by its message alone (20 letters at most).
+    private static let cheers = ["꽃다발을 보냈어요!", "합격 부적을 보냈어요!", "특별 간식 상자를 보냈어요!"]
+    private static let feasts = ["붕어빵", "귤", "쿠키", "샌드위치"]
+    private func takeCheer(_ poke: Poke) {
+        if let i = Self.cheers.firstIndex(of: poke.message) { try? Settings.set("cheer", "\(i + 1):\(Wardrobe.now + 3600)") }
+    }
     @objc private func starLedger() { Self.showLedger() }
     static func showLedger() {
-        let e=AnimalShop.extra(), m=Extras.minutes
-        let pets=max(0,AnimalShop.spent(Array(AnimalShop.owned()),AnimalShop.treats())-AnimalShop.start().spentBefore)-AnimalShop.petAdjustment()
-        let a=PixelAlert()
-        a.messageText="별 통장    ★ \(PetText.grouped(AnimalShop.balance(m)))"
-        a.informativeText="""
-        공부  +\(m)   ·   놀이·환급 등  +\(e.plus)
-        놀이·기타 차감  −\(e.minus)
-        옷장·교실  −\(LookShop.spent())   ·   펫·간식  −\(pets)
-        선물  −\(GiftBox.spent)   ·   영구 소장  −\(Extras.map(Extras.get("passes")).values.reduce(0,+))
-        상점·소풍·응원 등  −\(Extras.map(Extras.get("expenses")).values.reduce(0,+))
-
-        세부 기록이 없는 이전 거래는 합산했어요.
-        """
-        a.runModal()
+        let book = StarBook.window()
+        NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: book); book.orderOut(nil)
     }
     @objc private func starShop() {
         updateProps()
-        let stars=AnimalShop.balance(studiedMinutes)
-        let tickets=Set(Settings.get("tickets").components(separatedBy:",")).subtracting(Settings.get("usedTickets").components(separatedBy:","))
-        func cost(_ i:Int)->Int { tickets.contains("fx"+String(i+1)) ? 0 : Extras.cost(i) }
-        let a=PixelAlert(), menu=PixelPopUp(frame:NSRect(x:0,y:0,width:325,height:34),pullsDown:false)
-        a.messageText="별 상점    ★ \(PetText.grouped(stars))"
-        for (i,name) in Extras.effects.enumerated() {
-            let period=i<3 ? "이번 공부" : i<6 ? "24시간" : "공부 60분"
-            menu.addItem(withTitle:name+"  ·  "+period+"  ·  "+(cost(i)==0 ? "받은 선물" : "★ "+String(cost(i))))
-        }
-        a.accessoryView=menu
-        a.addButton(withTitle:"선택");a.addButton(withTitle:"취소")
-        guard a.runModal() == .alertFirstButtonReturn else {return}
-        let i=menu.indexOfSelectedItem, b=PixelAlert()
-        guard i>=0 else {return}
-        if i<3 && state == .off {b.messageText="공부를 시작한 뒤 음료를 골라 주세요.";b.runModal();return}
-        if stars<cost(i) {b.messageText="별이 부족해요.";b.runModal();return}
-        b.messageText=Extras.effects[i]+" 사용"
-        b.informativeText="★ \(stars) → ★ \(stars-cost(i))"+(Extras.active(Extras.kind(i))>0 ? "\n현재 사용 중인 같은 종류의 효과가 끝나요." : "")
-        b.addButton(withTitle:"사용");b.addButton(withTitle:"취소")
-        guard b.runModal() == .alertFirstButtonReturn else{return}
-        safely("별 상점") { if try Extras.use(i) {pet.showFeedback(Extras.effects[i]+" 준비 완료!")} }
+        let shop = StarShopWindow(studying: { [weak self] in self?.state != .off }, used: { [weak self] in self?.pet.showFeedback($0) })
+        NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: shop); shop.orderOut(nil)
     }
-    @objc private func friendLooks(_ sender:NSMenuItem) {
-        if let id=sender.representedObject as? String,let m=members.first(where:{$0.id==id}) {openLooks(m.look)}
+    @objc private func friendLooks(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String, let m = members.first(where: { $0.id == id }) { openLooks(m.look) }
     }
-    @objc private func paidCheer(_ sender:NSMenuItem) {
-        guard Extras.held==0,let room else {return}
-        let id=sender.representedObject as? String
-        let targets=id == nil ? room.boardMembers.filter{$0.id != myId && $0.state=="studying" && Room.isHere($0,Room.latest(members))} : members.filter{$0.id==id}
-        let a=PixelAlert()
-        guard !targets.isEmpty else {a.messageText="지금 방에서 공부하는 친구가 없어요.";a.runModal();return}
-        let total=targets.count*(id==nil ? 10 : 50)
-        a.messageText=id==nil ? "한턱 쏘기" : "특급 응원 · 1시간"
-        a.informativeText=targets.map{$0.name}.joined(separator:", ")+"\n\(targets.count)명 · 합계 ★ \(total)"
-        for title in (id==nil ? ["붕어빵","귤","취소"] : ["꽃다발","합격 부적","취소"]) {a.addButton(withTitle:title)}
-        let pick=a.runModal()
-        guard pick == .alertFirstButtonReturn || pick == .alertSecondButtonReturn else{return}
-        guard AnimalShop.balance(studiedMinutes)>=total else{pet.showFeedback("별이 부족해요.");return}
-        let message=id==nil ? (pick == .alertFirstButtonReturn ? "붕어빵 한턱 쏠게요!" : "귤 한턱 쏠게요!") : (pick == .alertFirstButtonReturn ? Self.flowers : Self.charm)
-        var patch=[String:Any](), channel:Room?
+    @objc private func paidCheer(_ sender: NSMenuItem) {
+        guard Extras.held == 0, let room else { return }
+        let id = sender.representedObject as? String
+        let targets = id == nil ? room.boardMembers.filter { $0.id != myId && $0.state == "studying" && Room.isHere($0, Room.latest(members)) } : members.filter { $0.id == id }
+        guard !targets.isEmpty else { PixelAlert.tell("지금 방에서 공부하는 친구가 없어요."); return }
+        let choices = id == nil ? Self.feasts : ["꽃다발", "합격 부적", "특별 간식 상자"]
+        let total = targets.count * (id == nil ? 10 : 50), stars = AnimalShop.balance(studiedMinutes)
+        let bill = "\n\(targets.count)명 · 합계 ★ \(PetText.grouped(total))  (★ \(PetText.grouped(stars)) → ★ \(PetText.grouped(max(0, stars - total))))"
+        let pick = PixelAlert.ask(id == nil ? "한턱 쏘기" : "특급 응원 · 1시간", targets.map { $0.name }.joined(separator: ", ") + bill, choices + ["취소"])
+        guard choices.indices.contains(pick) else { return }
+        guard AnimalShop.balance(studiedMinutes) >= total else { PixelAlert.tell("별이 부족해요."); return }
+        let message = id == nil ? choices[pick] + " 한턱 쏠게요!" : Self.cheers[pick]
+        var patch = [String: Any](), channel: Room?
         for m in targets {
-            guard let c=room.channel(of:m.id) else{return}
-            channel=c
-            let sent:[String:Any]=["from":myId,"name":nickname,"look":pet.look.girl ? "girl" : "boy","style":pet.look.code,"message":message,"at":Room.serverTime]
-            patch["rooms/\(c.channelId)/pokes/\(m.id)"]=sent
+            guard let c = room.channel(of: m.id) else { PixelAlert.tell("방 연결을 확인해 주세요."); return }
+            channel = c
+            let sent: [String: Any] = ["from": myId, "name": nickname, "look": pet.look.girl ? "girl" : "boy", "style": pet.look.code, "message": message, "at": Room.serverTime]
+            patch["rooms/\(c.channelId)/pokes/\(m.id)"] = sent
         }
-        guard let channel else{return}
-        Extras.held=total
+        guard let channel else { return }
+        Extras.held = total
         Task { @MainActor in
-            defer {Extras.held=0}
+            defer { Extras.held = 0 }
             do {
                 try await channel.patchTree(patch)
-                Extras.held=0
-                if try Extras.spend("cheer",total) {self.pet.showFeedback("\(targets.count)명에게 보냈어요!")}
-                else {self.pet.showFeedback("잔액이 바뀌어 결제하지 못했어요.")}
-            } catch {self.pet.showFeedback("전송 또는 결제를 확인하지 못했어요.")}
+                Extras.held = 0
+                if try Extras.spend("cheer", total) { self.pet.showFeedback("\(targets.count)명에게 보냈어요!") }
+                else { PixelAlert.tell("전송했지만 잔액이 바뀌어 결제하지 못했어요.") }
+            } catch { PixelAlert.tell("전송 또는 결제를 확인하지 못했어요.\n" + error.localizedDescription) }
         }
     }
 }

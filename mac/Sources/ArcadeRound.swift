@@ -42,6 +42,46 @@ final class ArcadeStats {
     }
 }
 
+/// The things on the shelves in 이상한 교실 찾기: the desk's and the room's own designs, one kind to a place (Windows: SpotShelf).
+enum SpotShelf {
+    private static let places = ["wallLeft","board","wall","hangingPlant","lamp","bagShape","prop","cup","prop"]
+    private static let arts: [[(id: Int, grid: [String])]] = places.map { key in
+        Customization.categories.first { $0.key == key }!.art.compactMap { art in
+            let grid = Customization.grid(art)
+            guard let id = art["id"] as? Int, let top = grid.first, grid.count <= 30, top.count <= 32 else { return nil }
+            return (id,grid)
+        }.sorted { $0.id < $1.id }
+    }
+    static func size(_ place: Int) -> Int { arts[place].count }
+    /// What I have put up myself, -1 where there is nothing of mine.
+    static func mine(_ c: Customization?) -> [Int] {
+        places.enumerated().map { i,key in
+            guard let c, c.worn(key) != nil, i != 8 else { return -1 }
+            return arts[i].firstIndex { $0.id == c.value(key) } ?? -1
+        }
+    }
+    /// A code is the design, plus 100 for its main colour changed or 200 for a small part's.
+    static func grid(_ place: Int,_ code: Int) -> [String] {
+        var grid = arts[place][code % 100].grid
+        if places[place] == "bagShape" { grid = grid.map { $0.replacingOccurrences(of:"M",with:"z").replacingOccurrences(of:"H",with:"i") } }
+        if code < 100 { return grid }
+        var counts = [UInt8:Int]()
+        for row in grid { for c in row.utf8 where c != 46 && c != 107 { counts[c,default:0] += 1 } } // all but "." and the outline "k"
+        let inks = counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        let least = max(4,counts.values.reduce(0,+) / 12)
+        let from = code < 200 ? inks[0].key : inks.last { $0.value >= least || $0.key == inks[0].key }!.key
+        let to = Array("rpzgtQyw".utf8).max { far(from,$0) < far(from,$1) }!
+        return grid.map { String(decoding:$0.utf8.map { $0 == from ? to : $0 },as:UTF8.self) }
+    }
+    private static func far(_ a: UInt8,_ b: UInt8) -> Int {
+        func parts(_ c: UInt8) -> [Int] {
+            let ink = Sprites.palette[Character(UnicodeScalar(c))]?.usingColorSpace(.sRGB) ?? .black
+            return [ink.redComponent,ink.greenComponent,ink.blueComponent].map { Int(($0*255).rounded()) }
+        }
+        return zip(parts(a),parts(b)).reduce(0) { $0 + ($1.0-$1.1)*($1.0-$1.1) }
+    }
+}
+
 final class ArcadeRound {
     let kind: String, seconds: Int
     var cells = [Int](repeating:0,count:25), solution = [Int](repeating:0,count:25)
@@ -58,7 +98,7 @@ final class ArcadeRound {
         state = state &* 1664525 &+ 1013904223
         return Int(state >> 8) % max
     }
-    init(_ kind: String,_ seed: UInt64,_ level: Int,_ region: Int) {
+    init(_ kind: String,_ seed: UInt64,_ level: Int,_ region: Int,_ mine: [Int]? = nil) {
         self.kind = kind
         state = region >= 0 ? UInt32(8003 + 71 * region + 1009 * level) : UInt32(truncatingIfNeeded:seed)
         seconds = kind == "delivery" ? 0 : max(10,28 - 2 * level)
@@ -70,15 +110,24 @@ final class ArcadeRound {
                 if level >= 2 { order.append(menu[roll(menu.count)]) }
             }
         } else if kind == "spot" {
-            for i in 0..<9 { before[i] = roll(12)+1; after[i] = before[i] }
+            // Another design at first, then the same one in another colour, then only a small part of it.
+            for i in 0..<9 {
+                let n = roll(SpotShelf.size(i))
+                before[i] = mine.map { $0[i] >= 0 ? $0[i] : n } ?? n; after[i] = before[i]
+            }
             for _ in 0..<count {
-                var i = roll(9)
-                while before[i] != after[i] { i = roll(9) }
-                after[i] = (before[i]+roll(11))%12+1
+                var n = roll(9)
+                while before[n] != after[n] { n = roll(9) }
+                let size = SpotShelf.size(n), other = (before[n] + 1 + roll(size-1)) % size
+                after[n] = level < 2 ? other : before[n] + (level < 4 ? 100 : 200)
             }
         } else {
-            // Randomized DFS creates a simple, guaranteed-solvable route.
-            var path = [0], seen: Set<Int> = [0]
+            // From the fourth round the road crosses itself once or more: walk until one that does arrives.
+            var path = [Int](), go = 0
+            while level >= 3 && go < 400 && !(path.last == 24 && Set(path).count < path.count) { path = crossing(); go += 1 }
+            if !(path.last == 24 && Set(path).count < path.count) { path = [0] }
+            // A randomized depth-first walk avoids intersections and never strands a parcel.
+            var seen: Set<Int> = [0]
             while let i = path.last, i != 24 {
                 var choices = [Int]()
                 for d in offset {
@@ -89,9 +138,14 @@ final class ArcadeRound {
                 else { let next = choices[roll(choices.count)]; seen.insert(next); path.append(next) }
             }
             count = min(3,level)
-            for j in 0..<count { stops.insert(path[(j+1)*(path.count-1)/(count+1)]) }
+            for j in 0..<count {
+                var at = (j+1)*(path.count-1)/(count+1)
+                while stops.contains(path[at]) || path.firstIndex(of:path[at]) != path.lastIndex(of:path[at]) { at += 1 }
+                stops.insert(path[at])
+            }
             for i in 0..<25 {
                 let k = path.firstIndex(of:i) ?? -1
+                if k >= 0 && k != path.lastIndex(of:i) { solution[i] = 15; cells[i] = 15; continue }
                 let a = k < 0 ? roll(4) : k == 0 ? 3 : offset.firstIndex(of:path[k-1]-i)!
                 let b = k < 0 ? (a+1+roll(3))%4 : i == 24 ? 1 : offset.firstIndex(of:path[k+1]-i)!
                 solution[i] = (1<<a)|(1<<b); cells[i] = solution[i]
@@ -102,6 +156,25 @@ final class ArcadeRound {
             if trace() { turn(path[1]); _ = trace() }
         }
     }
+    /// A walk that may go straight over its own straight road; it ends at the house or wherever it got stuck.
+    private func crossing() -> [Int] {
+        var path = [0]
+        while let i = path.last, i != 24 {
+            var next = [Int]()
+            for d in 0..<4 {
+                let n = i+offset[d]
+                if n < 0 || n > 24 || abs(n%5-i%5) > 1 { continue }
+                guard let k = path.firstIndex(of:n) else { next.append(d); continue }
+                let over = n+offset[d]
+                if k > 0 && k == path.lastIndex(of:n) && k < path.count-1 && path[k+1]-n == n-path[k-1] && abs(path[k+1]-n) != abs(offset[d])
+                    && over >= 0 && over < 25 && abs(over%5-n%5) <= 1 && !path.contains(over) { next.append(d) }
+            }
+            if next.isEmpty { break }
+            let go = offset[next[roll(next.count)]], cross = path.contains(i+go)
+            path.append(i+go); if cross { path.append(i+2*go) }
+        }
+        return path
+    }
     private func turn(_ i: Int) {
         func rotate(_ b: Int) -> Int { ((b<<1)&15)|(b>>3) }
         cells[i] = rotate(cells[i]); oneWay[i] = rotate(oneWay[i])
@@ -109,8 +182,10 @@ final class ArcadeRound {
     private func trace() -> Bool {
         trail.removeAll()
         var next = 0, entry = 3
-        while next >= 0 && next < 25 && !trail.contains(next) {
-            let exit = cells[next] ^ (1<<entry)
+        // A crossroads is passed once each way, so its two roads count apart.
+        var passed = Set<Int>()
+        while next >= 0 && next < 25 && passed.insert(cells[next] == 15 ? 25+next+25*(entry%2) : next).inserted {
+            let exit = cells[next] == 15 ? 1<<((entry+2)%4) : cells[next] ^ (1<<entry)
             if (cells[next] & (1<<entry)) == 0 || oneWay[next] != 0 && oneWay[next] != exit { break }
             trail.insert(next)
             if next == 24 { return exit == 2 && stops.isSubset(of:trail) }
@@ -122,7 +197,7 @@ final class ArcadeRound {
     }
     func press(_ i: Int) -> Int {
         if kind == "delivery" {
-            if i == 0 || i == 24 { return 0 }
+            if i == 0 || i == 24 || cells[i] == 15 { return 0 }
             moves += 1; turn(i); return trace() ? 1 : 0
         }
         if kind == "cafe" {

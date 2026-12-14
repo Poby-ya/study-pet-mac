@@ -24,10 +24,12 @@ struct Animal {
         if forDesk { return Self.slots.firstIndex(of: slot).map { desk[$0] } ?? 0 }
         switch slot { case "hat": return hat; case "neck": return neck; case "bed": return bed; case "bowl": return bowl; case "house": return house; default: return Self.decorSlots.firstIndex(of: slot).map { room[$0] } ?? 0 }
     }
+    func wears(_ slot: String, _ id: Int) -> Bool { slot == "terrace" && id > 0 ? wear(slot) >> id & 1 != 0 : wear(slot) == id }
     func with(_ slot: String, _ id: Int, desk forDesk: Bool = false) -> Animal {
         var copy = self
         if forDesk { if let i = Self.slots.firstIndex(of: slot) { copy.desk[i] = id }; return copy }
-        if let r = Self.decorSlots.firstIndex(of: slot) { copy.room[r] = id; return copy }
+        // The terrace holds several things at once: its room value is a set of bits, and a thing placed twice is put away.
+        if let r = Self.decorSlots.firstIndex(of: slot) { copy.room[r] = slot == "terrace" && id > 0 ? copy.room[r] ^ (1 << id) : id; return copy }
         switch slot { case "hat": copy.hat = id; case "neck": copy.neck = id; case "bed": copy.bed = id; case "bowl": copy.bowl = id; case "house": copy.house = id; default: break }
         return copy
     }
@@ -455,6 +457,7 @@ enum AnimalShop {
             let p = play(), newFlags = (p.flags | flags) + (1 << bit)
             change = ("animalPlay", "\(p.day):\(p.earned + stars):\(p.used):\(newFlags)")
         }
+        Extras.log(!game.isEmpty ? "game" : flags & drew != 0 ? "draw" : "homework", stars)
         if !game.isEmpty && stars > 0 {
             try Settings.setMany(change,extraWith(stars,0),ArcadeStats().win(game,wins(game)+1))
         } else { try Settings.setMany(change,extraWith(stars,0)) }
@@ -518,6 +521,7 @@ enum AnimalShop {
         let row = "\(p.day):\(n(1) + (start ? 1 : 0)):\(n(2) + credit):\(n(3) + debit):\(max(n(4), credit))"
         let history = ("animalBets", ([row] + rows.filter { $0 != today }.prefix(6)).joined(separator: "|"))
         try Settings.setMany(history, extraWith(credit, debit))
+        Extras.log("betwin", credit); Extras.log("betloss", debit)
     }
 
     static let boxPrice = 200
@@ -537,7 +541,8 @@ enum AnimalShop {
     /// what this version can't draw is none.
     static func room() -> [Int] {
         let saved = Settings.get("animalRoom").split(separator: ",", omittingEmptySubsequences: false).map { Int($0) ?? 0 }
-        return Animal.decorSlots.enumerated().map { i, slot in i < saved.count && AnimalArt.item(slot, saved[i]) != nil ? saved[i] : 0 }
+        let outdoor = AnimalArt.items.filter { $0.slot == "terrace" }.reduce(0) { $0 | 1 << $1.id }
+        return Animal.decorSlots.enumerated().map { i, slot in i >= saved.count ? 0 : slot == "terrace" ? saved[i] & outdoor : AnimalArt.item(slot, saved[i]) != nil ? saved[i] : 0 }
     }
     /// My pet as the pet room knows it: with the room's look.
     static func mine(_ key: String = "animal") -> Animal? {

@@ -4,7 +4,7 @@ enum Extras {
     static var changed: (() -> Void)?
     static func get(_ key:String) -> String { Settings.get(key) }
     static func set(_ key:String,_ value:String) throws { try Settings.set(key,value); changed?() }
-    static let fields = "arcadeStats jumpSkin album tour views wishes passes expenses costs petCosts petGifts scent aura tickets usedTickets".split(separator:" ").map(String.init)
+    static let fields = "arcadeStats jumpSkin album tour views wishes passes expenses costs petCosts petGifts scent aura tickets usedTickets ledger".split(separator:" ").map(String.init)
     static func map(_ text:String) -> [String:Int] {
         var m=[String:Int]()
         for row in text.split(separator:",") { let f=row.split(separator:":"); if f.count==2,let n=Int(f[1]),n>=0 { m[String(f[0])]=n } }
@@ -12,6 +12,24 @@ enum Extras {
     }
     static func pack(_ m:[String:Int]) -> String { m.keys.sorted().map { $0+":"+String(m[$0]!) }.joined(separator:",") }
     static func merge(_ a:String,_ b:String) -> String { pack(map(a).merging(map(b),uniquingKeysWith:max)) }
+    /// One profile value from two devices: receipts and prints keep the larger count, lists keep every entry, the rest is the newer one.
+    static func join(_ field:String,_ old:String,_ now:String) -> String {
+        if ["passes","expenses","costs","petCosts","album","ledger"].contains(field) { return merge(old,now) }
+        guard ["tickets","usedTickets","petGifts"].contains(field) else { return now }
+        var seen=Set<String>()
+        return (old.split(separator:",")+now.split(separator:",")).map(String.init).filter { seen.insert($0).inserted }.joined(separator:",")
+    }
+    /// What each kind of trade came to, for the star book alone (the balance never reads it): "device-kind:stars".
+    static func log(_ kind:String,_ stars:Int) {
+        if stars<=0 || AnimalShop.unlimited { return }
+        let id=device();var m=map(get("ledger"));m[id+"-"+kind,default:0] += stars
+        try? Settings.setMany(("ledger",pack(m)),("shopDevice",id))
+    }
+    static func logged(_ kind:String) -> Int { map(get("ledger")).filter { $0.key.hasSuffix("-"+kind) }.values.reduce(0,+) }
+    private static func device() -> String {
+        let id=get("shopDevice")
+        return id.isEmpty ? String(UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased().prefix(16)) : id
+    }
     static var total:Int { held + map(get("passes")).values.reduce(0,+) + map(get("expenses")).values.reduce(0,+) }
     static func owns(_ key:String) -> Bool { map(get("passes"))[key] != nil }
     @discardableResult static func buy(_ key:String,_ price:Int,_ minutes:Int) throws -> Bool {
@@ -21,8 +39,7 @@ enum Extras {
     }
     @discardableResult static func spend(_ category:String,_ price:Int,_ changes:[(String,String)] = []) throws -> Bool {
         guard price>=0, AnimalShop.balance(minutes)>=price else {return false}
-        var id=get("shopDevice")
-        if id.isEmpty { id=String(UUID().uuidString.replacingOccurrences(of:"-",with:"").prefix(16)) }
+        let id=device()
         var m=map(get("expenses"));m[id+"-"+category,default:0] += AnimalShop.unlimited ? 0 : price
         try Settings.setMany(changes:changes+[("expenses",pack(m)),("shopDevice",id)])
         changed?();return true
@@ -31,6 +48,15 @@ enum Extras {
         let a=get(key).split(separator:":")
         guard a.count==2,let n=Int(a[0]),let end=Int(a[1]),end > (key=="aura" ? minutes : Wardrobe.now) else {return 0}
         return n
+    }
+    /// How long what is in use still lasts. An aura counts studied minutes, so it waits while the timer does.
+    static func left(_ key:String) -> String {
+        if active(key)==0 { return "" }
+        if key=="drink" { return "이번 공부 동안" }
+        let until=Int(get(key).split(separator:":")[1]) ?? 0
+        if key=="aura" { return "공부 \(until-minutes)분 남음" }
+        let left=max(1,(until-Wardrobe.now+59)/60)
+        return left>=60 ? "\(left/60)시간 \(left%60)분 남음" : "\(left)분 남음"
     }
     static func kind(_ i:Int) -> String { i<3 ? "drink" : i<6 ? "scent" : "aura" }
     static func cost(_ i:Int) -> Int { i<3 ? 40 : i<6 ? 80 : 30 }

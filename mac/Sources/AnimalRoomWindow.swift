@@ -281,7 +281,11 @@ final class AnimalStage: NSView {
         let stationary = box
         // The room's window hangs right of the pet, under the corner badge.
         windowRect = NSRect(x: min(w - size * 0.38 - 12, box.maxX + size * 0.10), y: floorY * 0.22, width: size * 0.38, height: size * 0.38)
-        if terrace && decor[7] != 0 { AnimalPortrait.drawIcon("terrace",decor[7],box:NSRect(x:w*0.04,y:floorY-size*0.52,width:size*0.55,height:size*0.57),stand:true) }
+        // Outdoor things stand along the fence, clear of one pet in the middle or two at the sides.
+        if terrace { for item in AnimalArt.items where item.slot == "terrace" && decor[7] >> item.id & 1 != 0 {
+            let side = size * 0.46
+            AnimalPortrait.drawIcon("terrace", item.id, box: NSRect(x: w * PetTrips.spots[companion == nil ? 0 : 1][(item.id - 1) % 5] - side / 2, y: floorY + size * 0.05 - side, width: side, height: side), stand: true)
+        } }
         if !terrace && decor[6] != 0 { AnimalPortrait.drawIcon("rug",decor[6],box:NSRect(x:w*0.05,y:stationary.maxY-size*0.21,width:w*0.9,height:size*0.29)) }
         if !terrace && decor[2] != 0 { AnimalPortrait.drawIcon("win", decor[2], box: windowRect) }
         // Furniture stands on the floor behind the pet, left of it (Windows: the same spot; the name tag stays in front).
@@ -686,7 +690,7 @@ final class AnimalCell: NSView {
             PetText.star(at: NSPoint(x: 12, y: 12), radius: 5)
         }
         let icon = NSRect(x: 8, y: 8, width: bounds.width - 16, height: bounds.height - 56)
-        if let pet, slot=="album" { PetTrips.draw(icon,pet,id) }
+        if let pet, slot=="album" { PetTrips.draw(icon,pet,id,shadow:dim) }
         else if let pet {
             AnimalPortrait.draw(pet, mood: "idle", t: 1.5, since: 99, box: NSRect(x: icon.minX + (icon.width - icon.height) / 2, y: icon.minY, width: icon.height, height: icon.height), bowlOut: false, twinkle: false)
         } else if slot == "wall" || slot == "floor" {
@@ -1081,10 +1085,13 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             place(button)
         }
         if !decor { place(outfitTools(slots,owned)) }
-        let filter=PixelPopUp(frame:NSRect(x:0,y:0,width:132,height:30),pullsDown:false)
-        filter.addItems(withTitles:["전체 테마"] + Extras.themes)
-        filter.selectItem(at:collection);filter.target=self;filter.action=#selector(changeCollection(_:))
-        place(filter)
+        // 펫 코디 keeps the themes in 코디 도구 until one is chosen: few buttons at first (user, 2026-12-07).
+        if decor || collection != 0 {
+            let button = ClosureButton((collection == 0 ? "전체 테마" : Extras.themes[collection-1]) + " ▾") {}
+            button.state = collection != 0 ? .on : .off
+            button.runFromButton { [weak self] sender in if let self { PixelTheme.showMenu(self.themeMenu(),below:sender) } }
+            place(button)
+        }
         if let sibling = AnimalShop.mine(secondSelected ? "animal" : "animal2") {
             let button = ClosureButton(secondSelected ? "첫째 펫으로" : "둘째 펫으로") { [weak self] in self?.selectCompanion() }
             button.toolTip = (sibling.name.isEmpty ? sibling.fullTitle : sibling.name) + " 꾸미기"
@@ -1125,13 +1132,13 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         for item in items {
             let have = owned.contains(s + String(item.id)), on = trying?.slot == s && trying?.id == item.id
             let cell = AnimalCell(); cell.slot = s; cell.id = item.id; cell.caption = item.title
-            cell.selected = worn == item.id; cell.tick = worn == item.id; cell.trying = on; cell.sparkle = item.sparkle
-            cell.note = worn == item.id ? (decor ? "쓰는 중" : "착용 중") : on ? "미리보기" : have ? "보유" : "\(AnimalShop.star) \(PetText.grouped(item.price))"
+            cell.selected = a.wears(s, item.id); cell.tick = cell.selected; cell.trying = on; cell.sparkle = item.sparkle
+            cell.note = cell.selected ? (decor ? "쓰는 중" : "착용 중") : on ? "미리보기" : have ? "보유" : "\(AnimalShop.star) \(PetText.grouped(item.price))"
             cell.clicked = { [unowned self] in if have { self.wear(s, item.id) } else { self.trying = on ? nil : (s, item.id) } }
             place(cell)
         }
         guard let t = trying, let tried = AnimalArt.item(t.slot, t.id) else {
-            status.stringValue = decor ? "방 꾸미기는 내 펫 방에서 보여요" : slot == "house" ? "집은 큰 펫 방에서 보여요" : ""
+            status.stringValue = slot == "terrace" ? "여러 개를 함께 놓을 수 있어요. 다시 누르면 치워요." : decor ? "방 꾸미기는 내 펫 방에서 보여요" : slot == "house" ? "집은 큰 펫 방에서 보여요" : ""
             return
         }
         buy.isHidden = false; other.isHidden = false; other.title = "원래 옷으로"; other.isEnabled = true
@@ -1161,13 +1168,14 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             self.store { try Settings.set("animalLocks", next.joined(separator: ",")) }
             self.rebuild()
         })
+        let themes = NSMenuItem(title:"테마로 고르기",action:nil,keyEquivalent:""); themes.submenu = themeMenu(); menu.addItem(themes)
         let button = ClosureButton("코디 도구 ▾") {}
         button.runFromButton { sender in PixelTheme.showMenu(menu,below:sender) }
         return button
     }
 
     private func wear(_ s: String, _ id: Int) {
-        if let a = self.current, a.wear(s) != id { save(a.with(s, id)); stage.happy() }
+        if let a = self.current, (s == "terrace" ? a.wear(s) != 0 || id != 0 : a.wear(s) != id) { save(a.with(s, id)); stage.happy() }
         trying = nil
     }
     private static func wait(_ stars: Int) -> String { stars < 60 ? "\(stars)분" : "\(Int((Double(stars) / 60).rounded(.up)))시간" }
@@ -1224,8 +1232,12 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private func price(_ t: (slot: String, id: Int)) -> Int {
         t.slot == "treat" ? AnimalArt.treat(t.id)?.price ?? 0 : AnimalArt.item(t.slot, t.id)?.price ?? 0
     }
-    @objc private func changeCollection(_ sender:NSPopUpButton) {
-        collection=max(0,sender.indexOfSelectedItem);trying=nil
+    private func themeMenu() -> NSMenu {
+        let menu = NSMenu(); menu.autoenablesItems = false
+        for (i,title) in (["전체 테마"] + Extras.themes).enumerated() {
+            menu.addItem(ClosureMenuItem(title,on:i == collection) { [weak self] in self?.collection = i; self?.trying = nil })
+        }
+        return menu
     }
     @objc private func buyNow() {
         if trying?.slot=="terrace" && !Extras.owns("terrace") { return }
@@ -2269,7 +2281,7 @@ final class AnimalGame: NSView {
         cards = (faces + faces).shuffled(using: &dice); matched = [Bool](repeating: false, count: cards.count)
         self.region = region
         previousBest = max(wins,ArcadeStats().best(kind))
-        if ["delivery","spot","cafe"].contains(kind) { round = ArcadeRound(kind,dice.next(),wins,region) }
+        if ["delivery","spot","cafe"].contains(kind) { round = ArcadeRound(kind,dice.next(),wins,region,SpotShelf.mine(ArcadeRound.mine)) }
         if kind == "catch" { planDrops() }
         if kind == "memory" || kind == "jump" { planArcade() }
     }
@@ -2548,10 +2560,11 @@ private extension AnimalRoomWindow {
             for i in (special ? 32..<48 : 0..<32) {
                 let design=album[PetTrips.key(a.kind,i)] ?? 0
                 let cell=AnimalCell()
+                let animal=Animal(kind:a.kind,design:AnimalArt.kinds[a.kind].designs.indices.contains(design-1) ? design-1 : 0)
+                cell.id=i;cell.pet=animal
                 cell.slot="album";cell.caption=PetTrips.title(i);cell.note=PetTrips.detail(i)
                 if design>0 {
-                    let animal=Animal(kind:a.kind,design:AnimalArt.kinds[a.kind].designs.indices.contains(design-1) ? design-1 : 0)
-                    cell.id=i;cell.tick=true;cell.pet=animal
+                    cell.tick=true
                     cell.clicked={ PetTrips.save(animal,i) }
                 } else { cell.dim=true }
                 place(cell)

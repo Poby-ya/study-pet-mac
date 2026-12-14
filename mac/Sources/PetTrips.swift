@@ -51,8 +51,23 @@ enum PetTrips {
         Extras.changed?()
         return labels.joined(separator:" · ")+" 사진을 받았어요!"
     }
-    static func draw(_ rect:NSRect,_ a:Animal,_ i:Int) {
+    /// Where the five outdoor things stand, as shares of the stage's width: with one pet, with two.
+    static let spots:[[CGFloat]] = [[0.08,0.22,0.79,0.67,0.93],[0.07,0.42,0.57,0.50,0.94]]
+
+    static func draw(_ rect:NSRect,_ a:Animal,_ i:Int,shadow:Bool=false) {
         guard let g=NSGraphicsContext.current?.cgContext else { return }
+        // A picture not found yet shows only the shape of what is in it.
+        if shadow {
+            g.saveGState();g.beginTransparencyLayer(in:rect,auxiliaryInfo:nil)
+            figures(g,rect,a,i)
+            g.setBlendMode(.sourceAtop);Sprites.color(0xD4C4AB).setFill();g.fill(rect)
+            g.endTransparencyLayer();g.restoreGState()
+            return
+        }
+        scene(g,rect,i)
+        figures(g,rect,a,i)
+    }
+    private static func scene(_ g:CGContext,_ rect:NSRect,_ i:Int) {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         rect.clip()
@@ -63,6 +78,14 @@ enum PetTrips {
         Sprites.drawWindow(96,64,sky:sky,season:seasons[d],left:0,top:0,scale:1,scene:views[d],drift:i*3)
         if d>=8 { Sprites.drawWeather(96,64,weather:d-8,kind:0,phase:0,t:1,left:0,top:0,scale:1) }
         if d==10 { Sprites.drawParticles(96,64,sky:sky,season:3,t:1,left:0,top:0,scale:1) }
+    }
+    private static func figures(_ g:CGContext,_ rect:NSRect,_ a:Animal,_ i:Int) {
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        rect.clip()
+        g.translateBy(x:rect.minX,y:rect.minY)
+        g.scaleBy(x:rect.width/96,y:rect.height/64)
+        let d=i/4,k=i%4
         var pet=Animal(kind:a.kind,design:a.design,hat:hats[d],neck:necks[d],bed:beds[d])
         if d==4 { pet.house=16 }
         if d==7 { pet.house=18 }
