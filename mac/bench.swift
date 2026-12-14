@@ -2,13 +2,28 @@ import AppKit
 
 /// How much processor time five studying desks take (build.yml's "Compare CPU" builds this into the last release and into this one).
 enum Bench {
+    /// What a view on this window draws into: pixels a point, and whether it is a plain bitmap.
+    private final class Probe: NSView {
+        var told = false
+        override func draw(_ dirtyRect: NSRect) {
+            if told { return }
+            told = true
+            let cg = NSGraphicsContext.current!.cgContext, to = cg.userSpaceToDeviceSpaceTransform
+            print("context: bits \(cg.bitsPerPixel), to device \(to), backing \(convertToBacking(NSSize(width: 1, height: 1))), window space \(window?.colorSpace?.localizedName ?? "-")")
+        }
+    }
+    private static func cpu() -> Double {
+        var u = rusage(); getrusage(RUSAGE_SELF, &u)
+        return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
+    }
     static func run() -> Int32 {
         Records.folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("studypet-bench-\(getpid())")
         try? FileManager.default.createDirectory(at: Records.folder, withIntermediateDirectories: true)
         let pet = PetWindow()
         var sim = 0.0
         let start = Date(timeIntervalSince1970: 1_796_620_200)
-        pet.clock = { start.addingTimeInterval(sim) }
+        let live = CommandLine.arguments.contains("--live")
+        if !live { pet.clock = { start.addingTimeInterval(sim) } }
         pet.myName = { "지우" }
         pet.bubbleText = { "영어\n23분째 공부 중" }
         pet.board = { ("공부 중 4 · 쉬는 중 1", ["민지 · 수학 · 32분", "서연 · 영어 · 1시간", "하린 · 과학 · 12분", "준혁 · 국어 · 5분"]) }
@@ -21,16 +36,27 @@ enum Bench {
             seat.id = "f\(cell)"
             pet.cells[cell] = { seat }
         }
+        if live { // the real window with its own timer
+            NSApp.finishLaunching()
+            pet.setMood(.studying)
+            pet.contentView!.addSubview(Probe(frame: NSRect(x: 0, y: 0, width: 1, height: 1)))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 8))
+            for round in 0..<3 {
+                let before = cpu()
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 20))
+                print(String(format: "live %d: %.0f ms = %.2f%% of a core over 20 s, visible %d", round, (cpu() - before) * 1000, (cpu() - before) * 5, pet.occlusionState.contains(.visible) ? 1 : 0))
+            }
+            let shot = Process(); shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            shot.arguments = ["-x", "-o", "-l\(pet.windowNumber)", CommandLine.arguments[2]]
+            try? shot.run(); shot.waitUntilExit()
+            return 0
+        }
         pet.preview(.studying, frame: 8)
         let size = pet.canvasSize
         // Twice the points, as a Retina screen has.
         let cg = CGContext(data: nil, width: Int(size.width * 2), height: Int(size.height * 2), bitsPerComponent: 8, bytesPerRow: 0,
                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         cg.translateBy(x: 0, y: size.height * 2); cg.scaleBy(x: 2, y: -2)
-        func cpu() -> Double {
-            var u = rusage(); getrusage(RUSAGE_SELF, &u)
-            return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
-        }
         for round in 0..<4 {
             sim = 0
             var frames = 0

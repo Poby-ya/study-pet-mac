@@ -52,6 +52,8 @@ jobs:
             codesign --force --sign - bench/$v/StudyPet.app
           done
           for v in old new old new; do echo "== $v"; bench/$v/StudyPet.app/Contents/MacOS/StudyPet --bench "$PWD/selftest/bench-$v.png"; done | tee selftest/bench.txt
+          for v in old new old new; do echo "== live $v"; bench/$v/StudyPet.app/Contents/MacOS/StudyPet --bench "$PWD/selftest/live-$v.png" --live; done | tee -a selftest/bench.txt
+          bench/new/StudyPet.app/Contents/MacOS/StudyPet --bench > /dev/null & sleep 2; sample $! 8 -file selftest/sample.txt > /dev/null; wait
       - name: Install and update the local build
         run: |
           python3 -m http.server 18798 --bind 127.0.0.1 --directory mac/build > install-http.log 2>&1 &

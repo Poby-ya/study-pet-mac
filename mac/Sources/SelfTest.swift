@@ -79,6 +79,15 @@ enum SelfTest {
         pet.preview(.studying, frame: 0)
         save(render(pet.canvasSize) { pet.paint() }, out, "classroom-5x1.png")
         check(pet.canvasSize.height == oneRow && pet.frame.width <= (NSScreen.main?.visibleFrame.width ?? 10000) + 1, "classroom: 5×1 is one row and fits the screen")
+        do { // the second frame on copies the bubbles and nameplates instead of painting them again (Windows: "a copied frame")
+            func frame() -> NSBitmapImageRep { pet.preview(.studying, frame: 4000); return render(pet.canvasSize) { pet.paint() } }
+            let first = frame(), second = frame(), third = frame()
+            var worst = 0
+            let a = first.bitmapData!, b = third.bitmapData!, c = second.bitmapData!
+            for i in 0..<first.bytesPerRow * first.pixelsHigh { worst = max(worst, abs(Int(a[i]) - Int(b[i])), abs(Int(a[i]) - Int(c[i]))) }
+            check(worst <= 6, "classroom: a copied frame looks like a painted one (off by \(worst))")
+            if worst > 6 { save(first, out, "copied-1.png"); save(third, out, "copied-3.png") }
+        }
         seat(3, 2, [0, 1, 2, 3, 9, 4])
         pet.preview(.studying, frame: 0)
         save(render(pet.canvasSize) { pet.paint() }, out, "classroom-3x2.png")

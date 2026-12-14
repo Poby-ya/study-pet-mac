@@ -91,7 +91,6 @@ final class PetWindow: NSPanel {
     private var transitionFrom = Sprites.Pose.writeA
     private var blends: [Int: PoseBlend] = [:]
     private func blendOf(_ seat: Int) -> PoseBlend { if let blend = blends[seat] { return blend }; let blend = PoseBlend(); blends[seat] = blend; return blend }
-    private var roomImage: NSImage?
     private var roomKey = ""
     private var subjectChangedAt = -100.0
     private var animating = true
@@ -688,6 +687,8 @@ final class PetWindow: NSPanel {
     /// Draws one frame into the current (flipped) graphics context.
     func paint() {
         rowShift = 0
+        painted += 1
+        if painted % 40 == 0 { stamps = stamps.filter { painted - $0.value.used < 40 } }
         if let board = board() { drawRoom(board.title, board.lines) } else { windowGlass = .zero }
 
         // Who is at each desk this frame: friends going and coming back, resting, worrying me after ten minutes.
@@ -1064,6 +1065,56 @@ final class PetWindow: NSPanel {
     private func drawBubble(_ text: String, cx: CGFloat, tipY: CGFloat, maxWidth: CGFloat, fill: NSColor, below: Bool = false, shape: String = "") -> CGFloat {
         lastBubble = .zero
         if text.isEmpty { return tipY }
+        let key: [AnyHashable] = ["bubble", text, cx, tipY, maxWidth, fill, below, shape, textFactor, canvasSize.width]
+        stamped(key, area: lastBubble.union(NSRect(x: cx, y: tipY, width: 1, height: 1)).insetBy(dx: -16, dy: -16)) {
+            paintBubble(text, cx: cx, tipY: tipY, maxWidth: maxWidth, fill: fill, below: below, shape: shape)
+        }
+        if lastBubble == .zero { lastBubble = stamps[key]?.bubble ?? .zero } else { stamps[key]?.bubble = lastBubble }
+        return below ? lastBubble.maxY : lastBubble.minY
+    }
+
+    /// What looks the same frame after frame (the classroom, a bubble, a nameplate) is painted once and then copied, a pixel for
+    /// a pixel (Windows: Stamped). Only from the second frame on, unless `atOnce`: a picture that keeps moving is never worth keeping.
+    private struct Stamp { var area: NSRect, used: Int, image: CGImage?, at = CGRect.zero, to = CGAffineTransform.identity, bubble = NSRect.zero }
+    private var stamps = [[AnyHashable]: Stamp]()
+    private var painted = 0
+    private func stamped(_ key: [AnyHashable], area: @autoclosure () -> NSRect, atOnce: Bool = false, _ paint: () -> Void) {
+        guard let cg = NSGraphicsContext.current?.cgContext else { return paint() }
+        if stamps[key] == nil {
+            if !atOnce { paint() }
+            stamps[key] = Stamp(area: area(), used: painted)
+            if !atOnce { return }
+        }
+        var stamp = stamps[key]!
+        stamp.used = painted
+        let to = cg.userSpaceToDeviceSpaceTransform, bitmap = cg.bitsPerPixel > 0
+        // A context that doesn't tell the screen's real pixels would leave the copies blurred.
+        if !bitmap, let view = contentView, hypot(to.a, to.b) < view.convertToBacking(NSSize(width: 1, height: 1)).width * 0.99 { return paint() }
+        if stamp.image == nil || stamp.to != to {
+            stamp.to = to
+            stamp.at = stamp.area.applying(to).insetBy(dx: -1, dy: -1).integral
+            let wanted = cg.colorSpace ?? colorSpace?.cgColorSpace, space = wanted?.model == .rgb ? wanted! : CGColorSpace(name: CGColorSpace.sRGB)!
+            guard let on = CGContext(data: nil, width: Int(stamp.at.width), height: Int(stamp.at.height), bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return paint() }
+            if !bitmap { on.setShouldSmoothFonts(false) } // as on the clear window itself
+            on.translateBy(x: -stamp.at.minX, y: -stamp.at.minY)
+            on.concatenate(to)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: on, flipped: true)
+            paint()
+            NSGraphicsContext.restoreGraphicsState()
+            stamp.image = on.makeImage()
+        }
+        stamps[key] = stamp
+        guard let image = stamp.image else { return paint() }
+        cg.saveGState()
+        cg.concatenate(to.inverted())
+        cg.interpolationQuality = .none
+        cg.draw(image, in: stamp.at)
+        cg.restoreGState()
+    }
+
+    private func paintBubble(_ text: String, cx: CGFloat, tipY: CGFloat, maxWidth: CGFloat, fill: NSColor, below: Bool, shape: String) {
         let lines = text.components(separatedBy: "\n")
         let factor = textFactor
         let font = NSFont.boldSystemFont(ofSize: (text == Self.updateMessage ? 12 : 13) * factor)
@@ -1082,7 +1133,6 @@ final class PetWindow: NSPanel {
             drawLine(line, font: fitted, color: board ? .white : PetWindow.ink,
                      in: NSRect(x: box.minX + 6, y: box.minY + 5 + CGFloat(i) * lineHeight, width: box.width - 12, height: lineHeight))
         }
-        return below ? box.maxY : box.minY
     }
 
     private static let bubbleOrnaments = Dictionary(uniqueKeysWithValues:
@@ -1345,6 +1395,12 @@ final class PetWindow: NSPanel {
     }
     private func drawNameplate(_ name: String, deskX: CGFloat, custom: Customization? = nil) {
         if name.isEmpty { return }
+        let plate = custom?.worn("plate") == nil ? 0 : custom!.value("plate")
+        stamped(["plate", name, deskX, floorY, nameFactor, plate], area: NSRect(x: deskX - 4 * scale, y: floorY + 10 * scale, width: 30 * scale, height: 24 * scale)) {
+            paintNameplate(name, deskX: deskX, custom: custom)
+        }
+    }
+    private func paintNameplate(_ name: String, deskX: CGFloat, custom: Customization?) {
         let font = NSFont.boldSystemFont(ofSize: 3.4 * scale * nameFactor)
         // Between the desk's left edge and the person's hand (cols 1..16).
         let maxName: CGFloat = min(20,15 * nameFactor)
@@ -1390,14 +1446,14 @@ final class PetWindow: NSPanel {
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         let season = Self.seasonNow(now), sky = Self.skyAt(now), scene = windowScene
         let key = "\(canvasSize)|\(title)|\(lines)|\(sky)|\(season)|\(scene)|\(weatherIndex)|\(drift)|\(swing ? 0 : minute)|\(boardFactor)|\(Calendar.current.startOfDay(for: now))"
-        if roomImage == nil || key != roomKey {
+        if key != roomKey {
             roomKey = key
             windowGlass = windowRect() ?? .zero
-            let image = NSImage(size: canvasSize, flipped: true) { [weak self] _ in self?.drawClassroom(title, lines, withClock: !swing, sky: sky, season: season, scene: scene, drift: drift); return true }
-            image.cacheMode = .always
-            roomImage = image
+            stamps[["room"]] = nil
         }
-        roomImage?.draw(in: NSRect(origin: .zero, size: canvasSize), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        stamped(["room"], area: NSRect(origin: .zero, size: canvasSize), atOnce: true) {
+            drawClassroom(title, lines, withClock: !swing, sky: sky, season: season, scene: scene, drift: drift)
+        }
         if swing { drawWallClock(now, look) }
         if windowGlass == .zero { return }
         // Whatever the season blows past the glass, behind the desks and in front of the view.
