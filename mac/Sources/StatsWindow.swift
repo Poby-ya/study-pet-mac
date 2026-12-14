@@ -99,11 +99,14 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
             return (["\(label(day,"M/d")) · 총 \(Records.duration(point.1))"] + subjects).joined(separator:"\n")
         }
         let bars = BarChart(points: days, daily: true, tips: tips)
-        for i in 0..<30 {
-            let day = calendar.date(byAdding:.day,value:i-29,to:today)!
-            let parts = (daily[day] ?? [:]).sorted { $0.key < $1.key }
-            bars.parts.append(parts.map { ($0.key,$0.value,colors[$0.key] ?? Planner.spines[0]) })
+        /// A bar's subjects from the bottom up, in the planner's order and colours (Windows: PaintBars).
+        func stack(_ from: Date, _ to: Date) -> [(String,Double,NSColor)] {
+            var sum: [String:Double] = [:]
+            for (day,subjects) in daily where day >= from && day < to { sum.merge(subjects, uniquingKeysWith: +) }
+            func place(_ s: String) -> Int { ranked.firstIndex(of: s) ?? Int.max }
+            return sum.sorted { (place($0.key),$0.key) < (place($1.key),$1.key) }.map { ($0.key,$0.value,colors[$0.key] ?? Planner.spines[0]) }
         }
+        for i in 0..<30 { bars.parts.append(stack(calendar.date(byAdding:.day,value:i-29,to:today)!, calendar.date(byAdding:.day,value:i-28,to:today)!)) }
         bars.select = { [weak self] index in
             guard let self else { return }
             self.calendarPage.selected = calendar.date(byAdding:.day,value:index-29,to:today)!
@@ -114,7 +117,9 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
             let m = calendar.date(byAdding: .month, value: i - 11, to: month)!
             return (calendar.component(.month, from: m) == 1 ? label(m, "yy.M") : "\(calendar.component(.month, from: m))월", Records.minutes(daily, from: m, to: calendar.date(byAdding: .month, value: 1, to: m)!), m == month)
         }
-        tabs.addTabViewItem(page("월별 (12개월)", BarChart(points: months, daily: false)))
+        let monthly = BarChart(points: months, daily: false)
+        for i in 0..<12 { monthly.parts.append(stack(calendar.date(byAdding:.month,value:i-11,to:month)!, calendar.date(byAdding:.month,value:i-10,to:month)!)) }
+        tabs.addTabViewItem(page("월별 (12개월)", monthly))
         tabs.addTabViewItem(page("최근 기록", recentPage()))
         let moods = FlippedView(frame: NSRect(x: 0, y: 0, width: 740, height: 400))
         periods += pillRow(["오늘", "이번 주", "이번 달", "전체"], x: 0, y: 2, kind: .chip, in: moods) { [weak self] i in self?.showPeriod(i) }
@@ -461,17 +466,13 @@ private final class BarChart: NSView {
         for (i, point) in points.enumerated() {
             let cx = plot.minX + (CGFloat(i) + 0.5) * slot
             if point.1 >= 0.5 {
-                if parts.indices.contains(i) {
-                    var base = 0.0
-                    for (_,minutes,color) in parts[i] {
-                        color.setFill()
-                        NSRect(x:cx - bar / 2,y:y(base + minutes),width:bar,height:y(base) - y(base + minutes)).fill()
-                        base += minutes
-                    }
-                } else {
-                    (point.2 ? StatsWindow.today : Planner.spines[0]).setFill()
-                    NSRect(x:cx - bar / 2,y:y(point.1),width:bar,height:plot.maxY - y(point.1)).fill()
+                var base = 0.0
+                for (_,minutes,color) in parts[i] {
+                    color.setFill()
+                    NSRect(x:cx - bar / 2,y:y(base + minutes),width:bar,height:y(base) - y(base + minutes)).fill()
+                    base += minutes
                 }
+                StatsWindow.ink.setFill(); NSRect(x:cx - bar / 2,y:y(point.1),width:bar,height:plot.maxY - y(point.1)).frame()
                 // Every bar gets its value, short enough to fit over a day's narrow bar.
                 let m = Int(point.1)
                 let text = daily ? (m < 60 ? "\(m)분" : String(format: "%d:%02d", m / 60, m % 60)) : Records.duration(point.1)

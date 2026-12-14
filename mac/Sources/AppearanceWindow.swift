@@ -524,7 +524,8 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     // ---- Drawing ----
     private func read() -> Look {
         let extra = "0" + String(values[7]) + "0" + String(values[9]) + String(values[10]) + "0" + String(values[12]) + String(ribbon)
-        return custom.legacyLook(Look(girl: values[13] == 1, values[0], values[1], values[2], values[3], values[4], values[5]).withExtras(extra))
+        // A copy: pictures are drawn later, and a card tries its choice on in `custom` for a moment.
+        return custom.copy().legacyLook(Look(girl: values[13] == 1, values[0], values[1], values[2], values[3], values[4], values[5]).withExtras(extra))
     }
     private func previewLook(_ slot: String) -> Look {
         let look = read()
