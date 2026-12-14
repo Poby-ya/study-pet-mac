@@ -8,7 +8,9 @@ final class Customization: Equatable {
         guard let url=Bundle.main.url(forResource:"customization",withExtension:"json"),let data=try? Data(contentsOf:url),let obj=try? JSONSerialization.jsonObject(with:data) as? [String:Any] ,obj["slots"] is [[String:Any]] else { fatalError("Missing customization catalog") }
         return obj
     }()
-    private static let baseArt = root["baseArt"] as! [String:[String]]
+    /// Rows as Swift's own strings: Foundation's would be converted again each time they are drawn.
+    private static func native(_ rows: [String]) -> [String] { rows.map { var row = $0; row.makeContiguousUTF8(); return row } }
+    private static let baseArt = (root["baseArt"] as! [String:[String]]).mapValues(native)
     private static let baseTitles = root["baseTitles"] as! [String:[String]]
     static func baseTitle(_ slot: String, _ value: Int, girl: Bool) -> String {
         let key = slot == "hair" ? (girl ? "girlHair" : "boyHair") : slot
@@ -20,7 +22,7 @@ final class Customization: Equatable {
     static let categories: [Category] = {
         let slots=root["slots"] as! [[String:Any]]
         return slots.map {
-            let legacy = $0["legacy"] as! Int, art = $0["variants"] as! [[String:Any]]
+            let legacy = $0["legacy"] as! Int, art = ($0["variants"] as! [[String:Any]]).map { $0.mapValues { value -> Any in (value as? [String]).map(native) ?? value } }
             let values = Array(0...legacy) + art.compactMap { $0["id"] as? Int }
             return Category(key:$0["key"] as! String,title:$0["title"] as! String,group:$0["group"] as! String,optional:$0["optional"] as! Bool,legacy:legacy,art:art,values:values) }
     }()

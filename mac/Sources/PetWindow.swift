@@ -1899,6 +1899,7 @@ final class PetWindow: NSPanel {
     private func drawSeat(_ seat: Int, _ pose: Sprites.Pose, _ look: Look, left: CGFloat, top: CGFloat, scale: CGFloat, alert: Bool = false, lift: Int = 0, decor: Sprites.Decor, from: Sprites.Pose?, blend: Double, breath: Bool, blink: Bool) {
         var stamp = decor
         stamp.clock = Date(timeIntervalSince1970:floor(decor.clock.timeIntervalSince1970))
+        if look.customization?.on("aura") != true { stamp.tick = 0 } // only a study effect moves by it
         let key = RenderKey(look:look,pose:pose,alert:alert,lift:lift,decor:stamp,from:from,blend:blend,breath:breath,blink:blink)
         if let cached = drawn[seat], cached.0 == key { cached.1.draw(left,top,scale); return }
         let layers = Sprites.compose(pose,look,alert:alert,lift:lift,decor:decor,from:from,blend:blend,breath:breath,blink:blink)
