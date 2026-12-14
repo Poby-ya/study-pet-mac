@@ -120,7 +120,7 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(update(ref(host),pair));
     await assertFails(update(ref(guest),{...gift('top1','guest'),[revision]:1}));
     await assertFails(update(ref(guest),{...gift('top1','outsider'),[revision]:1}));
-    await assertFails(update(ref(guest),{...gift('top30'),[revision]:1}));
+    await assertFails(update(ref(guest),{...gift('top999'),[revision]:1}));
     await assertFails(set(ref(guest,'giftBoxes/host/received/top1'),pair['giftBoxes/host/received/top1']));
     await assertFails(set(ref(guest,'giftBoxes/guest/sent/host/top1'),box));
     await assertFails(update(ref(guest),gift('top1')));
@@ -131,6 +131,10 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(get(ref(host,'giftBoxes/guest')));
     await assertFails(set(ref(guest,'giftBoxes/guest/sent/host/top1'),null));
     await assertSucceeds(set(ref(host,'giftBoxes/host/owned/shoes1'),true));
+    for (const k of ['pet_hat58','pet_rug8','pet_terrace5','view18','outer12','charm8','corner3','garden1','fx9'])
+        await assertSucceeds(set(ref(host,'giftBoxes/host/owned/'+k),true));
+    for (const k of ['pet_hat59','pet_rug9','view19','hair9','desk7','fx10'])
+        await assertFails(set(ref(host,'giftBoxes/host/owned/'+k),true));
     await assertFails(update(ref(guest),{...gift('top2'),...gift('shoes1'),[revision]:2}));
     assert.deepEqual((await get(ref(guest,'giftBoxes/guest/sent/host'))).val(),{top1:box,hat50:box});
     assert.equal((await get(ref(host,'giftBoxes/host/received/top1'))).val().name,status.name);
@@ -142,9 +146,10 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     assert.equal(racing.filter(r=>r.status==='fulfilled').length,1);
     assert.equal((await get(ref(guest,revision))).val(),2);
     const classroom = 'rooms/'+first+'/classrooms/guest';
-    const bg = {scene:10,frame:3,...Object.fromEntries(designs.filter(s=>s.group==='classroom').map(s=>[s.key,highest(s.key)]))};
+    const bg = {scene:18,frame:3,...Object.fromEntries(designs.filter(s=>s.group==='classroom').map(s=>[s.key,highest(s.key)]))};
     await assertSucceeds(set(ref(guest,classroom),bg));
     await assertFails(set(ref(host,classroom),bg));
+    await assertFails(set(ref(guest,classroom+'/scene'),19));
     await assertFails(set(ref(guest,classroom+'/theme'),highest('theme')+1));
     await assertFails(set(ref(guest,classroom+'/locks'),true));
     await assertFails(get(ref(outsider,classroom)));

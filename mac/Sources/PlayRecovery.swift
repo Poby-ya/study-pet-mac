@@ -32,7 +32,7 @@ enum PlayRecovery {
             }
         }
         let free = get("lookOwn").split(separator:",").map(String.init).filter { $0.hasPrefix("~") }
-        patch["lookOwn"] = LookShop.merge(free.joined(separator:","), received.map { "~" + $0 }.joined(separator:","))
+        patch["lookOwn"] = LookShop.merge(free.joined(separator:","), received.filter(GiftBox.lookGift).map { "~" + $0 }.joined(separator:","))
         let old = Look.parse(get("style"), girl:false).withExtras(get("extra"))
         let plain = Look(girl:old.girl, 0, 0, 0, 0, 0, 0).withExtras("0\(old.skin)00\(old.leftHanded ? 1 : 0)000")
         patch["style"] = plain.code; patch["extra"] = plain.extra; patch["customization"] = Customization.legacy(plain).data()

@@ -14,7 +14,7 @@ struct Animal {
     /// The pet room's own look (2026-12-07): wall, floor, window, toy, name tag. The room's, not the pet's: kept in
     /// "animalRoom" beside the pet, on my screens only. It is never part of code or data(), so no friend's room rules see it.
     var room = Array(repeating: 0, count: Animal.decorSlots.count)
-    static let decorSlots = ["wall", "floor", "win", "toy", "tag", "furn"]
+    static let decorSlots = ["wall", "floor", "win", "toy", "tag", "furn", "rug", "terrace"]
 
     static let slots = ["hat", "neck", "bed", "bowl"]
     /// What the pet room dresses up close: the desk's slots and the house.
@@ -215,7 +215,7 @@ enum AnimalArt {
         let gait: [String: (x: Int, y: Int)] // a walking frame's [right, up]
         let designs: [Design]
     }
-    struct Item { let slot: String, id: Int, title: String, price: Int, grid: [String], dx: Int, dy: Int, sparkle: Bool, front: Bool, style: [String: String] }
+    struct Item { let slot: String, id: Int, title: String, price: Int, legacyPrice: Int, collection: Int, grid: [String], dx: Int, dy: Int, sparkle: Bool, front: Bool, style: [String: String] }
     struct Treat {
         let id: Int, title: String, price: Int, grid: [String], desc: String, reaction: String, fx: String
         let favorites: [String], lines: [String], favLine: String
@@ -244,7 +244,7 @@ enum AnimalArt {
              designs: (k["designs"] as! [[String: Any]]).map(AnimalArt.designOf))
     }
     private static func itemOf(_ i: [String: Any]) -> Item {
-        Item(slot: i["slot"] as! String, id: AnimalArt.int(i["id"]), title: i["title"] as! String, price: AnimalArt.int(i["price"]), grid: i["grid"] as! [String],
+        Item(slot: i["slot"] as! String, id: AnimalArt.int(i["id"]), title: i["title"] as! String, price: AnimalArt.int(i["price"]), legacyPrice: (i["legacyPrice"] as? Int) ?? AnimalArt.int(i["price"]), collection: i["collection"] as? Int ?? 0, grid: i["grid"] as! [String],
              dx: AnimalArt.int(i["dx"]), dy: AnimalArt.int(i["dy"]), sparkle: i["sparkle"] as? Bool ?? false, front: i["front"] as? Bool ?? false,
              style: i["style"] as? [String: String] ?? [:])
     }
@@ -364,7 +364,7 @@ enum AnimalArt {
 /// is stored as a balance and linked devices can't disagree about it.
 enum AnimalShop {
     static let star = "★"
-    static func owned() -> Set<String> { Set(Settings.get("animalOwn").split(separator: ",").map(String.init)) }
+    static func owned() -> Set<String> { Set((Settings.get("animalOwn")+","+Settings.get("petGifts")).split(separator: ",").map(String.init)) }
     static func owns(_ slot: String, _ id: Int) -> Bool { owned().contains(slot + String(id)) }
     /// Treats: id → (bought, eaten). Both only grow.
     static func treats() -> [Int: (bought: Int, eaten: Int)] {
@@ -394,10 +394,19 @@ enum AnimalShop {
     static func isOwner(_ uid: String) -> Bool {
         !uid.isEmpty && SHA256.hash(data: Data(uid.utf8)).map { String(format: "%02x", $0) }.joined() == ownerHash
     }
+    static func charge(_ key:String,_ price:Int) -> (String,String) {
+        var m=Extras.map(Settings.get("petCosts"));m[key]=price;return ("petCosts",Extras.pack(m))
+    }
+    static func petAdjustment() -> Int {
+        let m=Extras.map(Settings.get("petCosts")), gifts=Set(Settings.get("petGifts").split(separator:",").map(String.init)), have=owned()
+        var change=0
+        for i in AnimalArt.items {let k=i.slot+String(i.id); if have.contains(k) {change += i.price - (gifts.contains(k) ? 0 : (m[k] ?? i.legacyPrice))}}
+        return change
+    }
     static func balance(_ minutes: Int) -> Int {
         if unlimited { return unlimitedStars }
         let e = extra()
-        return balance(minutes, Array(owned()), treats(), spentBefore: start().spentBefore, extra: e.plus - e.minus - LookShop.spent() - GiftBox.spent) // the character's looks share the wallet
+        return balance(minutes, Array(owned()), treats(), spentBefore: start().spentBefore, extra: e.plus - e.minus - LookShop.spent() - GiftBox.spent - Extras.total + petAdjustment()) // the character's looks share the wallet
     }
 
     // ---- Stars beyond study (2026-12-07): the daily draw, games, homework, a bet, the lucky box (Windows: AnimalShop) ----
@@ -434,6 +443,7 @@ enum AnimalShop {
     // Two extra 7-bit counters above the original daily flags. Old clients preserve those bits.
     private static func shift(_ game: String) -> Int { game == "memory" ? 11 : game == "jump" ? 18 : 0 }
     static func wins(_ game: String) -> Int {
+        if ["delivery","spot","cafe"].contains(game) { return ArcadeStats().daily(game) }
         let bit = shift(game)
         if bit > 0 { return (play().flags >> bit) & 127 }
         return place(game) == 0 ? 0 : play().used / place(game) % 100
@@ -445,7 +455,9 @@ enum AnimalShop {
             let p = play(), newFlags = (p.flags | flags) + (1 << bit)
             change = ("animalPlay", "\(p.day):\(p.earned + stars):\(p.used):\(newFlags)")
         }
-        try Settings.setMany(change, extraWith(stars, 0))
+        if !game.isEmpty && stars > 0 {
+            try Settings.setMany(change,extraWith(stars,0),ArcadeStats().win(game,wins(game)+1))
+        } else { try Settings.setMany(change,extraWith(stars,0)) }
     }
     /// Whether it was news.
     @discardableResult static func mark(_ flags: Int) throws -> Bool {
@@ -518,7 +530,7 @@ enum AnimalShop {
     static func openBox(_ won: AnimalArt.Item) throws {
         var list = Settings.get("animalOwn").split(separator: ",").map(String.init)
         if !list.contains(won.slot + String(won.id)) { list.append(won.slot + String(won.id)) }
-        try Settings.setMany(("animalOwn", list.joined(separator: ",")), extraWith(won.price - boxPrice, 0))
+        try Settings.setMany(("animalOwn", list.joined(separator: ",")), extraWith(won.price - boxPrice, 0),charge(won.slot+String(won.id),won.price))
     }
 
     /// The pet room's wall, floor, window, toy, name tag and furniture ("animalRoom"; v0.13 and older read the first five);
@@ -555,7 +567,7 @@ enum AnimalShop {
     static func buy(_ slot: String, _ id: Int) throws {
         var list = Settings.get("animalOwn").split(separator: ",").map(String.init)
         if !list.contains(slot + String(id)) { list.append(slot + String(id)) }
-        try Settings.set("animalOwn", list.joined(separator: ","))
+        try Settings.setMany(("animalOwn", list.joined(separator: ",")),charge(slot+String(id),AnimalArt.item(slot,id)?.price ?? 0))
     }
     static func buyTreat(_ id: Int) throws { try changeTreat(id, 1, 0) }
     static func eatTreat(_ id: Int) throws { try changeTreat(id, 0, 1) }
@@ -757,6 +769,12 @@ enum AnimalPortrait {
                     let puff = abs(sin(u * .pi * 8) * fade)
                     mouth = Int((t * 5).rounded(.down)) % 2 == 0 ? "open" : "idle"
                     update("head") { $0.sx = CGFloat(1 + 0.06 * puff); $0.sy = CGFloat(1 - 0.04 * puff) }
+                case "cake":
+                    update("head") { $0.rot = CGFloat(17 * sin(4 * .pi * u) * fade) }
+                    update("pawL") { $0.dy = CGFloat(-20 * fade) }
+                case "seeds":
+                    update("head") { $0.dx = CGFloat(7 * sin(6 * .pi * u) * fade) }
+                    mouth = (u * 3).truncatingRemainder(dividingBy: 1) < 0.48 ? "open" : "idle"
                 case "starburst":
                     let burst = abs(sin(u * .pi * 4)) * fade
                     m["all"] = Move(dy: CGFloat(-20 * burst), rot: CGFloat(7 * sin(u * .pi * 4) * fade), sx: CGFloat(1 - 0.06 * burst), sy: CGFloat(1 + 0.08 * burst))
@@ -954,6 +972,21 @@ enum AnimalPortrait {
         }
         c.restoreGState()
         if let front = bedFronts[a.bed] { c.saveGState(); c.translateBy(x: 100, y: floor); drawShapes(c, front, nil); c.restoreGState() }
+        if since >= 1.4 && since < 4 {
+            c.saveGState()
+            if mood == "treat:cake" {
+                c.setFillColor(NSColor.white.cgColor)
+                c.fillEllipse(in: CGRect(x:96,y:106,width:10,height:7))
+                c.fillEllipse(in: CGRect(x:93,y:108,width:6,height:6))
+            } else if mood == "treat:seeds" {
+                c.setFillColor(Sprites.color(0x8B4513).cgColor)
+                for i in 0..<3 {
+                    let u = CGFloat((since - 1.4) * 3 / 2.6 - Double(i))
+                    if u >= 0 && u < 1 { c.fillEllipse(in: CGRect(x:101 + (i == 1 ? -85 : 85)*u,y:112 + u*(195*u - 126),width:6,height:4)) }
+                }
+            }
+            c.restoreGState()
+        }
         let eating = mood == "eat"
         let munchingTreat = mood.hasPrefix("treat:") && since >= 0 && since < 1.4 && treatShapes[treatId] != nil
         if munchingTreat, let ts = treatShapes[treatId] {

@@ -147,7 +147,14 @@ final class AppController: NSObject, NSMenuDelegate {
     private var pendingCommit: Segment?
     private var room: StudyRooms?
     private var roomConnection=""
-    private var members: [Member] = []
+    // Keep the parsed appearances for a single membership snapshot. Timed captions
+    // expire every second, even if nobody has published since the previous frame.
+    private var seatCache = [String: (Int64, PetWindow.Seat)]()
+    private var memberArt = [String: (Look, Animal?)]()
+    private var boardCache: (Int64, String, [String])?
+    private var members: [Member] = [] {
+        didSet { seatCache.removeAll(keepingCapacity:true); memberArt.removeAll(keepingCapacity:true); boardCache = nil }
+    }
     private var interactions = FriendInteractions()
     private var roomSeen = false         // the first snapshot after connecting is the baseline, not news
     private var checking = false
@@ -186,9 +193,13 @@ final class AppController: NSObject, NSMenuDelegate {
         pet.board = { [unowned self] in
             if Settings.get("background") == "hidden" { return nil }
             if let room = self.room {
+                let second = Int64(Date().timeIntervalSince1970)
+                if let cached = self.boardCache, cached.0 == second { return (cached.1,cached.2) }
                 let board = Room.board(room.boardMembers)
                 let name = room.boardName
-                return (name.isEmpty ? board.title : "\(name)\n\(board.title)", board.lines)
+                let title = name.isEmpty ? board.title : "\(name)\n\(board.title)"
+                self.boardCache = (second,title,board.lines)
+                return (title, board.lines)
             }
             return (Settings.get("pending") == "1" ? "방장의 승인을 기다리는 중이에요" : "친구를 초대하면 여기에 적혀요", [])
         }
@@ -526,6 +537,9 @@ final class AppController: NSObject, NSMenuDelegate {
             stars += counted(Date(timeIntervalSince1970: Double(DeviceSync.num(sync.active, "start")) / 1000), Date(timeIntervalSince1970: Double(DeviceSync.now) / 1000))
         }
         studiedMinutes = Int(stars / 60)
+        Extras.minutes = studiedMinutes
+        Extras.changed = { [weak self] in self?.animalChanged() }
+        if state == .off && !Settings.get("drink").isEmpty {try? Settings.set("drink","")}
         pet.propGrowth = hours < 10 ? 0 : hours < 50 ? 1 : 2
         let today = Calendar.current.startOfDay(for: Date())
         // Today's, the same way: daily draw and homework. Windows: UpdateProps.
@@ -649,13 +663,12 @@ final class AppController: NSObject, NSMenuDelegate {
     private var giftWindow: GiftWindow?
     @objc private func showReceived() {
         let history = room?.gifts?.history ?? []
-        let panel = NSAlert(); panel.messageText = "받은 선물"
-        panel.informativeText = history.isEmpty ? "아직 받은 선물이 없어요" : "받은 물건은 캐릭터 꾸미기에서 쓸 수 있어요"
-        if !history.isEmpty {
-            let scroll = NSScrollView(frame:NSRect(x:0,y:0,width:360,height:200))
-            let text = NSTextView(frame:scroll.bounds); text.isEditable = false; text.font = PixelTheme.font()
-            text.string = history.joined(separator:"\n\n"); text.isVerticallyResizable = true
-            scroll.documentView = text; scroll.hasVerticalScroller = true; panel.accessoryView = scroll
+        let panel = PixelAlert(); panel.messageText = "받은 선물"
+        panel.informativeText = history.isEmpty ? "아직 받은 선물이 없어요" : "받은 물건은 꾸미기와 별 상점에서 쓸 수 있어요"
+        if let received=room?.gifts?.receivedNames,!received.isEmpty {
+            let scroll=NSScrollView(frame:NSRect(x:0,y:0,width:370,height:300))
+            scroll.documentView=GiftWindow.grid(received.keys.sorted().compactMap{GiftBox.items[$0]},pet.look,{received[$0.key] ?? ""},{_ in})
+            scroll.hasVerticalScroller=true;panel.accessoryView=scroll
         }
         panel.runModal()
     }
@@ -666,7 +679,7 @@ final class AppController: NSObject, NSMenuDelegate {
         updateProps()
         if let giftWindow, giftWindow.busy { giftWindow.makeKeyAndOrderFront(nil); return }
         giftWindow?.close()
-        giftWindow = GiftWindow(mate, balance:{ [weak self] in AnimalShop.balance(self?.studiedMinutes ?? 0) }) { [weak self] keys in
+        giftWindow = GiftWindow(mate, balance:{ [weak self] in AnimalShop.balance(self?.studiedMinutes ?? 0) },sent:box.sent(mate.id)) { [weak self] keys in
             guard let self, self.room?.gifts === box, self.room?.channel(of:mate.id) === channel else { return "방 연결이 바뀌었어요. 다시 방문해 주세요." }
             return await box.send(channel,mate.id,self.nickname,keys,self.studiedMinutes)
         }
@@ -787,8 +800,9 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     /// One button rolls a complete new look.
-    @objc private func switchLook() {
-        let selected = AppearanceWindow.choose(pet, minutes: studiedMinutes) ?? pet.look
+    @objc private func switchLook() { openLooks(nil) }
+    private func openLooks(_ friend:Look?) {
+        let selected = AppearanceWindow.choose(pet, minutes: studiedMinutes, friend:friend) ?? pet.look
         pet.look = Wardrobe.clean(selected) ?? selected
         room?.gifts?.shareOwned()
         if state != .off { pet.drink = DrinkCollection.kind(DrinkCollection.current(pet.look)) }
@@ -906,7 +920,7 @@ final class AppController: NSObject, NSMenuDelegate {
             awake = nil
         }
         // A new drink for each study session: cleared on stopping, picked on starting.
-        if state == .off { pet.drink = .none } else if pet.drink == .none { newDrink() }
+        if state == .off { pet.drink = .none; if !Settings.get("drink").isEmpty { try? Settings.set("drink","") } } else if pet.drink == .none { newDrink() }
         if let sync = deviceSync, !syncReady || !sync.mine || !endingSession && (!sync.pending.isEmpty || quitting) { return }
         var status: [String:Any] = [
             "desk": (state == .off ? 0 : pet.drink.rawValue) + (pet.laptop ? 10 : 0),
@@ -1087,17 +1101,31 @@ final class AppController: NSObject, NSMenuDelegate {
 
     private func findMember(_ id: String) -> Member? { id.isEmpty || id == Classroom.me ? nil : members.first { $0.id == id } }
     /// The classroom (교실 배치, 2026-12-06): Settings "classroom", or the old pair beside me.
-    private var classroomNow: (layout: String, cells: [String]) { Classroom.parse(Settings.get("classroom"), left: Settings.get("seatmate"), right: Settings.get("seatmateRight")) }
+    private var layoutCache: ((String,String,String), (layout:String,cells:[String]))?
+    private var classroomNow: (layout: String, cells: [String]) {
+        let key = (Settings.get("classroom"),Settings.get("seatmate"),Settings.get("seatmateRight"))
+        if let cached = layoutCache, cached.0 == key { return cached.1 }
+        let result = Classroom.parse(key.0,left:key.1,right:key.2)
+        layoutCache = (key,result)
+        return result
+    }
     /// A new room: the same layout, nobody at the desks yet.
     private var emptyClassroom: String { classroomNow.layout + "|" }
     private func cellMember(_ cell: Int) -> Member? { let cells = classroomNow.cells; return cell >= 0 && cell < cells.count ? findMember(cells[cell]) : nil }
 
     private func seatView(_ id: String) -> PetWindow.Seat? {
-        guard room != nil, let mate = findMember(id) else { return nil }
+        guard room != nil, !id.isEmpty else { return nil }
+        let second = Int64(Date().timeIntervalSince1970)
+        if let cached = seatCache[id], cached.0 == second { return cached.1 }
+        guard let mate = findMember(id) else { return nil }
+        let art = memberArt[id] ?? (mate.look, mate.animal)
+        memberArt[id] = art
         let latest = Room.latest(members)
         let here = Room.isHere(mate, latest)
         let now = max(Int64(Date().timeIntervalSince1970 * 1000), latest)
-        return PetWindow.Seat(name: mate.name, look: mate.look, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now), animal: mate.animal, secondAnimal: mate.secondAnimal, feeling: mate.feeling)
+        let seat = PetWindow.Seat(name: mate.name, look: art.0, here: here, dozing: here && mate.state == "paused", text: Room.seatText(mate, here: here, now: now), drink: mate.drink, laptop: mate.laptop, id: mate.id, note: !here && FriendInteractions.isNote(mate.waiting), minutes: here ? mate.minutes : -1, standby: Room.onStandby(mate, now: now), animal: art.1, secondAnimal: mate.secondAnimal, feeling: mate.feeling)
+        seatCache[id] = (second, seat)
+        return seat
     }
 
     /// `id` (a friend, Classroom.me, or "" for nobody) to desk `cell`; whoever sat there swaps places.
@@ -1161,6 +1189,8 @@ final class AppController: NSObject, NSMenuDelegate {
         if mate.state == "paused" { return [act("깨우기", nil), note, chat] }
         var actions = [act("응원하기", nil), act("간식 주기", FriendInteractions.snacks.randomElement()!), act("뭐 공부해 ?", FriendInteractions.whatStudy), act("지우개 빌리기", FriendInteractions.borrow)]
         if !classroomNow.cells.contains(mate.id) { actions.append(act("내 옆에 앉아 !", FriendInteractions.seatInvite)) }
+        let cheer=item("특급 응원",#selector(paidCheer(_:))); cheer.representedObject=mate.id; actions.append(cheer)
+        if !mate.style.isEmpty {let look=item("친구 착장 보기",#selector(friendLooks(_:)));look.representedObject=mate.id; actions.append(look)}
         actions.append(contentsOf:[note,chat])
         return actions
     }
@@ -1365,6 +1395,7 @@ final class AppController: NSObject, NSMenuDelegate {
     /// (I may be sharing my screen): only the red dot, and a visit to a desk already on screen.
     private func receivePoke(_ poke: Poke) {
         if quitting { return }
+        if poke.message == Self.flowers || poke.message == Self.charm {try? Settings.set("cheer",(poke.message == Self.flowers ? "1:" : "2:")+String(Wardrobe.now+3600))}
         if poke.message == FriendInteractions.updateNotice { updater.check() }
         let side = pet.cellOf(poke.from) // their desk, -1 when they aren't at one
         // The caller as they look in the room, hat and all; a name-only entry (never published) has no look of its own.
@@ -1440,6 +1471,7 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func answerPoke() {
         guard let poke = waitingPoke, !quitting, !invitePromptOpen else { return }
         clearWaitingPoke()
+        if poke.message == Self.flowers || poke.message == Self.charm {try? Settings.set("cheer",(poke.message == Self.flowers ? "1:" : "2:")+String(Wardrobe.now+3600))}
         if poke.message == FriendInteractions.updateNotice { DispatchQueue.main.async { [weak self] in self?.showSettings() }; return }
         if FriendInteractions.isSeatInvite(poke.message) { DispatchQueue.main.async { [weak self] in self?.acceptSeat(poke) }; return }
         invitePromptOpen = true
@@ -1492,7 +1524,7 @@ final class AppController: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: title, action: nil, keyEquivalent: ""); entry.submenu = sub; menu.addItem(entry)
         }
         menu.addItem(item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)))
-        group("꾸미기", [item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("놀이", #selector(openPlay)),
+        group("꾸미기", [item("별 상점", #selector(starShop)), item("별 통장", #selector(starLedger)), item("한턱 쏘기", #selector(paidCheer(_:))), item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("놀이", #selector(openPlay)),
                      item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop))])
         let notes = inbox, unread = notes.filter { !$0.read }.count
         let notesItem = item(unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", #selector(showInbox))
@@ -2022,5 +2054,86 @@ final class InboxList: NSView {
         visibleNotes = notes.reversed().filter { sender == nil || Self.key($0) == sender }
         table.rows = visibleNotes.map { ["\($0.read ? "" : "● ")\($0.from)   \($0.text)"] }
         if !visibleNotes.isEmpty { table.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
+    }
+}
+
+extension AppController {
+    private static let flowers="꽃다발을 보냈어요!", charm="합격 부적을 보냈어요!"
+    @objc private func starLedger() { Self.showLedger() }
+    static func showLedger() {
+        let e=AnimalShop.extra(), m=Extras.minutes
+        let pets=max(0,AnimalShop.spent(Array(AnimalShop.owned()),AnimalShop.treats())-AnimalShop.start().spentBefore)-AnimalShop.petAdjustment()
+        let a=PixelAlert()
+        a.messageText="별 통장    ★ \(PetText.grouped(AnimalShop.balance(m)))"
+        a.informativeText="""
+        공부  +\(m)   ·   놀이·환급 등  +\(e.plus)
+        놀이·기타 차감  −\(e.minus)
+        옷장·교실  −\(LookShop.spent())   ·   펫·간식  −\(pets)
+        선물  −\(GiftBox.spent)   ·   영구 소장  −\(Extras.map(Extras.get("passes")).values.reduce(0,+))
+        상점·소풍·응원 등  −\(Extras.map(Extras.get("expenses")).values.reduce(0,+))
+
+        세부 기록이 없는 이전 거래는 합산했어요.
+        """
+        a.runModal()
+    }
+    @objc private func starShop() {
+        updateProps()
+        let stars=AnimalShop.balance(studiedMinutes)
+        let tickets=Set(Settings.get("tickets").components(separatedBy:",")).subtracting(Settings.get("usedTickets").components(separatedBy:","))
+        func cost(_ i:Int)->Int { tickets.contains("fx"+String(i+1)) ? 0 : Extras.cost(i) }
+        let a=PixelAlert(), menu=PixelPopUp(frame:NSRect(x:0,y:0,width:325,height:34),pullsDown:false)
+        a.messageText="별 상점    ★ \(PetText.grouped(stars))"
+        for (i,name) in Extras.effects.enumerated() {
+            let period=i<3 ? "이번 공부" : i<6 ? "24시간" : "공부 60분"
+            menu.addItem(withTitle:name+"  ·  "+period+"  ·  "+(cost(i)==0 ? "받은 선물" : "★ "+String(cost(i))))
+        }
+        a.accessoryView=menu
+        a.addButton(withTitle:"선택");a.addButton(withTitle:"취소")
+        guard a.runModal() == .alertFirstButtonReturn else {return}
+        let i=menu.indexOfSelectedItem, b=PixelAlert()
+        guard i>=0 else {return}
+        if i<3 && state == .off {b.messageText="공부를 시작한 뒤 음료를 골라 주세요.";b.runModal();return}
+        if stars<cost(i) {b.messageText="별이 부족해요.";b.runModal();return}
+        b.messageText=Extras.effects[i]+" 사용"
+        b.informativeText="★ \(stars) → ★ \(stars-cost(i))"+(Extras.active(Extras.kind(i))>0 ? "\n현재 사용 중인 같은 종류의 효과가 끝나요." : "")
+        b.addButton(withTitle:"사용");b.addButton(withTitle:"취소")
+        guard b.runModal() == .alertFirstButtonReturn else{return}
+        safely("별 상점") { if try Extras.use(i) {pet.showFeedback(Extras.effects[i]+" 준비 완료!")} }
+    }
+    @objc private func friendLooks(_ sender:NSMenuItem) {
+        if let id=sender.representedObject as? String,let m=members.first(where:{$0.id==id}) {openLooks(m.look)}
+    }
+    @objc private func paidCheer(_ sender:NSMenuItem) {
+        guard Extras.held==0,let room else {return}
+        let id=sender.representedObject as? String
+        let targets=id == nil ? room.boardMembers.filter{$0.id != myId && $0.state=="studying" && Room.isHere($0,Room.latest(members))} : members.filter{$0.id==id}
+        let a=PixelAlert()
+        guard !targets.isEmpty else {a.messageText="지금 방에서 공부하는 친구가 없어요.";a.runModal();return}
+        let total=targets.count*(id==nil ? 10 : 50)
+        a.messageText=id==nil ? "한턱 쏘기" : "특급 응원 · 1시간"
+        a.informativeText=targets.map{$0.name}.joined(separator:", ")+"\n\(targets.count)명 · 합계 ★ \(total)"
+        for title in (id==nil ? ["붕어빵","귤","취소"] : ["꽃다발","합격 부적","취소"]) {a.addButton(withTitle:title)}
+        let pick=a.runModal()
+        guard pick == .alertFirstButtonReturn || pick == .alertSecondButtonReturn else{return}
+        guard AnimalShop.balance(studiedMinutes)>=total else{pet.showFeedback("별이 부족해요.");return}
+        let message=id==nil ? (pick == .alertFirstButtonReturn ? "붕어빵 한턱 쏠게요!" : "귤 한턱 쏠게요!") : (pick == .alertFirstButtonReturn ? Self.flowers : Self.charm)
+        var patch=[String:Any](), channel:Room?
+        for m in targets {
+            guard let c=room.channel(of:m.id) else{return}
+            channel=c
+            let sent:[String:Any]=["from":myId,"name":nickname,"look":pet.look.girl ? "girl" : "boy","style":pet.look.code,"message":message,"at":Room.serverTime]
+            patch["rooms/\(c.channelId)/pokes/\(m.id)"]=sent
+        }
+        guard let channel else{return}
+        Extras.held=total
+        Task { @MainActor in
+            defer {Extras.held=0}
+            do {
+                try await channel.patchTree(patch)
+                Extras.held=0
+                if try Extras.spend("cheer",total) {self.pet.showFeedback("\(targets.count)명에게 보냈어요!")}
+                else {self.pet.showFeedback("잔액이 바뀌어 결제하지 못했어요.")}
+            } catch {self.pet.showFeedback("전송 또는 결제를 확인하지 못했어요.")}
+        }
     }
 }

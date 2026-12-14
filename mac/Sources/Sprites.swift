@@ -42,7 +42,7 @@ struct Look: Equatable {
         self.hairColor = hairColor % Look.hairColors
         self.top = top % Look.tops
         self.topColor = topColor % Look.topColors
-        self.bottom = girl ? bottom % Look.bottoms : bottom % 4
+        self.bottom = bottom % Look.bottoms
         self.ribbon = ribbon % Look.ribbons
     }
 
@@ -211,6 +211,20 @@ enum Sprites {
         }
         if let custom { front.insert(contentsOf: custom.layers("hair", x, y), at: 1) }
         // A hat pulled down to its `cut` row hides the hair above it, and with it any bun, bow or hairpin.
+        if let pattern = custom?.worn("dye")?["pattern"] as? Int {
+            func dyed(_ layer: Layer) -> Layer {
+                let rows = layer.grid.enumerated().map { j, row -> String in
+                    var line = Array(row)
+                    for k in line.indices where line[k] == "h" {
+                        let stripe = (layer.x + k - x) * pattern + layer.y + j - y + 1000
+                        if stripe % 10 < 2 { line[k] = "H" }
+                    }
+                    return String(line)
+                }
+                return Layer(rows,layer.x,layer.y)
+            }
+            back = back.map(dyed); front = front.map(dyed)
+        }
         let cut = custom != nil ? custom?.hatCut : look.additions & 4 != 0 && (1...2).contains(look.hat) ? 4 : nil
         if let cut {
             func clipped(_ layer: Layer) -> Layer {
@@ -239,12 +253,13 @@ enum Sprites {
         var rows = (root["bodies"] as! [[String]])[look.top]
         if !seated { rows += look.customization?.worn("bottom").map { Array(Customization.grid($0).prefix(3)) } ?? (root["waist"] as! [String: [String]])[look.skirt ? "skirt" : "pants"]! }
         if let custom = look.customization {
-            for layer in custom.layers("top") {
+            let mask = rows.map { Array($0) }
+            for layer in custom.layers("top") + custom.layers("outer") {
                 var cells = rows.map { Array($0) }
                 for (y, line) in layer.grid.enumerated() {
                     for (x, c) in line.enumerated() {
                         let xx = x + layer.x, yy = y + layer.y
-                        if yy < cells.count && xx < cells[yy].count && "AaCJRw".contains(cells[yy][xx]) && c != "." { cells[yy][xx] = c }
+                        if yy < cells.count && xx < cells[yy].count && "AaCJRw".contains(mask[yy][xx]) && c != "." { cells[yy][xx] = c }
                     }
                 }
                 rows = cells.map { String($0) }
@@ -345,7 +360,7 @@ enum Sprites {
     /// What surrounds a desk. `seed` comes from the owner's name, so everyone sees the same
     /// bag and sticker; `lit` turns on the lamp (its light is drawLampGlow and drawLampPool);
     /// `away` takes the bag and drink too (stepping over to a friend leaves them).
-    struct Decor {
+    struct Decor: Equatable {
         var drink: Drink = .none
         var laptop = false
         var seed = 0
@@ -368,6 +383,7 @@ enum Sprites {
         var feeling = 0
         var face = 0
         var flare = false
+        var special = 0
     }
 
     /// The bag on its hook, in the bag colour; a chosen shape (`bagShape`) keeps the backpack's 8x12 box.
@@ -379,7 +395,7 @@ enum Sprites {
     /// On the desk's front and hook: its stickers and bag.
     private static func deskScene(_ d: Decor, _ look: Look) -> [Layer] {
         var layers: [Layer] = []
-        if !d.away { layers.append(Layer(bagArt(look), 50, 28)) }
+        if !d.away { layers.append(Layer(bagArt(look), 50, 28)); layers += look.customization?.layers("charm",50,28) ?? [] }
         return layers
     }
 
@@ -391,6 +407,11 @@ enum Sprites {
     }
 
     /// A drink's cup; a chosen cup (`cup`) replaces each drink's own, its `O` taking the drink's colour.
+    private static let specials = [
+            ["....5....", "...BkB...", "..wwwww..", ".wFwwwww.", ".kBBBBBk.", ".krwrwrk.", "..krrrk..", "...kwk...", "..kkkkk.."],
+            [".kkkkkk..", "kOwwOwk..", "kOOwwOkk.", "kbwwwxk.k", "kb666xk.k", "kbwwbxkkk", ".kkkkk..."],
+            [".....pp..", "....pwpk.", ".kkkppkk.", "kpp0p0kkk", "kbpdp0k.k", "k00pp0kkk", "kbpbp0k..", ".kkkkk..."]
+    ]
     static func drinkArt(_ look: Look, _ kind: Drink) -> [String] {
         guard let chosen = look.customization?.worn("cup") else { return art("Drink\(kind.rawValue)") }
         let liquid = String(Array(" Ootyi")[DrinkCollection.kind(DrinkCollection.current(look)).rawValue])
@@ -413,6 +434,7 @@ enum Sprites {
     /// desk: lamp, stickers and, while someone sits there, their bag and drink. Without it, a bare desk.
     static func compose(_ pose: Pose, _ look: Look, alert: Bool = false, lift: Int = 0, decor: Decor? = nil, from: Pose? = nil, blend: Double = 1, breath: Bool = false, blink: Bool = false) -> [Layer] {
         let d = decor ?? Decor()
+        func cupArt(_ which: Drink) -> [String] { (1...3).contains(d.special) ? specials[d.special - 1] : drinkArt(look, which) }
         let custom = look.customization
         var layers: [Layer] = []
         // The desk prop stands at the back, behind the lamp and whoever sits there.
@@ -447,7 +469,7 @@ enum Sprites {
 
         func joints(_ rig: Rig, left: Bool) -> ArmRig? {
             guard var arm = left ? rig.l : rig.r else { return nil }
-            if !left, let state = rig.drink { let place = drinkPlace(state, drinkArt(look, kind)); arm.handX = place.handX; arm.handY = place.handY }
+            if !left, let state = rig.drink { let place = drinkPlace(state, cupArt(kind)); arm.handX = place.handX; arm.handY = place.handY }
             return arm
         }
         var arms: [(left: Bool, layer: Int, handX: Int, handY: Int, grid: Layer)] = []
@@ -488,13 +510,13 @@ enum Sprites {
 
         // After the lid and the book: the drink, pencil and whatever else is in hand.
         var top: [Layer] = []
-        if decor != nil && !d.away && d.drink != .none && start.drink == nil && to.drink == nil {
-            let g = drinkArt(look, d.drink)
+        if decor != nil && !d.away && (d.drink != .none || d.special != 0) && start.drink == nil && to.drink == nil {
+            let g = cupArt(d.drink)
             layers.append(Layer(g, width - 1 - g[0].count, 29 - g.count))
-            if DrinkCollection.hot(look, d.drink) && d.studying { layers.append(Layer(art(Calendar.current.component(.second, from: d.clock) % 2 == 0 ? "SteamA" : "SteamB"), width - g[0].count, 25 - g.count)) }
+            if (d.special > 0 ? d.special != 1 : DrinkCollection.hot(look, d.drink)) && d.studying { layers.append(Layer(art(Calendar.current.component(.second, from: d.clock) % 2 == 0 ? "SteamA" : "SteamB"), width - g[0].count, 25 - g.count)) }
         }
         if start.drink != nil || to.drink != nil {
-            let cup = drinkArt(look, kind)
+            let cup = cupArt(kind)
             let a = drinkPlace(holding ? start.drink! : now.drink ?? "rest", cup)
             let b = drinkPlace(holding ? to.drink! : now.drink ?? "rest", cup)
             top.append(Layer(cup, lerp(a.x, b.x, holding ? t : 1), lerp(a.y, b.y, holding ? t : 1)))
@@ -727,7 +749,7 @@ enum Sprites {
         draw(layers: [packingArm(look, targetX, targetY, leftHand)], look, left: left, top: top, scale: scale)
     }
     static func drawBag(_ look: Look, left: CGFloat, top: CGFloat, scale: CGFloat, open: Bool = false) {
-        draw(layers: [Layer(bagArt(look), 0, 0)], look, left: left, top: top, scale: scale)
+        draw(layers: [Layer(bagArt(look), 0, 0)] + (look.customization?.layers("charm") ?? []), look, left: left, top: top, scale: scale)
         if open { draw(layers: [Layer(["kkkkk", "kkkkk"], 1, 3)], look, left: left, top: top, scale: scale) }
     }
 
@@ -764,8 +786,8 @@ enum Sprites {
     static var windowScenes: Int { views.count }
     /// What a view keeps whatever the date (`windowArt.fixed`, Windows: Sprites.Fixed).
     private static let fixed: [Int: [String: Any]] = Dictionary(uniqueKeysWithValues: (windowData["fixed"] as! [String: [String: Any]]).map { (Int($0.key)!, $0.value) })
-    static func sceneSeason(_ scene: Int, _ season: Int) -> Int { (fixed[scene]?["season"] as? NSNumber)?.intValue ?? season }
-    static func sceneWeather(_ scene: Int, day: Int, season: Int, sky: Int) -> Int { (fixed[scene]?["weather"] as? NSNumber)?.intValue ?? weather(day, season: sceneSeason(scene, season), sky: sky) }
+    static func sceneSeason(_ scene: Int, _ season: Int) -> Int { season }
+    static func sceneWeather(_ scene: Int, day: Int, season: Int, sky: Int) -> Int { weather(day, season: season, sky: sky) }
     static func sceneCalm(_ scene: Int) -> Bool { fixed[scene]?["calm"] != nil }
     private static let monthly: [Int: [String]] = Dictionary(uniqueKeysWithValues: (windowData["monthly"] as! [String: [String]]).map { (Int($0.key)!, $0.value) })
     /// Hung along the top of the window by the month (Windows: Sprites.DrawMonthDecor): cherry blossoms in April, jack-o'-lanterns in October.
@@ -834,10 +856,15 @@ enum Sprites {
     }
 
     /// Where the glass is (true) under a frame, so weather and passers-by stay behind the bars.
+    private static var lastGlass: (key:[Int], pixels:[[Bool]])?
     static func glass(_ w: Int, _ h: Int, frame: Int) -> [[Bool]] {
+        let key = [w,h,frame]
+        if let lastGlass, lastGlass.key == key { return lastGlass.pixels }
         var grid = Array(repeating: Array(repeating: Character(" "), count: w), count: h)
         applyFrame(&grid, w, h, frame)
-        return grid.map { $0.map { $0 == " " } }
+        let pixels = grid.map { $0.map { $0 == " " } }
+        lastGlass = (key,pixels)
+        return pixels
     }
 
     static func isWindowColor(_ c: Character, sky: Int, season: Int) -> Bool { windowPalettes[sky][season][c] != nil }
@@ -888,6 +915,7 @@ enum Sprites {
     }
     static func weatherPixels(_ w: Int, _ h: Int, weather: Int, kind: Int, phase: Double, t: Double, frame: Int = -1) -> [(x: Int, y: Int, c: Character)] {
         var dots: [(x: Int, y: Int, c: Character)] = []
+        if weather == 0 && kind == 0 { return [] }
         let glass = frame >= 0 ? Self.glass(w, h, frame: frame) : nil
         func dot(_ x: Int, _ y: Int, _ c: Character) { if x >= 1 && x < w - 1 && y >= 1 && y < h - 1 && (glass?[y][x] ?? true) { dots.append((x, y, c)) } }
         func fl(_ v: Double) -> Int { Int(v.rounded(.down)) }
@@ -1053,6 +1081,10 @@ enum Sprites {
     }
 
     static func draw(layers: [Layer], _ look: Look, left: CGFloat, top: CGFloat, scale: CGFloat) {
+        let paints = paintsFor(look)
+        for layer in layers { drawGrid(layer.grid, paints, left: left + CGFloat(layer.x) * scale, top: top + CGFloat(layer.y) * scale, scale: scale) }
+    }
+    private static func paintsFor(_ look: Look) -> [Character:NSColor] {
         let hair = hairColorSet[look.hairColor], dress = topColorSet[look.topColor]
         var paints = palette
         paints["s"] = skinSet[look.skin]
@@ -1067,7 +1099,64 @@ enum Sprites {
         paints["Z"] = dyed?[1] ?? plain[0]
         paints["&"] = dyed?[2] ?? plain[1]
         paints["R"] = ribbonSet[look.ribbon]
-        for layer in layers { drawGrid(layer.grid, paints, left: left + CGFloat(layer.x) * scale, top: top + CGFloat(layer.y) * scale, scale: scale) }
+        return paints
+    }
+
+    // The displayed art doubles as an exact alpha hit mask. Retain only the
+    // latest bitmap per seat, at native art resolution even on Retina screens.
+    struct SeatImage {
+        let image: NSImage
+        let pixels: [UInt32]
+        let x, y, width, height: Int
+        func hit(_ px: Int, _ py: Int) -> Bool {
+            let col = px - x, row = py - y
+            return col >= 0 && col < width && row >= 0 && row < height && pixels[row * width + col] != 0
+        }
+        func draw(_ left: CGFloat, _ top: CGFloat, _ scale: CGFloat) {
+            let area = NSRect(x:left + CGFloat(x)*scale, y:top + CGFloat(y)*scale,
+                              width:CGFloat(width)*scale, height:CGFloat(height)*scale)
+            image.draw(in:area,from:.zero,operation:.sourceOver,fraction:1,respectFlipped:true,
+                       hints:[.interpolation:NSImageInterpolation.none.rawValue])
+        }
+    }
+    static func packedPalette(_ look: Look) -> [UInt32] {
+        var table = [UInt32](repeating:0,count:256)
+        for (letter,paint) in paintsFor(look) {
+            guard let byte = letter.asciiValue, byte != 46 else { continue }
+            let r = UInt32((paint.redComponent * 255).rounded())
+            let g = UInt32((paint.greenComponent * 255).rounded())
+            let b = UInt32((paint.blueComponent * 255).rounded())
+            table[Int(byte)] = 0xff000000 | (r << 16) | (g << 8) | b
+        }
+        return table
+    }
+    static func raster(_ layers: [Layer], _ palette: [UInt32]) -> SeatImage? {
+        var left = 0, top = 0, right = width, bottom = height
+        for layer in layers {
+            left = min(left,layer.x); top = min(top,layer.y)
+            right = max(right,layer.x + (layer.grid.map { $0.utf8.count }.max() ?? 0))
+            bottom = max(bottom,layer.y + layer.grid.count)
+        }
+        let w = right - left, h = bottom - top
+        var pixels = [UInt32](repeating:0,count:w*h)
+        for layer in layers {
+            var base = (layer.y - top) * w + layer.x - left
+            for row in layer.grid {
+                for (col, byte) in row.utf8.enumerated() where byte != 46 {
+                    let paint = palette[Int(byte)]
+                    if paint != 0 { pixels[base + col] = paint }
+                }
+                base += w
+            }
+        }
+        let bytes = pixels.withUnsafeBytes { Data($0) }
+        let flags = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        guard let provider = CGDataProvider(data:bytes as CFData), let space = CGColorSpace(name:CGColorSpace.sRGB),
+              let bitmap = CGImage(width:w,height:h,bitsPerComponent:8,bitsPerPixel:32,bytesPerRow:w*4,
+                space:space,bitmapInfo:CGBitmapInfo(rawValue:flags),provider:provider,decode:nil,
+                shouldInterpolate:false,intent:.defaultIntent) else { return nil }
+        let image = NSImage(cgImage:bitmap, size:NSSize(width:CGFloat(w),height:CGFloat(h)))
+        return SeatImage(image:image,pixels:pixels,x:left,y:top,width:w,height:h)
     }
 
     private static func drawGrid(_ grid: [String], _ paints: [Character: NSColor], left: CGFloat, top: CGFloat, scale: CGFloat) {
@@ -1076,10 +1165,16 @@ enum Sprites {
         let antialias = context?.shouldAntialias ?? true
         context?.shouldAntialias = scale < 1
         for (row, line) in grid.enumerated() {
-            for (col, c) in line.enumerated() {
-                guard let paint = paints[c] else { continue }
+            // A horizontal run is identical to its pixel squares at integral art scale.
+            let bytes = line.utf8
+            var i = bytes.startIndex, col = 0
+            while i != bytes.endIndex {
+                let c = bytes[i], start = col
+                repeat { bytes.formIndex(after: &i); col += 1 }
+                while scale >= 1 && i != bytes.endIndex && bytes[i] == c
+                guard c != 46, let paint = paints[Character(UnicodeScalar(c))] else { continue }
                 paint.setFill()
-                NSRect(x: left + CGFloat(col) * scale, y: top + CGFloat(row) * scale, width: scale, height: scale).fill(using: .sourceOver)
+                NSRect(x:left + CGFloat(start)*scale, y:top + CGFloat(row)*scale, width:CGFloat(col-start)*scale, height:scale).fill(using:.sourceOver)
             }
         }
         context?.shouldAntialias = antialias

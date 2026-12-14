@@ -1,8 +1,8 @@
 import AppKit
 import CoreFoundation
 final class Customization: Equatable {
-    struct Choice { var enabled: Bool; var value: Int; var locked = false }
-    struct Category { var key: String; var title: String; var group: String; var optional: Bool; var legacy: Int; var art: [[String:Any]]; var values: [Int] { Array(0...legacy) + art.compactMap { $0["id"] as? Int } }; var count: Int { legacy + art.count + 1 } }
+    struct Choice: Equatable { var enabled: Bool; var value: Int; var locked = false }
+    struct Category { var key: String; var title: String; var group: String; var optional: Bool; var legacy: Int; var art: [[String:Any]]; let values: [Int]; var count: Int { legacy + art.count + 1 } }
     /// Shared/customization.json: all the art, colours, poses and routines.
     static let root: [String:Any] = {
         guard let url=Bundle.main.url(forResource:"customization",withExtension:"json"),let data=try? Data(contentsOf:url),let obj=try? JSONSerialization.jsonObject(with:data) as? [String:Any] ,obj["slots"] is [[String:Any]] else { fatalError("Missing customization catalog") }
@@ -19,7 +19,10 @@ final class Customization: Equatable {
     static var baseArtNames: [String] { Array(baseArt.keys) }
     static let categories: [Category] = {
         let slots=root["slots"] as! [[String:Any]]
-        return slots.map { Category(key:$0["key"] as! String,title:$0["title"] as! String,group:$0["group"] as! String,optional:$0["optional"] as! Bool,legacy:$0["legacy"] as! Int,art:$0["variants"] as! [[String:Any]]) }
+        return slots.map {
+            let legacy = $0["legacy"] as! Int, art = $0["variants"] as! [[String:Any]]
+            let values = Array(0...legacy) + art.compactMap { $0["id"] as? Int }
+            return Category(key:$0["key"] as! String,title:$0["title"] as! String,group:$0["group"] as! String,optional:$0["optional"] as! Bool,legacy:legacy,art:art,values:values) }
     }()
     var slots: [String:Choice] = [:]
     static func legacy(_ look: Look) -> Customization {
@@ -41,7 +44,7 @@ final class Customization: Equatable {
     private static let later: Set<String> = ["fabric","bottom","bottomDye","shoes"]
     func data(shared: Bool=false) -> [String:Any] { var result: [String:Any]=[:];for s in Self.categories where !shared || (s.group != "classroom" && (!Self.later.contains(s.key) || on(s.key))) {let v=slots[s.key]!;var entry: [String:Any]=["enabled":v.enabled,"value":v.value];if !shared{entry["locked"]=v.locked};result[s.key]=entry};return ["version":1,"slots":result] }
     var json: String {String(data:try! JSONSerialization.data(withJSONObject:data(),options:.sortedKeys),encoding:.utf8)!}
-    static func ==(a: Customization,b: Customization) -> Bool {a.json == b.json}
+    static func ==(a: Customization,b: Customization) -> Bool {a === b || a.slots == b.slots}
     func on(_ key: String) -> Bool { slots[key]!.enabled }
     func value(_ key: String) -> Int { slots[key]!.value }
     func roll(_ group: String) { for s in Self.categories where s.group == group { if on(s.key) && !slots[s.key]!.locked { let minValue=s.optional && s.key != "lamp" ? 1 : 0;slots[s.key]!.value=s.values.dropFirst(minValue).randomElement()! } } }

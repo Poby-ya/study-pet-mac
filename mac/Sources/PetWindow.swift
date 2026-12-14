@@ -271,6 +271,7 @@ final class PetWindow: NSPanel {
     var look: Look {
         didSet {
             roomKey = ""
+            drawn.removeAll(keepingCapacity:true)
             remember("lookExtras", look.extra)
             if let custom=look.customization {remember("customization",custom.json)}
             remember("style", look.code)
@@ -595,8 +596,7 @@ final class PetWindow: NSPanel {
     /// Today's weather in the window (by the season it shows; none over the Christmas view) and what is
     /// passing by right now, the same on every screen.
     private func skyNow(_ now: Date) -> (weather: Int, kind: Int, phase: Double) {
-        let sky = Self.skyAt(now), day = Sprites.dayIndex(now)
-        let weather = Sprites.sceneWeather(windowScene, day: day, season: Self.seasonNow(now), sky: sky)
+        let sky = Self.skyAt(now), weather = weatherIndex
         let event = Sprites.sceneCalm(windowScene) ? (kind: 0, phase: 0.0) : Sprites.skyEvent(now.timeIntervalSince1970, sky: sky, rainDay: weather == 1)
         return (weather, event.kind, event.phase)
     }
@@ -624,7 +624,16 @@ final class PetWindow: NSPanel {
     var feeling = 0
     private var emoting: Bool { feeling > 0 && !focus && mood == .studying && visitTick < 0 && outgoingTick < 0 && arrivalTick < 0 && sendOffSide == 0 && forced < 0 }
     private var flaring: Bool { emoting && Feelings.flaring(tick, routineSeed) }
-    private var momentText: String { Routine.line(moment, Routine.momentFrame(tick, seed: routineSeed), laptop: laptop) }
+    private var momentText: String {
+        let line = Routine.line(moment, Routine.momentFrame(tick, seed: routineSeed), laptop: laptop)
+        guard line == "한 모금 마셔야지" else { return line }
+        switch Extras.active("drink") {
+        case 1: return "딸기랑 크림을 한입에 !"
+        case 2: return "하트가 그려진 라떼야"
+        case 3: return "따뜻한 유자 향이 난다"
+        default: return line
+        }
+    }
 
     // One swatch may be skipped to avoid matching the shirt.
     private var coverIndex = 1
@@ -632,7 +641,12 @@ final class PetWindow: NSPanel {
     func nextSeason() {
         let stored = Int(Settings.get("season")) ?? -1
         let season = (0..<4).contains(stored) ? stored : Self.seasonAt(clock())
-        remember("season", String((season + 1) % 4)); sceneIndex = nextScene; redraw()
+        remember("season", String((season + 1) % 4)); let current = windowScene
+        sceneIndex = selectedViews.filter { $0 != current }.randomElement() ?? current
+        weatherIndex = (weatherIndex + Int.random(in: 1...3)) % 4
+        remember("windowScene", String(sceneIndex))
+        remember("windowWeather", String(weatherIndex))
+        redraw()
     }
     private var myPose: Sprites.Pose {
         switch mood {
@@ -734,6 +748,7 @@ final class PetWindow: NSPanel {
 
         // Row by row, back first: the front row's heads come just under the back row's desk tops (2026-12-06).
         planMeetings()
+        drawAura()
         for row in 0..<rowsShown {
             rowShift = shift(row)
             let mine = row == myRow
@@ -772,7 +787,7 @@ final class PetWindow: NSPanel {
                 let seed = Self.seatSeed(seat)
                 let seatBlend = blendOf(i).track(pose, animationSeconds * 4)
                 let showsFeeling = !focus && !cheered && seatForcedFrame(i) < 0
-                Sprites.draw(pose, seat.look, left: x, top: floorY, scale: scale,
+                drawSeat(i, pose, seat.look, left: x, top: floorY, scale: scale,
                              decor: Sprites.Decor(drink: seat.drink, laptop: seat.laptop, seed: seed, lit: lit, away: !seat.here || arriving >= 0, packed: leavingTicks[i] >= 4 || arriving >= 4, minutes: seat.here ? seat.minutes : -1, studying: seat.here && !seat.dozing, still: focus, tick: frameCount + seed, feeling: seat.feeling, face: showsFeeling ? Feelings.face(frameCount, seed) : 0, flare: showsFeeling && Feelings.flaring(frameCount, seed)), from: seatBlend.from, blend: seatBlend.blend, breath: Routine.breathing(frameCount, seed: seed), blink: Routine.blinking(frameCount, seed: seed))
                 if cheered && outgoingRetort.isEmpty && !FriendInteractions.noFlames(outgoingText) { Sprites.drawFlameEyes(left: x, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
                 if !gone && leavingTicks[i] < 0 && arriving < 0 { effects.append((x, row, seatMoment(seat), Routine.momentPhase(animationSeconds * 4, seed: seed))) }
@@ -792,8 +807,9 @@ final class PetWindow: NSPanel {
             if mine {
                 if myLamp { lamps.append(myX); Sprites.drawLampGlow(left: myX, top: floorY, scale: scale, lamp: look.customization?.value("lamp") ?? 0, night: night) }
                 let myBlend = blendOf(-1).track(shownPose, animationSeconds * 4)
-                Sprites.draw(shownPose, mood == .leaving ? departureLook ?? look : look, left: myX, top: floorY, scale: scale, alert: tapping && !pat, lift: tap && !pat ? 1 : 0,
-                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0, still: focus, cover: coverIndex, tick: frameCount, feeling: feeling, face: emoting ? Feelings.face(tick, routineSeed) : 0, flare: flaring), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
+                drawSeat(myCell, shownPose, mood == .leaving ? departureLook ?? look : look, left: myX, top: floorY, scale: scale, alert: tapping && !pat, lift: tap && !pat ? 1 : 0,
+                             decor: Sprites.Decor(drink: drink, laptop: mood == .leaving && departureLook != nil ? departureLaptop : laptop, seed: Self.nameSeed(myName()), lit: myLamp, away: mood == .away || mood == .leaving || arrivalTick >= 0, packed: (mood == .leaving && moodSeconds >= 1) || (arrivalTick >= 0 && Departure.arrival(arrivalTick) >= 4), minutes: mood == .studying || mood == .dozing ? studyMinutes : -1, growth: propGrowth, books: propBooks, studying: mood == .studying && arrivalTick < 0, still: focus, cover: coverIndex, tick: frameCount, feeling: feeling, face: emoting ? Feelings.face(tick, routineSeed) : 0, flare: flaring, special: Extras.active("drink")), from: myBlend.from, blend: myBlend.blend, breath: Routine.breathing(tick), blink: Routine.blinking(tick))
+                drawDeskExtras()
                 if cheering && visitTick >= 6 && visitTick <= 16 && mood == .studying && !outgoing && !visitText.contains("업데이트") && visitRetort.isEmpty && !FriendInteractions.noFlames(visitText) { Sprites.drawFlameEyes(left: myX, top: floorY, scale: scale, alt: frameCount % 2 == 0) }
                 // The tapping arm goes over my pet, or only a stub of it would show.
                 if tapping {
@@ -859,7 +875,7 @@ final class PetWindow: NSPanel {
         func tip(_ row: Int) -> CGFloat { below(row) ? baseFloor + shift(row) + 42 * scale : baseFloor + shift(row) - 2 }
         func say(_ text: String, _ cx: CGFloat, _ row: Int, _ maxWidth: CGFloat, _ fill: NSColor, _ who: Look? = nil) -> CGFloat { drawBubble(text, cx: cx, tipY: tip(row), maxWidth: maxWidth, fill: fill, below: below(row), shape: Self.bubbleShape(who)) }
         let mid = CGFloat(Sprites.dx + 16) * scale
-        let narrow = min(canvasSize.width-2,max(deskWidth+16,deskWidth+deskGap-6))
+        let narrow = min(canvasSize.width-2,rowsShown > 1 ? deskWidth + deskGap - 14 : max(deskWidth+16,deskWidth+deskGap-6))
         let myFill = PetWindow.meBlue
         var stackRow = myRow
         var edge = tip(myRow) // the far edge of the bubbles at my desk, where the next one stacks
@@ -1061,8 +1077,10 @@ final class PetWindow: NSPanel {
         Self.drawBubbleFrame(box, cx:cx, tipY:tipY, fill:fill, below:below, shape:shape)
         let board = shape == "board"
         for (i, line) in lines.enumerated() {
-            drawLine(line, font: font, color: board ? .white : PetWindow.ink,
-                     in: NSRect(x: box.minX + 2, y: box.minY + 5 + CGFloat(i) * lineHeight, width: box.width - 4, height: lineHeight))
+            let width = textWidth(line,font)
+            let fitted = width > box.width - 12 ? NSFont.boldSystemFont(ofSize:max(9,font.pointSize * (box.width - 12)/width)) : font
+            drawLine(line, font: fitted, color: board ? .white : PetWindow.ink,
+                     in: NSRect(x: box.minX + 6, y: box.minY + 5 + CGFloat(i) * lineHeight, width: box.width - 12, height: lineHeight))
         }
         return below ? box.maxY : box.minY
     }
@@ -1273,6 +1291,47 @@ final class PetWindow: NSPanel {
     }
 
     /// A wooden nameplate standing on the left end of the desk top, like on a teacher's desk.
+    private static let deskExtras = [
+            ["...p...", "..pwp..", "...k...", ".kkkkk.", ".krrFk.", ".krrFk.", ".kkkkk."],
+            [".....k.", "....D..", "...D...", "..D....", "kkkkkkk", "k0ddd0k", ".kkkkk."],
+            [".r..pp.", "rwrpwp.", ".r585..", "..8585.", ".kwwwk.", ".k666k.", ".k666k.", ".kkkkk."],
+            ["..F.r..", ".rwrwr.", "5FrBrF5", ".58p85.", "..ppp..", "..kFk..", ".krFrk."],
+            ["..kkk..", ".kpppk.", ".kpmpk.", ".kpmwk.", ".kpmpk.", ".kpppk.", ".kkkkk.", "..m.m.."]
+    ]
+    private func drawDeskExtras() {
+        let scent = Extras.active("scent"), cheer = Extras.active("cheer")
+        if (1...3).contains(scent) {
+            let grid = Self.deskExtras[scent - 1]
+            Sprites.draw(layers: [Sprites.Layer(grid,9,29 - grid.count)], look, left:myX,top:floorY,scale:scale)
+            if !focus && scent != 3 {
+                let rise = Int(animationSeconds * 3) % 5
+                NSColor.white.withAlphaComponent(CGFloat(185 - rise * 26)/255).setFill()
+                NSRect(x:myX + CGFloat(12 + rise % 2) * scale, y:floorY + CGFloat(20 - rise) * scale, width:scale, height:scale * 2).fill()
+            }
+        }
+        if cheer == 1 || cheer == 2 {
+            Sprites.draw(layers:[Sprites.Layer(Self.deskExtras[cheer+2],43,30)],look,left:myX,top:floorY,scale:scale)
+        }
+    }
+    private func drawAura() {
+        let effect = Extras.active("aura")
+        if effect == 0 { return }
+        let t = focus ? 0 : animationSeconds
+        Sprites.color(effect == 1 ? 0xffb6c1 : effect == 2 ? 0xfafad2 : 0xffffff).setFill()
+        let w = max(1,Int(canvasSize.width/scale)), h = max(1,Int((canvasSize.height - boardSpace)/scale))
+        let shift = Int(t * (effect == 2 ? 2 : 6))
+        for i in 0..<24 {
+            let dx = Int(5 * sin(t + Double(i)))
+            let x = CGFloat((i * 37 + 6 + dx) % w) * scale
+            let y = boardSpace + CGFloat((i * 23 + shift) % h) * scale
+            NSRect(x:x,y:y,width:scale,height:scale).fill()
+            if effect == 1 { NSRect(x:x+scale,y:y-scale,width:scale,height:scale).fill() }
+            else if (i + Int(t * 3)) % 6 == 0 {
+                NSRect(x:x-scale,y:y,width:scale*3,height:scale).fill()
+                NSRect(x:x,y:y-scale,width:scale,height:scale*3).fill()
+            }
+        }
+    }
     private func drawNameplate(_ name: String, deskX: CGFloat, custom: Customization? = nil) {
         if name.isEmpty { return }
         let font = NSFont.boldSystemFont(ofSize: 3.4 * scale * nameFactor)
@@ -1315,7 +1374,7 @@ final class PetWindow: NSPanel {
         let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
         let minute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         let season = Self.seasonNow(now), sky = Self.skyAt(now), scene = windowScene
-        let key = "\(canvasSize)|\(title)|\(lines)|\(sky)|\(season)|\(scene)|\(drift)|\(swing ? 0 : minute)|\(boardFactor)|\(Calendar.current.startOfDay(for: now))"
+        let key = "\(canvasSize)|\(title)|\(lines)|\(sky)|\(season)|\(scene)|\(weatherIndex)|\(drift)|\(swing ? 0 : minute)|\(boardFactor)|\(Calendar.current.startOfDay(for: now))"
         if roomImage == nil || key != roomKey {
             roomKey = key
             windowGlass = windowRect() ?? .zero
@@ -1329,9 +1388,30 @@ final class PetWindow: NSPanel {
         // Whatever the season blows past the glass, behind the desks and in front of the view.
         NSGraphicsContext.saveGraphicsState()
         windowGlass.insetBy(dx: 2 * scale, dy: 2 * scale).clip()
-        Sprites.drawParticles(Int(windowGlass.width / scale), Int(windowGlass.height / scale), sky: sky, season: Sprites.sceneSeason(scene, season), t: animationSeconds, left: windowGlass.minX, top: windowGlass.minY, scale: scale)
-        let passing = skyNow(clock())
-        Sprites.drawWeather(Int(windowGlass.width / scale), Int(windowGlass.height / scale), weather: passing.weather, kind: passing.kind, phase: passing.phase, t: animationSeconds, left: windowGlass.minX, top: windowGlass.minY, scale: scale, frame: windowFrame)
+        let passing = skyNow(now)
+        let underwater = scene == 9
+        if underwater || passing.weather == 1 {
+            let area = windowGlass.insetBy(dx: 2 * scale, dy: 2 * scale)
+            if underwater {
+                Sprites.color([0x00ffff,0x6a5acd,0xffffff,0x40e0d0][passing.weather]).withAlphaComponent(0.165).setFill()
+                area.fill()
+            }
+            Sprites.color(0xdbf7ff).withAlphaComponent(0.61).setFill()
+            let h = max(1,Int(area.height / scale)), w = max(1,Int(area.width / scale))
+            for i in 0..<(underwater ? 8 + 5 * passing.weather : 20) {
+                let rise = Int((focus ? 0 : animationSeconds) * Double(underwater ? 4 + i % 3 : -1))
+                let x = area.minX + CGFloat(i * 31 % w) * scale
+                let y = area.maxY - CGFloat(((rise + i * 19) % h + h) % h) * scale
+                NSRect(x:x,y:y,width:scale,height:scale).fill()
+                if underwater || i % 2 == 0 { NSRect(x:x+scale,y:y-scale,width:scale,height:scale).fill() }
+            }
+        }
+        if !underwater {
+            if passing.weather == 2 || season != 3 {
+                Sprites.drawParticles(Int(windowGlass.width / scale), Int(windowGlass.height / scale), sky: sky, season: passing.weather == 2 ? 3 : season, t: animationSeconds, left: windowGlass.minX, top: windowGlass.minY, scale: scale)
+            }
+            Sprites.drawWeather(Int(windowGlass.width / scale), Int(windowGlass.height / scale), weather: passing.weather, kind: passing.kind, phase: passing.phase, t: animationSeconds, left: windowGlass.minX, top: windowGlass.minY, scale: scale, frame: windowFrame)
+        }
         NSGraphicsContext.restoreGraphicsState()
     }
 
@@ -1354,7 +1434,14 @@ final class PetWindow: NSPanel {
     }
 
     private func drawClassroom(_ title: String, _ lines: [String], withClock: Bool, sky: Int, season: Int, scene: Int, drift: Int, wearing: Look? = nil, into bounds: NSRect? = nil) {
-        let look = wearing ?? self.look
+        var look = wearing ?? self.look
+        if let source = look.customization, let defaults = source.worn("theme")?["defaults"] as? [String:Int] {
+            let copy = source.copy()
+            for (key,value) in defaults where copy.slots[key] != nil && !copy.on(key) && copy.slots[key]?.locked != true {
+                copy.slots[key] = Customization.Choice(enabled:true,value:value)
+            }
+            look = look.withCustomization(copy)
+        }
         func themed(_ part: String) -> NSColor? { look.customization?.themeColor(part) }
         let columns = lines.count >= 4 ? 2 : 1
         let shownLines = CGFloat((lines.count + columns - 1) / columns)
@@ -1388,7 +1475,13 @@ final class PetWindow: NSPanel {
         let floorTop = floorY + 35 * scale
         Customization.drawFloor(NSRect(x:card.minX,y:floorTop,width:card.width,height:card.maxY-floorTop),scale,look.customization?.on("floor") == true,fill:themed("floor"),seam:themed("seam"),tile:look.customization?.floorTile)
         // The room's lights go down at night so the desk lamps show; the window and garland stay bright.
-        if sky == 0 { NSColor(srgbRed: 24.0 / 255, green: 28.0 / 255, blue: 58.0 / 255, alpha: 96.0 / 255).setFill(); card.fill(using: .sourceOver) }
+        Sprites.color([0x181c3a,0xffd092,0xffffe1,0xff8a5d][sky]).withAlphaComponent([0.376,0.165,0.047,0.224][sky]).setFill()
+        card.fill(using: .sourceOver)
+        Sprites.color(0xfff7d8).withAlphaComponent(sky == 0 ? 0.047 : 0.11).setFill()
+        for i in 0..<3 {
+            let x = card.minX + card.width * (0.25 + CGFloat(i) * 0.16)
+            NSRect(x:x, y:railTop, width:card.width * 0.105, height:card.maxY - railTop).fill()
+        }
         let leftBottom = drawWindow(sky: sky, season: season, scene: scene, drift: drift, look: look)
         if bounds == nil { liveLeftHangingBottom = leftBottom }
         if withClock { drawWallClock(clock(), look, leftBottom:leftBottom) }
@@ -1410,6 +1503,7 @@ final class PetWindow: NSPanel {
         slate.fill()
         (look.customization?.boardColor("woodDark") ?? PetWindow.woodDark).setFill()
         NSRect(x: frame.minX + 20, y: frame.maxY - 2, width: frame.width - 40, height: 5).fill()
+        if let trim = look.customization { Sprites.draw(layers: trim.layers("corner"), look, left:frame.minX - 4, top:frame.minY - 8, scale:2) }
         let trayTop = frame.maxY - 2
         PetWindow.chalk.setFill()
         NSRect(x: frame.maxX - 58, y: trayTop - 2, width: 13, height: 2).fill()
@@ -1482,6 +1576,7 @@ final class PetWindow: NSPanel {
     private func drawWindow(sky: Int, season: Int, scene: Int, drift: Int, look: Look) -> CGFloat {
         guard let glass = windowRect() else { return 0 }
         Sprites.drawWindow(Int(glass.width / scale), Int(glass.height / scale), sky: sky, season: season, left: glass.minX, top: glass.minY, scale: scale, scene: scene, drift: drift, frame: windowFrame)
+        if weatherIndex == 1 && scene != 9 { Sprites.color(0xb8cde2).withAlphaComponent(0.19).setFill(); glass.insetBy(dx: 2*scale,dy: 2*scale).fill() }
         Sprites.drawMonthDecor(Int(glass.width / scale), sky: sky, season: season, month: Calendar.current.component(.month, from: clock()), left: glass.minX, top: glass.minY, scale: scale)
         return look.customization?.drawWindowDecor(look, glass, pixel: scale) ?? 0
     }
@@ -1490,16 +1585,21 @@ final class PetWindow: NSPanel {
         return (0..<4).contains(stored) ? stored : seasonAt(now)
     }
 
-    private var sceneIndex = Int.random(in: 0..<Sprites.windowScenes)
-    private var nextScene: Int { (sceneIndex + Int.random(in: 1..<Sprites.windowScenes)) % Sprites.windowScenes }
-    private var sceneBucket = -1
-    /// The classroom theme's colour for `part`, nil in the usual classroom.
+    private var sceneIndex = Int(Settings.get("windowScene")) ?? -1
+    private var weatherIndex = min(3, max(0, Int(Settings.get("windowWeather")) ?? 0))
+    private var viewKey: String?
+    private var selectedViews = [Int]()
     var windowScene: Int {
-        let bucket = Int(clock().timeIntervalSince1970 / 1800)
-        if sceneBucket != bucket { sceneBucket = bucket; sceneIndex = nextScene }
+        let key = Extras.get("views")
+        if key != viewKey {
+            viewKey = key
+            selectedViews = key.split(separator: ",").compactMap { Int($0) }.filter { (0..<Sprites.windowScenes).contains($0) }
+            if selectedViews.isEmpty { selectedViews = Array(0..<min(11,Sprites.windowScenes)) }
+            if !selectedViews.contains(sceneIndex) { sceneIndex = selectedViews[0] }
+        }
         return sceneIndex
     }
-    var windowFrame: Int { (windowScene + Int(clock().timeIntervalSince1970 / 1800)) % Sprites.windowFrames }
+    var windowFrame: Int { windowScene % Sprites.windowFrames }
 
     // ---- Mouse ----------------------------------------------------------------------
 
@@ -1557,8 +1657,8 @@ final class PetWindow: NSPanel {
             else { petClicked() }
             return
         }
-        // A shooting star gets a wish instead of the next season.
-        if windowGlass.contains(p) { if skyNow(clock()).kind == 5 { showFeedback("별똥별에 소원 빌었다 ✨\n" + Self.wishes[Int(clock().timeIntervalSince1970 / 3600) % Self.wishes.count]) } else { nextSeason() } }
+        // Grant a wish before changing scenes.
+        if windowGlass.contains(p) { if skyNow(clock()).kind == 5 { showFeedback("별똥별에 소원 빌었다 ✨\n" + Self.wishes[Int(clock().timeIntervalSince1970 / 3600) % Self.wishes.count]) }; nextSeason() }
     }
 
     fileprivate func hover(at p: NSPoint?) {
@@ -1570,7 +1670,7 @@ final class PetWindow: NSPanel {
         }
         let clickable = p.map { point in
             (note != nil && noteHit.contains(point)) || bellHit.contains(point) || windowGlass.contains(point)
-            || newsHit.contains(point) || (canSwitchRoom() && hitBoard(point)) || cellUnder(point) >= 0 || animalUnder(point) >= 0
+            || newsHit.contains(point) || (canSwitchRoom() && hitBoard(point)) || cell >= 0 || animalUnder(point) >= 0
         } ?? false
         if clickable { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
     }
@@ -1714,29 +1814,51 @@ final class PetWindow: NSPanel {
     }
 
     /// Whose desk is at p: its cell (mine too), or -1. The front row first: it is in front.
+    private struct RenderKey: Equatable {
+        let look: Look
+        let pose: Sprites.Pose
+        let alert: Bool
+        let lift: Int
+        let decor: Sprites.Decor
+        let from: Sprites.Pose?
+        let blend: Double
+        let breath, blink: Bool
+    }
+    private var drawn = [Int:(RenderKey, Sprites.SeatImage, [UInt32])]()
+    private func drawSeat(_ seat: Int, _ pose: Sprites.Pose, _ look: Look, left: CGFloat, top: CGFloat, scale: CGFloat, alert: Bool = false, lift: Int = 0, decor: Sprites.Decor, from: Sprites.Pose?, blend: Double, breath: Bool, blink: Bool) {
+        var stamp = decor
+        stamp.clock = Date(timeIntervalSince1970:floor(decor.clock.timeIntervalSince1970))
+        let key = RenderKey(look:look,pose:pose,alert:alert,lift:lift,decor:stamp,from:from,blend:blend,breath:breath,blink:blink)
+        if let cached = drawn[seat], cached.0 == key { cached.1.draw(left,top,scale); return }
+        let layers = Sprites.compose(pose,look,alert:alert,lift:lift,decor:decor,from:from,blend:blend,breath:breath,blink:blink)
+        let table: [UInt32]
+        if let cached = drawn[seat], cached.0.look == look { table = cached.2 }
+        else { table = Sprites.packedPalette(look) }
+        if let image = Sprites.raster(layers,table) {
+            drawn[seat] = (key,image,table)
+            image.draw(left,top,scale)
+        } else {
+            drawn[seat] = nil
+            Sprites.draw(layers:layers,look,left:left,top:top,scale:scale)
+        }
+    }
     func cellUnder(_ p: NSPoint) -> Int {
         for i in (0..<Self.maxCells).sorted(by: { rowOf($0) > rowOf($1) }) {
             let rowTop = baseFloor + CGFloat(rowOf(i)) * rowDrop
             if p.y < rowTop - 8 { continue }
-            if i == myCell ? hitSeat(p, x: myX, floor: rowTop, actor: look, pose: myPose, drink: drink, laptop: laptop)
-                : seatNow[i].map { hitSeat(p, x: cellX(i), floor: rowTop, actor: $0.look, pose: seatPose($0, i), drink: $0.drink, laptop: $0.laptop) } == true { return i }
+            guard i == myCell || seatNow[i] != nil else { continue }
+            let origin = i == myCell ? myX : cellX(i)
+            let x = Int(floor((p.x - origin)/scale)), y = Int(floor((p.y - rowTop)/scale))
+            if (1..<17).contains(x) && (23..<29).contains(y) { return i }
+            if let cached = drawn[i] {
+                if cached.0.pose == .empty && (17..<39).contains(x) && (9..<27).contains(y) { return i }
+                if cached.1.hit(x,y) { return i }
+            } else if (1..<Sprites.width).contains(x) && (26..<Sprites.height).contains(y) { return i }
         }
         return -1
     }
     /// A friend's desk at p: its cell, or -1 (mine and empty desks too).
     func seatUnder(_ p: NSPoint) -> Int { let cell = cellUnder(p); return cell != myCell ? cell : -1 }
-
-    private func hitSeat(_ p: NSPoint, x: CGFloat, floor top: CGFloat, actor: Look, pose: Sprites.Pose, drink: Sprites.Drink, laptop: Bool) -> Bool {
-        let px = Int(floor((p.x - x) / scale)), py = Int(floor((p.y - top) / scale))
-        if px >= 1 && px < 17 && py >= 23 && py < 29 { return true }
-        if pose == .empty && px >= 17 && px < 39 && py >= 9 && py < 27 { return true }
-        return Sprites.compose(pose, actor, decor: Sprites.Decor(drink: drink, laptop: laptop)).contains { layer in
-            let row = py - layer.y, col = px - layer.x
-            guard row >= 0 && row < layer.grid.count else { return false }
-            let cells = Array(layer.grid[row])
-            return col >= 0 && col < cells.count && cells[col] != "."
-        }
-    }
 
     func hitBoard(_ p: NSPoint) -> Bool {
         guard let board = board() else { return false }
@@ -1836,5 +1958,14 @@ func drawLine(_ s: String, font: NSFont, color: NSColor, in rect: NSRect, align:
     var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: style]
     if strike { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
     let height = ceil((s as NSString).size(withAttributes: attributes).height) + 1
-    (s as NSString).draw(in: NSRect(x: rect.minX, y: rect.midY - height / 2, width: rect.width, height: height), withAttributes: attributes)
+    let area = NSRect(x:rect.minX,y:rect.midY - height / 2,width:rect.width,height:height)
+    if s.contains(AnimalShop.star) {
+        let words = NSMutableAttributedString(attributedString:PetText.starred(s,font:font,color:color))
+        let all = NSRange(location:0,length:words.length)
+        words.addAttribute(.paragraphStyle,value:style,range:all)
+        if strike { words.addAttribute(.strikethroughStyle,value:NSUnderlineStyle.single.rawValue,range:all) }
+        words.draw(in:area)
+    } else {
+        (s as NSString).draw(in:area,withAttributes:attributes)
+    }
 }

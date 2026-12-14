@@ -47,9 +47,22 @@ enum Records {
         return Int(min(10080, max(0, now.timeIntervalSince(last) / 60)))
     }
 
+    private static let cacheLock = NSLock()
+    private static var sessionCache: (URL,Date,Int,UInt64,[Segment])?
     static func load() throws -> [Segment] {
         guard files.fileExists(atPath: sessionsURL.path) else { return [] }
-        return lines(try String(contentsOf: sessionsURL, encoding: .utf8)).dropFirst().compactMap(parse)
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        let url = sessionsURL
+        let meta = try files.attributesOfItem(atPath:url.path)
+        guard let changed = meta[.modificationDate] as? Date, let size = meta[.size] as? NSNumber,
+              let inode = meta[.systemFileNumber] as? NSNumber else {
+            return lines(try String(contentsOf:url, encoding:.utf8)).dropFirst().compactMap(parse)
+        }
+        if let c = sessionCache, c.0 == url, c.1 == changed, c.2 == size.intValue, c.3 == inode.uint64Value { return c.4 }
+        let rows = lines(try String(contentsOf:url, encoding:.utf8)).dropFirst().compactMap(parse)
+        sessionCache = (url,changed,size.intValue,inode.uint64Value,rows)
+        return rows
     }
 
     static func append(_ segment: Segment) throws {

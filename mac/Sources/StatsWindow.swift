@@ -22,6 +22,8 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
     private var periodIndex = 1
     private var live: Timer?
     private var periodStarts: [Date] = []
+    private let calendarPage = RecordPage(frame:NSRect(x:0,y:0,width:740,height:400))
+    private let receiptPage = RecordPage(frame:NSRect(x:0,y:0,width:740,height:400))
     private let donut = Donut()
     private let feelings = FeelingsPage()
     private let closed: () -> [Segment]
@@ -57,6 +59,10 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         let total = { (from: Date) in Records.duration(Records.minutes(self.daily, from: from, to: self.until)) }
         let streak = Records.streak(daily, today: today)
         let header = Board(cells: [("오늘", total(today)), ("이번 주", total(week)), ("이번 달", total(month)), ("연속", streak > 0 ? "\(streak)일째" : "오늘부터 !")])
+        let prior = calendar.date(byAdding:.day,value:-7,to:week)!
+        let sameDay = calendar.date(byAdding:.day,value:-7,to:until)!
+        let delta = Int((Records.minutes(daily,from:week,to:until) - Records.minutes(daily,from:prior,to:sameDay)).rounded())
+        header.comparison = delta == 0 ? "지난주와 같음" : "지난주보다 " + (delta > 0 ? "+" : "−") + "\(abs(delta))분"
         header.frame = NSRect(x: 12, y: 10, width: size.width - 24, height: 70)
         header.autoresizingMask = [.width, .maxYMargin]
         content.addSubview(header)
@@ -68,7 +74,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
                 return pill
             }
         }
-        pills = pillRow(["과목별", "일별 (30일)", "월별 (12개월)", "최근 기록", "감정"], x: 14, y: 90, kind: .normal, in: content) { [weak self] i in self?.tabs.selectTabViewItem(at: i) }
+        pills = pillRow(["과목별", "일별", "월별", "최근 기록", "감정", "달력", "기록 카드"], x: 14, y: 90, kind: .normal, in: content) { [weak self] i in self?.tabs.selectTabViewItem(at: i) }
 
         tabs.tabViewType = .noTabsNoBorder; tabs.delegate = self
         tabs.frame = NSRect(x: 14, y: 130, width: size.width - 28, height: size.height - 142)
@@ -92,7 +98,18 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
             let subjects = (daily[day] ?? [:]).sorted { $0.value > $1.value }.map { "\($0.key) · \(Records.duration($0.value))" }
             return (["\(label(day,"M/d")) · 총 \(Records.duration(point.1))"] + subjects).joined(separator:"\n")
         }
-        tabs.addTabViewItem(page("일별 (30일)", BarChart(points: days, daily: true, tips: tips)))
+        let bars = BarChart(points: days, daily: true, tips: tips)
+        for i in 0..<30 {
+            let day = calendar.date(byAdding:.day,value:i-29,to:today)!
+            let parts = (daily[day] ?? [:]).sorted { $0.key < $1.key }
+            bars.parts.append(parts.map { ($0.key,$0.value,colors[$0.key] ?? Planner.spines[0]) })
+        }
+        bars.select = { [weak self] index in
+            guard let self else { return }
+            self.calendarPage.selected = calendar.date(byAdding:.day,value:index-29,to:today)!
+            self.tabs.selectTabViewItem(at:5)
+        }
+        tabs.addTabViewItem(page("일별 (30일)",bars))
         let months = (0..<12).map { i -> (String, Double, Bool) in
             let m = calendar.date(byAdding: .month, value: i - 11, to: month)!
             return (calendar.component(.month, from: m) == 1 ? label(m, "yy.M") : "\(calendar.component(.month, from: m))월", Records.minutes(daily, from: m, to: calendar.date(byAdding: .month, value: 1, to: m)!), m == month)
@@ -104,6 +121,16 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         feelings.frame = donut.frame; feelings.autoresizingMask = [.width, .height]
         moods.addSubview(feelings); feelings.diary = Feelings.diary()
         tabs.addTabViewItem(page("감정", moods))
+        receiptPage.receipt = true
+        for view in [calendarPage,receiptPage] {
+            view.segments = segments
+            view.daily = daily
+            view.colors = colors
+            view.diary = feelings.diary
+            view.needsDisplay = true
+        }
+        tabs.addTabViewItem(page("달력",calendarPage))
+        tabs.addTabViewItem(page("기록 카드",receiptPage))
 
         content.addSubview(tabs)
         contentView = content
@@ -282,6 +309,7 @@ final class FlippedView: NSView {
 
 /// The chalkboard across the top: a label and a big number per cell, on slate in a wooden frame.
 private final class Board: NSView {
+    var comparison = ""
     private let cells: [(String, String)]
     init(cells: [(String, String)]) { self.cells = cells; super.init(frame: .zero) }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -293,7 +321,8 @@ private final class Board: NSView {
         for (i, (name, value)) in cells.enumerated() {
             let x = CGFloat(i) * cell
             drawLine(name, font: PixelTheme.font(), color: StatsWindow.chalkFaint, in: NSRect(x: x, y: 10, width: cell, height: 18))
-            drawLine(value, font: PixelTheme.font(18), color: StatsWindow.chalk, in: NSRect(x: x, y: 32, width: cell, height: 26))
+            drawLine(value, font: PixelTheme.font(18), color: StatsWindow.chalk, in: NSRect(x: x, y: i == 1 ? 24 : 32, width: cell, height: 26))
+            if i == 1 { drawLine(comparison,font:PixelTheme.smallFont(),color:StatsWindow.chalkFaint,in:NSRect(x:x,y:49,width:cell,height:16)) }
             if value.hasSuffix("일째") { // a pixel flame beside the streak
                 let left = (x + cell / 2 + textWidth(value, PixelTheme.font(18)) / 2 + 4).rounded()
                 for (r, row) in ["..o...", "..oo..", ".oyo..", ".oyyo.", "oyyyo.", "oyyyo.", ".ooo.."].enumerated() {
@@ -318,18 +347,24 @@ private final class Donut: NSView {
         let area = NSRect(x: 0, y: bounds.height * 0.02, width: bounds.width * 0.5, height: bounds.height * 0.96)
         let radius = min(area.width, area.height) / 2 * 0.9
         let center = NSPoint(x: area.midX, y: area.midY)
-        if total < 0.5 { StatsWindow.grid.setFill(); NSBezierPath(ovalIn: NSRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius)).fill() }
-        // From twelve o'clock, clockwise on screen (the view is flipped), like the Windows chart.
-        var angle: CGFloat = -90
-        for slice in slices where total > 0 {
-            let sweep = CGFloat(slice.1 / total) * 360
-            let ring = NSBezierPath()
-            ring.appendArc(withCenter: center, radius: radius, startAngle: angle, endAngle: angle + sweep, clockwise: false)
-            ring.appendArc(withCenter: center, radius: radius * 0.54, startAngle: angle + sweep, endAngle: angle, clockwise: true)
-            ring.close()
-            slice.2.setFill()
-            ring.fill()
-            angle += sweep
+        let unit = radius / 26
+        for py in 0..<52 {
+            for px in 0..<52 {
+                let x = Double(px) - 25.5, y = Double(py) - 25.5
+                let r = x*x + y*y
+                if r < 14*14 || r > 26*26 { continue }
+                let fraction = (atan2(x,-y) / (2 * Double.pi) + 1).truncatingRemainder(dividingBy:1)
+                var position = total * fraction
+                var color = StatsWindow.grid
+                for slice in slices {
+                    position -= slice.1
+                    if position <= 0 { color = slice.2; break }
+                }
+                color.setFill()
+                let left = center.x - radius + CGFloat(px)*unit
+                let top = center.y - radius + CGFloat(py)*unit
+                NSRect(x:left,y:top,width:unit,height:unit).integral.fill()
+            }
         }
         drawLine(total < 0.5 ? "기록 없음" : Records.duration(total), font: PixelTheme.font(18), color: StatsWindow.ink,
                  in: NSRect(x: center.x - radius, y: center.y - 22, width: 2 * radius, height: 28))
@@ -356,6 +391,14 @@ private final class BarChart: NSView {
     private let points: [(String, Double, Bool)] // label, minutes, now
     private let daily: Bool
     private let tips: [String]
+    var parts = [[(String,Double,NSColor)]]()
+    var select: ((Int) -> Void)?
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow,from:nil)
+        let width = (bounds.width - 96) / CGFloat(points.count)
+        let idx = Int(floor((point.x - 76)/width))
+        if points.indices.contains(idx), point.y >= 12, point.y <= bounds.height - 26 { select?(idx) }
+    }
 
     init(points: [(String, Double, Bool)], daily: Bool, tips: [String] = []) {
         self.points = points
@@ -381,7 +424,22 @@ private final class BarChart: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         PixelTheme.frame(bounds, fill: StatsWindow.card)
-        let plot = NSRect(x: 76, y: 34, width: bounds.width - 96, height: bounds.height - 70)
+        let plot = NSRect(x:76,y:34,width:bounds.width - 96,height:bounds.height - (daily ? 96 : 70))
+        if daily {
+            var legend: [(String,NSColor)] = []
+            for day in parts {
+                for part in day where !legend.contains(where: { $0.0 == part.0 }) { legend.append((part.0,part.2)) }
+            }
+            let across = max(1,Int((bounds.width - 36)/105))
+            for (n,item) in legend.prefix(across).enumerated() {
+                let x = 18 + CGFloat(n) * ((bounds.width - 36)/CGFloat(across))
+                let y = bounds.height - 29
+                let more = n == across-1 && legend.count > across
+                if !more { item.1.setFill(); NSRect(x:x,y:y+3,width:12,height:12).fill() }
+                drawLine(more ? "외 \(legend.count - n)과목" : item.0, font:PixelTheme.smallFont(),color:StatsWindow.ink,
+                         in:NSRect(x:x+16,y:y,width:85,height:18),align:.left)
+            }
+        }
         let most = max(points.map(\.1).max() ?? 0, 30)
         let step = [15.0, 30, 60, 120, 180, 240, 300, 600, 1200, 1800, 3000, 6000].first { most / $0 <= 5 } ?? 12000
         let top = (most / step).rounded(.up) * step
@@ -402,8 +460,17 @@ private final class BarChart: NSView {
             let cx = plot.minX + (CGFloat(i) + 0.5) * slot
             if point.2 { StatsWindow.todayColumn.setFill(); NSRect(x: cx - slot / 2, y: plot.minY - 22, width: slot, height: plot.height + 42).fill() }
             if point.1 >= 0.5 {
-                (point.2 ? StatsWindow.today : Planner.spines[0]).setFill()
-                NSRect(x: cx - bar / 2, y: y(point.1), width: bar, height: plot.maxY - y(point.1)).fill()
+                if parts.indices.contains(i) {
+                    var base = 0.0
+                    for (_,minutes,color) in parts[i] {
+                        color.setFill()
+                        NSRect(x:cx - bar / 2,y:y(base + minutes),width:bar,height:y(base) - y(base + minutes)).fill()
+                        base += minutes
+                    }
+                } else {
+                    (point.2 ? StatsWindow.today : Planner.spines[0]).setFill()
+                    NSRect(x:cx - bar / 2,y:y(point.1),width:bar,height:plot.maxY - y(point.1)).fill()
+                }
                 // Every bar gets its value, short enough to fit over a day's narrow bar.
                 let m = Int(point.1)
                 let text = daily ? (m < 60 ? "\(m)분" : String(format: "%d:%02d", m / 60, m % 60)) : Records.duration(point.1)
@@ -416,5 +483,214 @@ private final class BarChart: NSView {
         }
         StatsWindow.pencil.setFill()
         NSRect(x: plot.minX, y: plot.maxY, width: plot.width, height: 1).fill()
+    }
+}
+
+
+/// Shared click targets keep hit testing in the same coordinate system as the
+/// pixel artwork, including after a resize or a live refresh of today's record.
+private final class RecordPage: NSView {
+    var receipt = false
+    var segments: [Segment] = []
+    var daily: [Date:[String:Double]] = [:]
+    var colors: [String:NSColor] = [:]
+    var diary: [(at:Date,subject:String,feeling:Feeling)] = []
+    var selected = Calendar.current.startOfDay(for:Date()) {
+        didSet { detailPage = 0; needsDisplay = true }
+    }
+    private var detailPage = 0, skin = 0
+    private var weekly = false
+    private var actions: [(NSRect,() -> Void)] = []
+    private let skins = ["공부 일지","영수증","학생증","도서관 대출증","기차표","엽서","영화표"]
+    private let format = DateFormatter()
+    private let cal = Calendar.current
+    override var isFlipped: Bool { true }
+    private func label(_ date: Date, _ pattern: String) -> String {
+        format.dateFormat = pattern
+        return format.string(from:date)
+    }
+    private func tile(_ name: String, _ box: NSRect, _ chosen: Bool = false, _ click: @escaping () -> Void) {
+        let fill = chosen ? StatsWindow.board : Sprites.color(0xfcf5e7)
+        PixelTheme.frame(box,fill:fill)
+        drawLine(name,font:PixelTheme.font(13),color:chosen ? StatsWindow.chalk : StatsWindow.ink,in:box)
+        actions.append((box,click))
+    }
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow,from:nil)
+        if let action = actions.first(where: { $0.0.contains(point) }) {
+            action.1()
+            needsDisplay = true
+        }
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        actions.removeAll(keepingCapacity:true)
+        PixelTheme.frame(bounds,fill:StatsWindow.card)
+        guard bounds.width > 300, bounds.height > 180 else { return }
+        if receipt { paintCard() } else { paintCalendar() }
+    }
+    private func paintCalendar() {
+        let today = cal.startOfDay(for:Date())
+        guard let month = cal.dateInterval(of:.month,for:selected),
+              let tomorrow = cal.date(byAdding:.day,value:1,to:selected) else { return }
+        let first = month.start, split = bounds.width * 0.55
+        let cell = (split - 30)/7, h = (bounds.height - 80)/6
+        let right = bounds.width - split - 12
+        tile("‹",NSRect(x:16,y:10,width:cell,height:28)) { [weak self] in
+            if let self, let day = self.cal.date(byAdding:.month,value:-1,to:self.selected) { self.selected = day }
+        }
+        tile("›",NSRect(x:16+cell*6,y:10,width:cell,height:28)) { [weak self] in
+            if let self, let day = self.cal.date(byAdding:.month,value:1,to:self.selected) { self.selected = day }
+        }
+        tile(label(first,"yyyy년 M월")+"  ·  오늘",NSRect(x:19+cell,y:10,width:cell*5-6,height:28)) { [weak self] in self?.selected = today }
+        for (i,name) in ["월","화","수","목","금","토","일"].enumerated() {
+            drawLine(name,font:PixelTheme.font(),color:StatsWindow.pencil,in:NSRect(x:16+CGFloat(i)*cell,y:41,width:cell,height:20))
+        }
+        let tones = [0xf4f0e8,0xd4ece0,0x96d5b2,0x5fae90,0x387e72,0x25574e]
+        let offset = (cal.component(.weekday,from:first) + 5) % 7
+        for i in 0..<31 {
+            guard let day = cal.date(byAdding:.day,value:i,to:first), day < month.end else { break }
+            let n = i + offset
+            let box = NSRect(x:18+CGFloat(n%7)*cell,y:65+CGFloat(n/7)*h,width:cell-4,height:h-4)
+            let minutes = daily[day]?.values.reduce(0,+) ?? 0
+            let bucket = minutes <= 0 ? 0 : minutes < 30 ? 1 : minutes < 60 ? 2 : minutes < 120 ? 3 : minutes < 240 ? 4 : 5
+            Sprites.color(tones[bucket]).setFill()
+            box.fill()
+            if day == selected || day == today {
+                (day == selected ? StatsWindow.ink : StatsWindow.today).setStroke()
+                let path = NSBezierPath(rect:box); path.lineWidth = day == selected ? 3 : 1; path.stroke()
+            }
+            drawLine(String(i+1),font:PixelTheme.font(13),color:bucket >= 3 ? .white : StatsWindow.ink,in:box)
+            actions.append((box,{ [weak self] in self?.selected = day }))
+        }
+        let total = Records.duration(Records.minutes(daily,from:selected,to:tomorrow))
+        drawLine(label(selected,"M/d") + "   ·   " + total,font:PixelTheme.font(14),color:StatsWindow.ink,in:NSRect(x:split,y:10,width:right,height:28))
+        var entries: [(Date,String)] = []
+        for row in segments where row.end > selected && row.start < tomorrow {
+            let a = label(max(selected,row.start),"HH:mm"), b = row.end >= tomorrow ? "24:00" : label(row.end,"HH:mm")
+            entries.append((max(selected,row.start),"\(a)–\(b)   \(row.subject)"))
+        }
+        for mood in diary where mood.at >= selected && mood.at < tomorrow {
+            entries.append((mood.at,label(mood.at,"HH:mm") + "   \(mood.subject) · \(mood.feeling.title)"))
+        }
+        entries.sort { $0.0 < $1.0 }
+        let per = max(1,Int((bounds.height-92)/26)), last = max(0,(entries.count-1)/per)
+        detailPage = min(last,detailPage)
+        if entries.isEmpty { drawLine("이날의 공부 기록이 없어요.",font:PixelTheme.font(),color:StatsWindow.pencil,in:NSRect(x:split,y:52,width:right,height:30)) }
+        for (i,item) in entries.dropFirst(detailPage*per).prefix(per).enumerated() {
+            drawLine(item.1,font:PixelTheme.font(),color:StatsWindow.ink,in:NSRect(x:split,y:48+CGFloat(i)*26,width:right,height:24),align:.left)
+        }
+        if last == 0 { return }
+        let bottom = bounds.height - 38
+        tile("이전",NSRect(x:split,y:bottom,width:60,height:26)) { [weak self] in
+            if let self { self.detailPage = max(0,self.detailPage-1) }
+        }
+        tile("다음",NSRect(x:split+right-60,y:bottom,width:60,height:26)) { [weak self] in
+            if let self { self.detailPage = min(last,self.detailPage+1) }
+        }
+        drawLine("\(detailPage+1) / \(last+1)",font:PixelTheme.font(),color:StatsWindow.ink,in:NSRect(x:split,y:bottom,width:right,height:26))
+    }
+    private var key: String { "receipt\(skin)" }
+    private var owned: Bool { skin == 0 || Extras.owns(key) }
+    private func paintCard() {
+        let w = bounds.width * 0.33, step = (bounds.height - 28) / 10
+        tile("오늘",NSRect(x:16,y:14,width:w/2-2,height:step-3),!weekly) { [weak self] in self?.weekly = false }
+        tile("이번 주",NSRect(x:18+w/2,y:14,width:w/2-2,height:step-3),weekly) { [weak self] in self?.weekly = true }
+        for (i,name) in skins.enumerated() {
+            let title = name + (i == 0 ? "  ·  무료" : Extras.owns("receipt\(i)") ? "  ·  보유" : "  ·  ★300")
+            tile(title,NSRect(x:16,y:14+(CGFloat(i)+1.3)*step,width:w,height:step-3),i == skin) { [weak self] in self?.skin = i }
+        }
+        tile(owned ? "PNG 저장" : "★300에 영구 소장",NSRect(x:16,y:14+8.75*step,width:w,height:1.25*step),true) { [weak self] in self?.export() }
+        guard let image = render() else { return }
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        let ratio = min((bounds.width-w-44)/width,(bounds.height-28)/height)
+        let box = NSRect(x:(bounds.width+w+16-width*ratio)/2,y:(bounds.height-height*ratio)/2,width:width*ratio,height:height*ratio)
+        NSImage(cgImage:image,size:NSSize(width:width,height:height)).draw(in:box,from:.zero,operation:.sourceOver,fraction:1,respectFlipped:true,hints:nil)
+    }
+    private func render() -> CGImage? {
+        let today = cal.startOfDay(for:Date())
+        let offset = (cal.component(.weekday,from:today)+5)%7
+        let start = weekly ? cal.date(byAdding:.day,value:-offset,to:today)! : today
+        var totals: [String:Double] = [:]
+        for (day,parts) in daily where day >= start && day <= today {
+            for (name,minutes) in parts { totals[name,default:0] += minutes }
+        }
+        let rows = totals.sorted { $0.value > $1.value }, total = totals.values.reduce(0,+)
+        let height = 520 + max(1,rows.count)*46
+        guard let cg = CGContext(data:nil,width:800,height:height,bitsPerComponent:8,bytesPerRow:0,
+                space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        cg.translateBy(x:0,y:CGFloat(height)); cg.scaleBy(x:1,y:-1)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext:cg,flipped:true)
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        let band = Sprites.color([0x356758,0x564d48,0x3b6091,0x8a543d,0x35516c,0xa55565,0x7a3955][skin])
+        let paper = Sprites.color([0xf7f1dd,0xfffef3,0xe6f2fd,0xf7ebd6,0xf0f7f6,0xffeff0,0xfcecc8][skin])
+        let ink = StatsWindow.ink
+        func rect(_ color:NSColor,_ x:Int,_ y:Int,_ w:Int,_ h:Int) {
+            color.setFill(); NSRect(x:CGFloat(x),y:CGFloat(y),width:CGFloat(w),height:CGFloat(h)).fill()
+        }
+        func line(_ text:String,_ color:NSColor,_ size:CGFloat,_ x:Int,_ y:Int,_ width:Int) {
+            drawLine(text,font:PixelTheme.font(size),color:color,
+                     in:NSRect(x:CGFloat(x),y:CGFloat(y),width:CGFloat(width),height:size+12),align:.left)
+        }
+        rect(paper,0,0,800,height)
+        rect(band,0,0,800,80)
+        line("공부 친구   /   "+skins[skin],.white,25,36,22,440)
+        let days = weekly ? label(start,"M/d")+" – "+label(today,"M/d") : label(today,"yyyy.MM.dd")
+        line(days,.white,25,556,22,220)
+        if skin == 2 { rect(.white,39,98,318,192) }
+        if skin == 3 { for i in 0..<6 { rect(band,10,120+i*30,9,13) } }
+        if skin == 4 { for i in 0..<10 { rect(band,367,90+i*22,4,13) } }
+        if skin == 5 { for i in 0..<10 { rect(band,734,105+i*8,8,5) } }
+        if skin == 6 { for i in 0..<22 { rect(.white,i*37+6,5,16,9) } }
+        let actor = Look.parse(Settings.get("style"),girl:Settings.get("look") == "girl").withExtras(Settings.get("lookExtras"))
+        let dressed = actor.withCustomization(Customization.parse(Settings.get("customization"),actor))
+        Sprites.draw(.content,dressed,left:48,top:115,scale:4,decor:Sprites.Decor(drink:.mug))
+        if let pet = AnimalShop.mine() { AnimalPortrait.draw(pet,mood:"happy",t:0,since:0,box:NSRect(x:223,y:153,width:126,height:126)) }
+        line(weekly ? "이번 주 공부 시간" : "오늘 공부 시간",band,25,400,130,350)
+        line(Records.duration(total),ink,40,398,177,375)
+        line("\(rows.count)과목   ·   " + label(start,"yyyy.MM.dd"),band,20,400,247,360)
+        for i in stride(from:0,to:800,by:20) { rect(band,i,310,12,3) }
+        var y = 340
+        for item in rows {
+            let color = colors[item.key] ?? Planner.spines[0]
+            rect(color,48,y+8,20,20)
+            line(item.key,ink,25,80,y,260)
+            rect(color,360,y+11,Int(item.value/max(1,total)*180),14)
+            line(Records.duration(item.value),ink,25,565,y,215)
+            y += 46
+        }
+        if rows.isEmpty { line("아직 기록이 없어요.",ink,25,48,y,500) }
+        let footer = height - 126
+        rect(band,40,footer,720,3)
+        if [1,2,4,6].contains(skin) {
+            for i in 0..<48 { rect(band,46+i*7,footer+28,2+(i*i+skin)%5,48) }
+        } else { line("공부 친구   ·   STUDY PET",band,20,46,footer+36,345) }
+        let captions = ["오늘도 한 걸음","합계  ·  \(Int(total))분","자율 학습실","열람 완료","공부역  →  꿈역","나에게 보내는 엽서","상영 종료"]
+        line(captions[skin],band,25,442,footer+31,330)
+        return cg.makeImage()
+    }
+    private func export() {
+        do {
+            if !owned {
+                let alert = PixelAlert()
+                alert.messageText = "\(skins[skin]) 스킨을 ★300에 영구 소장할까요?"
+                alert.addButton(withTitle:"구매"); alert.addButton(withTitle:"취소")
+                guard alert.runModal() == .alertFirstButtonReturn else { return }
+                if try !Extras.buy(key,300,Extras.minutes) {
+                    let note = PixelAlert(); note.messageText = "별이 부족해요."; note.runModal()
+                }
+                return
+            }
+            let file = NSSavePanel()
+            file.allowedContentTypes = [.png]
+            file.nameFieldStringValue = "공부-"+skins[skin]+"-"+label(Date(),"yyyyMMdd")+".png"
+            guard file.runModal() == .OK, let url = file.url, let image = render(),
+                  let data = NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]) else { return }
+            try data.write(to:url,options:.atomic)
+            let note = PixelAlert()
+            note.messageText = "기록 카드를 저장했어요."
+            note.addButton(withTitle:"폴더 열기"); note.addButton(withTitle:"닫기")
+            if note.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        } catch { PixelAlert(error:error).runModal() }
     }
 }

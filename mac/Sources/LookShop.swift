@@ -6,7 +6,21 @@ import Foundation
 enum LookShop {
     static let parts: [(key: String, title: String, count: Int)] =
         [("hc", "머리색", Look.hairColors), ("tc", "상의 색", Look.topColors), ("bt", "하의", Look.bottoms), ("rb", "리본", Look.ribbons), ("sl", "소매", 4), ("bg", "가방 색", 4)]
-    static func price(_ key: String) -> Int {
+    static func price(_ key:String) -> Int {
+        let slot=String(key.prefix{!$0.isNumber})
+        guard let n=Int(key.dropFirst(slot.count)),n>0 else {return 0}
+        if slot=="view" {return (11..<19).contains(n) ? 600 : 0}
+        if let art=Customization.categories.first(where:{$0.key==slot})?.art.first(where:{$0["id"] as? Int==n}),let price=art["price"] as? Int {return price}
+        if ["hc","tc","sl","rb","bg"].contains(slot) {return 50}
+        if slot=="ear" || slot=="head" {return 150}
+        return legacyPrice(key)
+    }
+    static func paid(_ k:String) -> Int {Extras.map(Settings.get("costs"))[k] ?? legacyPrice(k)}
+    static func charges(_ keys:[String]) -> (String,String) {
+        var m=Extras.map(Settings.get("costs"));for k in keys {m[k]=price(k)}
+        return ("costs",Extras.pack(m))
+    }
+    static func legacyPrice(_ key: String) -> Int {
         guard let at = key.firstIndex(where: { $0.isNumber }), at != key.startIndex, let value = Int(key[at...]), value != 0 else { return 0 }
         let slot = String(key[..<at])
         if slot == "hair" || slot == "desk", !Customization.categories.first(where: { $0.key == slot })!.values.contains(value) { return 0 }
@@ -15,8 +29,11 @@ enum LookShop {
     private static func entries(_ text: String) -> [String] { text.split(separator: ",").map(String.init) }
     private static func bare(_ e: String) -> String { e.hasPrefix("~") ? String(e.dropFirst()) : e }
     static func owned() -> Set<String> { Set(entries(Settings.get("lookOwn")).map(bare)) }
-    static func spent() -> Int { spent(Settings.get("lookOwn")) }
-    static func spent(_ own: String) -> Int { Set(entries(own).filter { !$0.hasPrefix("~") }).reduce(0) { $0 + price($1) } }
+    static func spent() -> Int {
+        let costs=Extras.map(Settings.get("costs"))
+        return Set(entries(Settings.get("lookOwn")).filter { !$0.hasPrefix("~") }).reduce(0){ $0 + (costs[$1] ?? legacyPrice($1)) }
+    }
+    static func spent(_ own: String) -> Int { Set(entries(own).filter { !$0.hasPrefix("~") }).reduce(0) { $0 + legacyPrice($1) } }
     static func worn(_ c: Customization, _ look: Look) -> [String] {
         var keys = Customization.categories.filter { c.on($0.key) }.map { $0.key + String(c.value($0.key)) }
         keys.append("hc\(look.hairColor)")
@@ -35,11 +52,17 @@ enum LookShop {
         try? Settings.setMany(("lookOwn", own.joined(separator: ",")), ("lookGranted", "1"))
     }
     /// Buys everything in keys not yet owned, if the stars cover all of it.
-    static func buy(_ keys: [String], minutes: Int) -> Bool {
+    static func buy(_ keys: [String], minutes: Int, views: Set<Int>? = nil) -> Bool {
         let have = owned(); var add: [String] = []
         for k in keys where price(k) > 0 && !have.contains(k) && !add.contains(k) { add.append(k) }
         if add.reduce(0, { $0 + price($1) }) > AnimalShop.balance(minutes) { return false }
-        if !add.isEmpty { try? Settings.set("lookOwn", (entries(Settings.get("lookOwn")) + add).joined(separator: ",")) }
+        var changes = [(String,String)]()
+        if !add.isEmpty {
+            changes.append(("lookOwn",(entries(Settings.get("lookOwn")) + add).joined(separator:",")))
+            changes.append(charges(add))
+        }
+        if let views { changes.append(("views",views.sorted().map(String.init).joined(separator:","))) }
+        if !changes.isEmpty { do { try Settings.setMany(changes:changes) } catch { return false } }
         return true
     }
     /// Two devices' lists together: nothing either owns is lost (device sync).
@@ -65,6 +88,34 @@ enum Wardrobe {
         if let item = GiftBox.items[key] { return item.title }
         let slot = String(key.prefix { !$0.isNumber })
         return (Customization.categories.first{$0.key==slot}?.title ?? LookShop.parts.first{$0.key==slot}?.title ?? slot) + " " + String(key.dropFirst(slot.count))
+    }
+    static var views: Set<Int> {
+        let owned = LookShop.owned()
+        let chosen = Settings.get("views").split(separator:",").compactMap { Int($0) }.filter {
+            Extras.views.indices.contains($0) && ($0 < 11 || owned.contains("view\($0)"))
+        }
+        return chosen.isEmpty ? Set(0...10) : Set(chosen)
+    }
+    static var sale: Set<String> {
+        Set(Settings.get("lookOwn").split(separator:",").map(String.init).filter { !$0.hasPrefix("~") && LookShop.paid($0) > 0 })
+    }
+    static func sell(_ key: String) throws {
+        guard sale.contains(key) else { return }
+        let price = LookShop.paid(key), refund = price*4/10
+        let keep = Settings.get("lookOwn").split(separator:",").map(String.init).filter { $0 != key }
+        var changes = [("lookOwn",keep.joined(separator:",")),("soldLooks",sold.union([key]).sorted().joined(separator:",")),AnimalShop.extraWith(0,price-refund)]
+        if key.hasPrefix("view"), let index = Int(key.dropFirst(4)) {
+            let remain = views.subtracting([index])
+            changes.append(("views",remain.sorted().map(String.init).joined(separator:",")))
+        }
+        try Settings.setMany(changes:changes)
+    }
+    static func permanent(_ key: String, minutes: Int) throws {
+        guard active.contains(key), let row = rows.first(where:{ $0[0] == key && (Int($0[1]) ?? 0) > now }) else { throw RoomError("대여 기간이 끝났어요.") }
+        let credit = max(0,min(LookShop.price(key),Int(row[2]) ?? 0))
+        guard LookShop.price(key)-credit <= AnimalShop.balance(minutes) else { throw RoomError("별이 부족해요.") }
+        let own = Settings.get("lookOwn").split(separator:",").map(String.init) + [key]
+        try Settings.setMany(("lookOwn",own.joined(separator:",")),LookShop.charges([key]),("rentals",pack(rows.filter { $0[0] != key })),AnimalShop.extraWith(credit,0))
     }
     static func clean(_ look:Look) -> Look? {
         let unavailable = sold.union(rows.map{$0[0]}).subtracting(active).subtracting(LookShop.owned())

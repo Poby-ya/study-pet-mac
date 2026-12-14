@@ -595,8 +595,7 @@ enum SelfTest {
         let colon = Customization.digital(Array(repeating: String(repeating: "1", count: 31), count: 18), Date())
         check(Array(colon[7])[15] == "Y" && Array(colon[9])[15] == "Y" && Array(colon[8])[15] == "1", "clock: the digital face shows its colon")
         for f in 0..<Sprites.windowFrames { check(Sprites.windowGrid(98, 52, sky: 2, season: 1, scene: 0, drift: 0, frame: f).count == 52,"window: every frame style draws") }
-        check(Sprites.windowScenes == 11 && Sprites.sceneSeason(6, 1) == 3 && Sprites.sceneSeason(7, 2) == 0 && Sprites.sceneSeason(8, 2) == 2 && Sprites.sceneWeather(8, day: 0, season: 1, sky: 2) == 1
-              && Sprites.sceneWeather(9, day: 0, season: 1, sky: 0) == 0 && Sprites.sceneCalm(9) && !Sprites.sceneCalm(8), "window: eleven views, and the ones that keep a season, weather or calm sky keep it")
+        check(Sprites.windowScenes == 19 && (0..<Sprites.windowScenes).allSatisfy { Sprites.sceneSeason($0, 1) == 1 } && Sprites.sceneCalm(9), "window: all views support season changes")
         pet.setMood(.dozing)
         check(Mirror(reflecting:pet).children.first(where:{$0.label=="animating"})?.value as? Bool == true,"idle: a mood change wakes the timer at once")
         check((Mirror(reflecting:pet).children.first(where:{$0.label=="tick"})?.value as? Int)==0,"sync: a real mood change still starts its transition")
@@ -1460,7 +1459,7 @@ enum SelfTest {
         let names = ["sit", "blink", "actA", "actB", "happy", "lie", "sleepA", "sleepB", "walkA", "walkB", "eatA", "eatB"]
         check(AnimalArt.kinds.allSatisfy { k in names.allSatisfy { k.frames[$0] != nil && k.head[$0] != nil && k.neck[$0] != nil } }, "pet: every kind has every frame and its anchors")
         check(AnimalArt.kinds.count == 9 && AnimalArt.kinds.allSatisfy { $0.designs.count >= 3 } && AnimalArt.kinds[0].designs.count == 6 && AnimalPortrait.kinds.count == 9, "pet: nine kinds (six cat coats incl. odd-eye and the rare one), all drawn up close")
-        check(AnimalArt.items.count >= 103 && AnimalArt.treats.count >= 12 && AnimalArt.treats.allSatisfy { !$0.lines.isEmpty && !$0.reaction.isEmpty }, "pet: expanded wardrobe (103+ items) and twelve expressive treats")
+        check(AnimalArt.items.count >= 241 && AnimalArt.treats.count >= 14 && AnimalArt.treats.allSatisfy { !$0.lines.isEmpty && !$0.reaction.isEmpty }, "pet: expanded wardrobe (241+ items) and fourteen expressive treats")
         check(AnimalArt.items.filter { $0.slot == "house" }.allSatisfy { $0.grid.isEmpty } && AnimalArt.items.contains { $0.slot == "house" }, "pet: houses, up close only")
 
         // Hunger: full under 8 hours, fine to a day, hungry after.
@@ -1490,9 +1489,9 @@ enum SelfTest {
 
         // Stars: every minute studied, less what was bought; never below zero, nothing taken back.
         let treats: [Int: (bought: Int, eaten: Int)] = [1: (2, 1)]
-        check(AnimalShop.balance(2000, ["hat3", "neck1"], treats) == 2000 - 1200 - 300 - 60, "pet: stars are minutes less purchases")
+        check(AnimalShop.balance(2000, ["hat3", "neck1"], treats) == 2000 - 600 - 300 - 60, "pet: stars are minutes less purchases")
         check(AnimalShop.balance(100, ["hat3"], treats) == 0, "pet: shortened records show 0 stars, not less")
-        check(AnimalShop.balance(500, ["hat3", "neck1"], treats, spentBefore: 1560) == 500 && AnimalShop.balance(1000, ["hat3", "neck1", "hat5"], treats, spentBefore: 1560) == 1000 - 600,
+        check(AnimalShop.balance(500, ["hat3", "neck1"], treats, spentBefore: 960) == 500 && AnimalShop.balance(1000, ["hat3", "neck1", "hat5"], treats, spentBefore: 960) == 1000 - 600,
               "pet: stars from their start: what was bought before costs nothing now")
         try? Settings.set("animalOwn", ""); try? Settings.set("animalTreats", "")
         try? AnimalShop.buy("hat", 3); try? AnimalShop.buy("hat", 3); try? AnimalShop.buyTreat(1); try? AnimalShop.buyTreat(1); try? AnimalShop.eatTreat(1)
@@ -1501,7 +1500,7 @@ enum SelfTest {
         try? Settings.set("animalSince", ""); try? Settings.set("animalOwn", "hat3"); try? Settings.set("animalTreats", "")
         try? AnimalShop.startNow(1_765_000_000); try? AnimalShop.startNow(1_766_000_000)
         let begun = AnimalShop.start()
-        check(begun.since == 1_765_000_000 && begun.spentBefore == 1200 && AnimalShop.balance(30) == 30, "pet: the stars start once, counting what was already bought as spent")
+        check(begun.since == 1_765_000_000 && begun.spentBefore == 600 && AnimalShop.balance(30) == 30, "pet: the stars start once, counting what was already bought as spent")
 
         do {
             var source = DeviceSync.empty()
@@ -1588,11 +1587,11 @@ enum SelfTest {
             let dressed = bare.with("wall", 6).with("floor", 2).with("win", 4).with("toy", 5).with("tag", 1)
             try? AnimalShop.write(dressed)
             let sent = String(data: (try? JSONSerialization.data(withJSONObject: dressed.data())) ?? Data(), encoding: .utf8) ?? "wall"
-            check(Settings.get("animalRoom") == "6,2,4,5,1,0" && Settings.get("animal") == dressed.code && AnimalShop.mine()?.room == [6, 2, 4, 5, 1, 0] && dressed.wear("toy") == 5 && !sent.contains("wall"),
+            check(Settings.get("animalRoom") == "6,2,4,5,1,0,0,0" && Settings.get("animal") == dressed.code && AnimalShop.mine()?.room == [6, 2, 4, 5, 1, 0, 0, 0] && dressed.wear("toy") == 5 && !sent.contains("wall"),
                   "room: its look is kept beside the pet, never sent to a room")
         } else { check(false, "room: my pet is read back with its room") }
         try? Settings.set("animalRoom", "99,2,x")
-        check(AnimalShop.room() == [0, 2, 0, 0, 0, 0], "room: an unknown wallpaper is the default one")
+        check(AnimalShop.room() == [0, 2, 0, 0, 0, 0, 0, 0], "room: an unknown wallpaper is the default one")
         for key in ["animal", "animalRoom", "animalExtra", "animalPlay", "animalOwn"] { try? Settings.set(key, "") }
         // A rare coat for each kind (its last, bought as coat<kind + 1>) and the second pet's place.
         check(AnimalArt.kinds.enumerated().allSatisfy { i, k in
@@ -1699,8 +1698,8 @@ enum SelfTest {
         let playRoom = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
         shoot(playRoom, "pet-room-play.png")
         let gameCards = buttons(playRoom.contentView!).filter { $0.title.contains("\n") }
-        check(playRoom.stage.isHidden && gameCards.count == 6 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 2
-              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: six enabled game cards in two rows")
+        check(playRoom.stage.isHidden && gameCards.count == 9 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 3
+              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: nine enabled game cards in three rows")
         for part in ["draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
         if let betting = AnimalShop.mine() {
             try? Settings.set("animalPlay", ""); try? Settings.set("animalBets", "")
@@ -1756,6 +1755,36 @@ enum SelfTest {
             check(AnimalShop.resolve(0,-1,0,100,pet:true).0 == 0 && AnimalShop.resolve(1,-1,0,100,pet:true).1 == 100, "pet: replay and recovery")
             check(AnimalShop.resolve(2,3,0,1).0 == 2 && AnimalShop.itemPrice(101) == 21 && AnimalShop.resolve(2,3,0,100).1 == 50 && AnimalShop.resolve(0,4,0,100).1 == 150, "bet: price and settlements")
         } else { check(false, "play: my pet is there to bet with") }
+        var jumpRandom = Dice(11), clearable = true
+        for run in 0..<10000 {
+            var last = 0.0
+            for box in JumpObstacle.course(run%10,&jumpRandom) {
+                let air = 0.60*box.travel, edge = 0.5-box.overlap/air
+                if box.at-last <= air+0.1 || edge <= 0 || 4*0.39*edge*(1-edge) <= box.height { clearable = false }
+                last = box.at
+            }
+        }
+        check(clearable,"jump: all overlaps clearable with 100ms to re-launch")
+        for area in 0..<8 { for level in 0..<12 {
+            let r = ArcadeRound("delivery",0,level,area)
+            var result = 0
+            for i in 1..<24 {
+                for _ in 0..<4 {
+                    if result != 0 || (r.cells[i] == r.solution[i] && r.oneWay[i] == r.direction[i]) { break }
+                    result = r.press(i)
+                }
+            }
+            check(result == 1,"delivery: guaranteed route")
+        } }
+        for key in ["delivery","spot","cafe"] {
+            let window = AnimalRoomWindow(minutes:{20000},start:"play")
+            window.startGame(key,seed:7); shoot(window,"pet-room-game-\(key).png")
+            let r = ArcadeRound(key,7,2,-1)
+            var result = 0
+            if key == "spot" { for i in 0..<9 where r.before[i] != r.after[i] { result = r.press(i) } }
+            if key == "cafe" { for food in r.order { result = r.press(r.menu.firstIndex(of:food)!) } }
+            if key != "delivery" { check(result == 1,"correct round is accepted") }
+        }
         for kind in ["memory","jump"] {
             let window = AnimalRoomWindow(minutes: { 20000 }, start: "play")
             let before = AnimalShop.wins(kind)
@@ -1766,10 +1795,9 @@ enum SelfTest {
                 board.skip(board.recallAt)
                 for i in board.sequence { let r = board.tile(i); board.press(NSPoint(x: r.midX,y: r.midY)) }
             } else {
-                var last = 0.0
                 for at in board.crossings {
-                    board.skip(at - 0.36 - last); board.jump(); last = at - 0.36
-                    if at == 2 { board.skip(0.24); last += 0.24; shoot(window, "pet-room-game-jump.png") }
+                    board.skip(at - board.airTime/2 - board.elapsed); board.jump()
+                    if at == 2 { board.skip(0.24); shoot(window, "pet-room-game-jump.png") }
                 }
                 board.skip(1)
             }
@@ -1836,7 +1864,7 @@ enum SelfTest {
         try? Settings.set("animal", savedPet); try? Settings.set("animalPlay", "")
         try? Settings.set("animalOwn", Settings.get("animalOwn") + ",wall6,floor2,win4,toy5,tag1,spot1,furn4")
         try? Settings.set("animalRoom", "6,2,4,5,1,4")
-        check(AnimalShop.room().count == 6 && AnimalShop.room()[5] == 4 && Animal.decorSlots[5] == "furn", "room: furniture is the sixth value (v0.13 reads the first five)")
+        check(AnimalShop.room().count == 8 && AnimalShop.room()[5] == 4 && Animal.decorSlots[5] == "furn", "room: furniture is the sixth value (v0.13 reads the first five)")
         for (look, kind, name) in [("6,2,4,5,1,4", "wall", "pet-room-decor.png"), ("1,1,1,4,2,2", "tag", "pet-room-decor-2.png"), ("3,3,2,2,4,3", "toy", "pet-room-decor-3.png")] {
             try? Settings.set("animalRoom", look)
             let decor = AnimalRoomWindow(minutes: { 9000 }, start: "dress")

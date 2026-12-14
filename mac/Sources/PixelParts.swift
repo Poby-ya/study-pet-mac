@@ -29,6 +29,7 @@ extension PixelTheme {
     static func label(_ text: String, font: NSFont = font(), color: NSColor = ink, wraps: Bool = false) -> NSTextField {
         let l = wraps ? NSTextField(wrappingLabelWithString: text) : NSTextField(labelWithString: text)
         l.font = font; l.textColor = color; l.isSelectable = false
+        if text.contains(AnimalShop.star) { l.attributedStringValue = PetText.starred(text,font:font,color:color) }
         if !wraps { l.sizeToFit() }
         return l
     }
@@ -83,7 +84,10 @@ class PixelButton: NSButton {
     private var words: NSAttributedString {
         let p = NSMutableParagraphStyle(); p.alignment = kind == .check ? .left : .center; p.lineBreakMode = title.contains("\n") ? .byWordWrapping : .byTruncatingTail
         let white = isEnabled && (kind == .danger || kind == .good)
-        return NSAttributedString(string: title, attributes: [.font: face, .foregroundColor: !isEnabled ? PixelTheme.offText : white ? NSColor.white : PixelTheme.ink, .paragraphStyle: p])
+        let color = !isEnabled ? PixelTheme.offText : white ? NSColor.white : PixelTheme.ink
+        let text = NSMutableAttributedString(attributedString:PetText.starred(title,font:face,color:color))
+        text.addAttribute(.paragraphStyle,value:p,range:NSRange(location:0,length:text.length))
+        return text
     }
     override var intrinsicContentSize: NSSize {
         let size = words.size()

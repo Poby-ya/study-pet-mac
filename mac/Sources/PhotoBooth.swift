@@ -2,6 +2,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 private final class PhotoPreview: NSImageView {
+    var stamp: (NSPoint) -> Bool = { _ in false }
     var pick: (Int) -> Void = { _ in }
     override var isFlipped: Bool { true }
     override func resetCursorRects() {
@@ -9,6 +10,7 @@ private final class PhotoPreview: NSImageView {
     }
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from:nil)
+        if stamp(p) { return }
         if let row = PhotoBooth.cutAt(p.x*4,p.y*4) { pick(row) }
     }
 }
@@ -19,7 +21,16 @@ final class PhotoBooth: NSWindow {
     private let extra: Int
     private var scale: CGFloat { CGFloat(min(16,432/(26+extra))) }
     var poses: [Int] { selections[mode] }
-    var frameIndex: Int { borders[mode] == 2 ? 2 : borders[mode] + mode*3 }
+    private static let films = ["감열 영수증","졸업 앨범","폴라로이드","레트로 스티커","첫눈","벚꽃","영화 필름","네온 오락실"]
+    private static let marks = ["왕관","하트","말풍선","별","날짜","완료"]
+    private var selectedFilms = [0,0], mark = 5, stampSize = 1
+    private var stamps: [[(Int,NSPoint,CGFloat)]] = [[],[]]
+    private var film: Int { selectedFilms[mode] }
+    private var locked: Bool { film > 0 && !Extras.owns("film\(film)") }
+    private var filmButtons = [ClosureButton](), markButtons = [ClosureButton]()
+    private var saveButton: ClosureButton!, sizeButton: ClosureButton!
+    func previewFilm(_ value: Int) { selectedFilms[mode] = value; refreshPrint() }
+    var frameIndex: Int { film > 0 ? film+4 : borders[mode] == 2 ? 2 : borders[mode] + mode*3 }
     struct Detail: Decodable { let art: String, x: Int, y: Int }
     struct Actor: Decodable {
         let eyes: String, mouth: String, arms: [[Int]], tilt: Int, offset: Int, details: [Detail]
@@ -34,7 +45,11 @@ final class PhotoBooth: NSWindow {
     private var picker: PixelPage?
     private static let colors: [(paper:Int,ink:Int,sky:Int,light:Int)] = [
         (0xFFDF8B,0x553B30,0xA7C9E8,0xE6F3FF), (0xA8DECE,0x234F52,0xBAB9E0,0xEFEAFE), (0x263451,0xFFF3CD,0xCFB99D,0xF9EAD3),
-        (0xFFCADA,0x7A3E56,0xB6C5E2,0xF1EBFF), (0xCEBFFD,0x473565,0xE7B4BE,0xFFF2DE)]
+        (0xFFCADA,0x7A3E56,0xB6C5E2,0xF1EBFF), (0xCEBFFD,0x473565,0xE7B4BE,0xFFF2DE),
+        (0xF4F3EA,0x222222,0xAAAAAA,0xFFFFFF),(0x263A55,0xFFDB80,0x567392,0xDFE2DF),
+        (0xFDF9EE,0x514042,0xC3DBDD,0xFFEBD6),(0xDB417C,0xFFFFEE,0x8CE3F1,0xFCD4FC),
+        (0x7AACC9,0xFFFFFF,0x729ABA,0xF0F9FF),(0xFFB7C9,0x7F3457,0xFFCCDA,0xFDEDED),
+        (0x1A1A23,0xFFE38E,0x86493C,0xE1D699),(0x271348,0x72FFFA,0x7746A3,0xDBABEB)]
     private let people: [CloseUpPerson], pets: [Animal]
     private let preview = PhotoPreview(frame:NSRect(x:16,y:16,width:216,height:540))
     private var poseButtons = [ClosureButton]()
@@ -46,12 +61,17 @@ final class PhotoBooth: NSWindow {
     init(_ people: [CloseUpPerson]) {
         self.people = people; pets = people.flatMap(\.pets).map { $0.atDesk.with("bed",0) }
         extra = max(0,people.map { -Sprites.extent(Sprites.portrait($0.look,Self.book.poses[0].actors[0])).y }.max() ?? 0)
-        let rect = NSRect(x:0,y:0,width:442,height:572)
+        let rect = NSRect(x:0,y:0,width:660,height:572)
         super.init(contentRect:rect,styleMask:[.titled,.closable],backing:.buffered,defer:false)
         title = "인생네컷 · 공부 친구"; isReleasedWhenClosed = false; dressPixel()
         let page = PixelPage(frame:rect); contentView = page
         preview.imageScaling = .scaleAxesIndependently
         preview.pick = { [weak self] i in self?.changePose(i) }
+        preview.stamp = { [weak self] p in
+            guard let self, self.mark < 5 else { return false }
+            self.stamps[self.mode].append((self.mark,NSPoint(x:p.x*4,y:p.y*4),CGFloat(self.stampSize+2)))
+            self.refreshPrint(); return true
+        }
         page.addSubview(preview)
         func place(_ view: NSView, _ y: CGFloat, _ height: CGFloat = 39) {
             view.frame = NSRect(x:248,y:16+y,width:178,height:height); page.addSubview(view)
@@ -73,14 +93,43 @@ final class PhotoBooth: NSWindow {
             guard let self else { return }
             self.selections[self.mode] = Array(Self.choices[self.mode].shuffled().prefix(4)); self.refreshPrint()
         },408)
-        place(ClosureButton("프레임 바꾸기") { [weak self] in
+        place(ClosureButton("무료 프레임 순환") { [weak self] in
             self?.nextFrame()
         },452)
-        place(ClosureButton("사진 저장",kind:.primary) { [weak self] in self?.savePrint() },496,44)
+        saveButton = ClosureButton("사진 저장",kind:.primary) { [weak self] in self?.savePrint() }
+        place(saveButton,496,44)
+        func put(_ view: NSView,_ row: Int,_ slots: Int = 1,_ index: Int = 0) {
+            let w = CGFloat(205)/CGFloat(slots)
+            view.frame = NSRect(x:442+w*CGFloat(index),y:16+CGFloat(row)*38.5,width:w-3,height:35)
+            page.addSubview(view)
+        }
+        put(PixelTheme.label("필름 · 영구 소장"),0)
+        for i in 1...8 {
+            let button = ClosureButton("") { [weak self] in
+                guard let self else { return }; self.previewFilm(self.film == i ? 0 : i)
+            }
+            filmButtons.append(button); put(button,i)
+        }
+        put(PixelTheme.label("스티커 선택 후 사진 클릭"),9)
+        for (i,name) in Self.marks.enumerated() {
+            let button = ClosureButton(name) { [weak self] in self?.mark = i; self?.updateTools() }
+            markButtons.append(button); put(button,10+i/3,3,i%3)
+        }
+        sizeButton = ClosureButton("") { [weak self] in
+            guard let self else { return }; self.stampSize = (self.stampSize+1)%3; self.updateTools()
+        }
+        put(sizeButton,12,2,0)
+        put(ClosureButton("하나 취소") { [weak self] in
+            guard let self, !self.stamps[self.mode].isEmpty else { return }
+            self.stamps[self.mode].removeLast(); self.refreshPrint()
+        },12,2,1)
+        put(ClosureButton("스티커 모두 지우기") { [weak self] in
+            guard let self else { return }; self.stamps[self.mode].removeAll(); self.refreshPrint()
+        },13)
         refreshPrint(); center()
     }
     func selectMode(_ index: Int) { mode = index; refreshPrint() }
-    func nextFrame() { borders[mode] = (borders[mode]+1)%3; refreshPrint() }
+    func nextFrame() { selectedFilms[mode] = 0; borders[mode] = (borders[mode]+1)%3; refreshPrint() }
     func changePose(_ i: Int) {
         let choices = Self.choices[mode], current = choices.firstIndex(of:poses[i])!
         selections[mode][i] = choices[(current+1)%choices.count]; refreshPrint()
@@ -93,8 +142,8 @@ final class PhotoBooth: NSWindow {
         let heading = PixelTheme.label("\(row+1)번째 컷 · 포즈 \(choices.count)개")
         heading.frame = NSRect(x:16,y:20,width:290,height:24); grid.addSubview(heading)
         let back = ClosureButton("돌아가기") { [weak self] in self?.hidePicker() }
-        back.frame = NSRect(x:342,y:8,width:92,height:38); grid.addSubview(back)
-        let width = 434/columns, height = 518/(choices.count/columns)
+        back.frame = NSRect(x:560,y:8,width:92,height:38); grid.addSubview(back)
+        let width = 652/columns, height = 518/(choices.count/columns)
         var buttons = [ClosureButton]()
         for (i,pose) in choices.enumerated() {
             let tile = ClosureButton(Self.book.poses[pose].name,kind:pose == poses[row] ? .primary : .normal) { [weak self] in
@@ -166,7 +215,61 @@ final class PhotoBooth: NSWindow {
         else { Sprites.drawArt("Sparkle",left:x-35,top:bottom-66,scale:14) }
         Sprites.drawArt("Sparkle",left:right ? 639 : 181,top:bottom-40,scale:9)
     }
+    private func updateTools() {
+        for (i,b) in filmButtons.enumerated() {
+            b.title = Self.films[i] + (Extras.owns("film\(i+1)") ? " · 보유" : "  ★300")
+            b.state = film == i+1 ? .on : .off; b.needsDisplay = true
+        }
+        for (i,b) in markButtons.enumerated() { b.state = mark == i ? .on : .off; b.needsDisplay = true }
+        sizeButton.title = "크기 · " + ["소","중","대"][stampSize]
+        saveButton.title = locked ? "필름 소장 ★300" : "사진 저장"
+    }
+    private func decorate(_ cg: CGContext,_ ink: NSColor) {
+        func fill(_ color: NSColor,_ x: CGFloat,_ y: CGFloat,_ w: CGFloat,_ h: CGFloat) {
+            color.setFill(); NSRect(x:x,y:y,width:w,height:h).fill()
+        }
+        for j in 0..<4 {
+            let top = CGFloat(54+j*474)
+            for x: CGFloat in [10,820] {
+                switch film {
+                case 1: for k in 0..<16 { fill(ink,x,top+CGFloat(k*28),22,5) }
+                case 2: fill(ink,x+10,top,5,432); Sprites.drawArt("Sparkle",left:x-4,top:top+180,scale:8)
+                case 3: fill(.white,40,top+439,784,22)
+                case 4: Sprites.drawHeart(left:x,top:top+20,scale:6); Sprites.drawArt("Sparkle",left:x-4,top:top+200,scale:8)
+                case 5: for k in 0..<4 { Sprites.drawArt("Sparkle",left:x,top:top+CGFloat(k*112),scale:6) }
+                case 6:
+                    for k in 0..<4 {
+                        let y = top+CGFloat(k*112)
+                        fill(.white,x+9,y,16,36); fill(.white,x,y+10,34,16); fill(.yellow,x+13,y+14,8,8)
+                    }
+                case 7: for k in 0..<9 { fill(.white,x,top+CGFloat(k*52),32,26) }
+                case 8: for k in 0..<14 { fill(k%2 == 0 ? .cyan : .magenta,x+CGFloat(k%2*16),top+CGFloat(k*30),16,16) }
+                default: break
+                }
+            }
+        }
+        for (kind,p,s) in stamps[mode] {
+            cg.saveGState(); cg.translateBy(x:p.x,y:p.y); cg.scaleBy(x:s,y:s)
+            switch kind {
+            case 0:
+                fill(.orange,-17,-3,34,14); fill(.yellow,-16,-4,32,12)
+                for n in -1...1 { fill(.yellow,CGFloat(n*13-3),-11,6,12) }
+                fill(.red,-3,-3,6,6)
+            case 1: Sprites.drawHeart(left:-14,top:-12,scale:4)
+            case 2:
+                fill(.white,-18,-12,36,20); fill(.white,-12,7,7,7)
+                for n in -1...1 { fill(.black,CGFloat(n*9-2),-4,4,4) }
+            case 3: Sprites.drawArt("Sparkle",left:-15,top:-15,scale:6)
+            default:
+                fill(.white,-46,-10,92,20)
+                let date = DateFormatter(); date.dateFormat = "yyyy.MM.dd"
+                drawLine(date.string(from:Date()),font:PixelTheme.font(12),color:.black,in:NSRect(x:-46,y:-10,width:92,height:20))
+            }
+            cg.restoreGState()
+        }
+    }
     private func refreshPrint() {
+        updateTools()
         for (i,button) in modes.enumerated() { button.state = i == mode ? .on : .off; button.needsDisplay = true }
         let cg = CGContext(data:nil,width:864,height:2160,bitsPerComponent:8,bytesPerRow:0,
                            space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -193,14 +296,45 @@ final class PhotoBooth: NSWindow {
         else { Sprites.drawArt("Sparkle",left:402,top:1966,scale:12) }
         let date = DateFormatter(); date.dateFormat = "yyyy . MM . dd"
         drawLine(date.string(from:Date()),font:PixelTheme.font(30),color:Sprites.color(c.ink),in:NSRect(x:0,y:2038,width:864,height:60))
+        decorate(cg,Sprites.color(c.ink))
         NSGraphicsContext.restoreGraphicsState()
+        if film == 1, let data = cg.data {
+            let p = data.assumingMemoryBound(to:UInt8.self)
+            for y in 0..<cg.height {
+                for x in 0..<cg.width {
+                    let n = y*cg.bytesPerRow+x*4
+                    let value = (30*Int(p[n])+59*Int(p[n+1])+11*Int(p[n+2]))/100
+                    p[n] = UInt8(value); p[n+1] = UInt8(value); p[n+2] = UInt8(value)
+                }
+            }
+        }
         guard let image = cg.makeImage() else { return }
         printImage = NSBitmapImageRep(cgImage:image); preview.image = NSImage(cgImage:image,size:preview.bounds.size)
     }
     private func savePrint() {
+        if locked {
+            let alert = PixelAlert(); alert.messageText = "인생네컷"
+            alert.informativeText = "\(Self.films[film-1]) 필름을 ★300에 영구 소장할까요?"
+            alert.addButton(withTitle:"구매"); alert.addButton(withTitle:"취소")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            do {
+                if try !Extras.buy("film\(film)",300,Extras.minutes) {
+                    let error = PixelAlert(); error.messageText = "별이 부족해요."; error.runModal()
+                }
+            } catch { PixelAlert(error:error).runModal() }
+            updateTools(); return
+        }
         let file = NSSavePanel(), date = DateFormatter(); date.dateFormat = "yyyyMMdd-HHmmss"
         file.allowedContentTypes = [.png]; file.nameFieldStringValue = "인생네컷-" + (mode == 0 ? "친구-" : "커플-") + date.string(from:Date()) + ".png"
-        guard file.runModal() == .OK, let url = file.url, let data = printImage?.representation(using:.png,properties:[:]) else { return }
-        do { try data.write(to:url,options:.atomic) } catch { NSAlert(error:error).runModal() }
+        guard file.runModal() == .OK, let url = file.url else { return }
+        guard let data = printImage?.representation(using:.png,properties:[:]) else {
+            let alert = PixelAlert(); alert.messageText = "사진을 저장하지 못했어요."; alert.runModal(); return
+        }
+        do {
+            try data.write(to:url,options:.atomic)
+            let alert = PixelAlert(); alert.messageText = "사진을 저장했어요."
+            alert.addButton(withTitle:"확인"); alert.addButton(withTitle:"폴더 열기")
+            if alert.runModal() == .alertSecondButtonReturn { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+        } catch { PixelAlert(error:error).runModal() }
     }
 }

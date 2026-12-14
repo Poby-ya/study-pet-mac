@@ -12,14 +12,14 @@ enum SocialProfile {
   // Today's feeling, picked with the subject (v0.16).
   ("feeling","feeling"),
   // The character's bought looks (2026-12-09): merged, never replaced, so no device loses what it was given.
-  ("rentals","rentals"),("soldLooks","soldLooks"),("outfits","outfits"),("lookOwn","lookOwn")]
+  ("rentals","rentals"),("soldLooks","soldLooks"),("outfits","outfits"),("lookOwn","lookOwn")] + Extras.fields.map{($0,$0)}
  static func capture() -> [String:Any] {Dictionary(uniqueKeysWithValues:fields.map{($0.0,Settings.get($0.1) as Any)})}
  // 4096: what the pet owns outgrew 128 characters with v0.10, and every look on sale passed 1024 with v0.14 (older apps skip a longer value).
  static func apply(_ profile: [String:Any]) throws {
      var changes: [(String, String)] = []
      let corrected = !DeviceSync.str(profile,"soldLooks").isEmpty || DeviceSync.str(profile, "playReceipt").hasPrefix("reset2000-")
      for (key, setting) in fields {
-         if let value = profile[key] as? String, value.count <= 4096 { changes.append((setting, setting == "lookOwn" && !corrected ? LookShop.merge(Settings.get("lookOwn"), value) : value)) }
+         if let value = profile[key] as? String, value.count <= 16384 { changes.append((setting, setting == "lookOwn" && !corrected ? LookShop.merge(Settings.get("lookOwn"), value) : value)) }
      }
      let left = DeviceSync.str(profile, "left")
      if !left.isEmpty && left == DeviceSync.str(profile, "right") { changes.append(("seatmateRight", "")) }
