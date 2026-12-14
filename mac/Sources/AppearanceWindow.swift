@@ -216,7 +216,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         case "character": return [("머리",[slot("hair"),base("hc"),slot("dye")]),("옷",[base("tc"),slot("top"),base("sl")]),("하의",[slot("bottomDye"),base("bt")]),("겉옷",[slot("outer")]),("신발",[slot("shoes")]),
                                   ("모자",[slot("hat")]),("장식",[slot("glasses"),slot("head"),base("rb"),slot("ear"),slot("neck"),slot("badge")]),
                                   ("표시",[slot("aura"),slot("bubble"),slot("plate")]),("기본",[basic("skin","피부색",7,["복숭아","우윳빛","구릿빛","밤색"]),basic("hand","쓰는 손",10,["오른손","왼손"])])]
-        case "desk": return [("책상",[slot("desk")]),("조명",[slot("lamp")]),("음료",[slot("cup")]),("소품",[slot("prop"),slot("pen")]),("가방",[slot("bagShape"),base("bg"),slot("charm")])]
+        case "desk": return [("책상 모양",[slot("desk")]),("스탠드",[slot("lamp")]),("음료",[slot("cup")]),("소품",[slot("prop"),slot("pen")]),("가방",[slot("bagShape"),base("bg"),slot("charm")])]
         default: return [("교실",[slot("theme"),slot("floor")]),("벽",[slot("wallLeft"),slot("wall"),slot("clock"),slot("board"),slot("corner")]),("창가",[slot("window"),slot("hangingPlant"),slot("lights")]),("창밖",[scenery()])]
         }
     }

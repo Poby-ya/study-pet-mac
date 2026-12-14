@@ -57,8 +57,7 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
         catch { PixelAlert.tell("저장하지 못했어요.\n" + error.localizedDescription) }
         fill()
     }
-    private static func picture(_ n: Int) -> NSImage {
-        let size = LookCell.widePicture
+    static func picture(_ n: Int, _ size: NSSize = LookCell.widePicture) -> NSImage {
         return NSImage(size: size, flipped: true) { rect in
             if n < 6 {
                 let grid = n < 3 ? Sprites.specials[n] : PetWindow.deskExtras[n - 3]

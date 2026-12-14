@@ -291,7 +291,7 @@ enum SelfTest {
         snap("-colours")
         let cart = appearance.cartWindow(); snap("-cart", cart)
         appearance.testReset()
-        for (group, title, file) in [("desk","책상","-desk-tab"),("classroom","교실","-room-tab"),("classroom","벽","-room-wall"),("classroom","창밖","-room-views")] {
+        for (group, title, file) in [("desk","책상 모양","-desk-tab"),("classroom","교실","-room-tab"),("classroom","벽","-room-wall"),("classroom","창밖","-room-views")] {
             appearance.testGroup(group); chip(group, title); snap(file)
         }
         check(appearance.testCells.count == Extras.views.count && appearance.testCells.contains(where: \.worn), "looks: every view has a card")
@@ -409,8 +409,8 @@ enum SelfTest {
         try? FileManager.default.removeItem(at: Records.folder)
 
         let helpSections = HelpWindow.sections()
-        check(helpSections.count == 11 && helpSections.contains { $0.0 == "교실 놀러가기" && $0.1.contains("인생네컷") && $0.1.contains("선물하기") },
-              "help: all eleven sections including classroom visits, photos and gifts are bundled")
+        check(helpSections.count == 13 && helpSections.contains { $0.0 == "교실 놀러가기" && $0.1.contains("인생네컷") && $0.1.contains("선물하기") },
+              "help: all thirteen sections including classroom visits, photos and gifts are bundled")
         checkCustomization(out)
         checkRevision(out)
         checkRecords()
@@ -1404,7 +1404,7 @@ enum SelfTest {
         tallBooth.changePose(0); tallBooth.nextFrame()
         if let image = tallBooth.printImage { save(image,out,"visit-hat.png") }
         let gift = GiftWindow(mate,balance:{500}) { _ in "" }; shoot(gift,"visit-gift.png")
-        for part in ["pet_hat","pet_bowl","pet_furn","outer"] { gift.browse(part); shoot(gift,"visit-gift-\(part).png") }
+        for part in ["pet_hat","pet_bowl","pet_furn","outer","fx"] { gift.browse(part); shoot(gift,"visit-gift-\(part).png") }
         let parcel = GiftBox.pack("room","a","b","민지","box",["top1","hat2"],0)
         check(parcel.count == 5 && parcel["giftBoxes/b/received/top1"] != nil && GiftBox.total(["b":["top1":"box","hat2":"box"]]) == 400 &&
               LookShop.spent(LookShop.merge("~top1","~top1,~hat2")) == 0,"gifts: paired receipts, only sender spends")

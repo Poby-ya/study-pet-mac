@@ -36,7 +36,7 @@ final class GiftWindow: NSWindow {
     private var total:Int {packed.reduce(0){$0+$1.price}}
     /// The friend's own character or pet with it on; a thing for the pet's room stands beside the pet (Windows: GiftWindow.Picture).
     static func picture(_ item: GiftBox.Item, _ look: Look, _ pet: Animal? = nil) -> NSImage {
-        NSImage(size: LookCell.picture, flipped: true) { r in
+        item.slot == "fx" ? StarShopWindow.picture(item.value - 1, LookCell.picture) : NSImage(size: LookCell.picture, flipped: true) { r in
             NSBezierPath(rect: r).addClip()
             draw(item, look, pet, r); return true
         }
@@ -50,7 +50,7 @@ final class GiftWindow: NSWindow {
         if k == "pet_coat" {
             var a = Animal(); a.kind = v - 1; a.design = AnimalArt.kinds[a.kind].designs.count - 1
             AnimalPortrait.draw(a, mood: "idle", t: 0, since: 0, box: r)
-        } else if k == "pet_spot" || k == "garden" || k == "fx" { box() }
+        } else if k == "pet_spot" || k == "garden" { box() }
         else if k.hasPrefix("pet_") {
             let part = String(k.dropFirst(4))
             var friend = Animal(); friend.kind = 1
