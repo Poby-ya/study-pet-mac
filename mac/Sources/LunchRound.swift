@@ -1,65 +1,49 @@
 import AppKit
 
-/// 급식실 균형 잡기: keep the tray level with ← and →, and serve with a click or space while the bar is in the green.
-/// It took 이상한 교실 찾기's place in 2.2 (user, 2026-12-15). Windows: LunchRound.cs. Keys match the cafe: 0 left, 3 right, 4 serve.
-/// The steps were set by simulated players (2026-12-15): the old rules let anyone clear the first three, and nobody the last three.
+/// 급식실 균형 잡기: the tray shakes and leans, and ← / → keep it level until the time is up. Past 45° it spills and the round is lost.
+/// 2.2.1 (user, 2026-12-16): serving in a green gate was hard to read, so it is now "hold on for N seconds", shaking harder every step.
+/// Windows: LunchRound.cs, the same arithmetic in the same order (the self-checks pin the angles).
+/// The steps were set by simulated players (2026-12-16): a careful player always clears step 1, about half of step 6, none of step 10.
 final class LunchRound {
-    static let nudge = 12.0, spill = 45.0
-    static let help = "←/→로 수평을 맞추고 초록 칸에서 배식해요."
-    let level: Int, goal: Int, seconds: Int
-    let period: Double, window: Double, tolerance: Double
-    private(set) var done = 0
+    static let nudge = 8.0, spill = 45.0, rate = 60
+    static let help = "←/→로 식판이 쏟아지지 않게 끝까지 버텨요."
+    let level: Int, seconds: Int
+    /// How fast a lean grows on its own (1/s), how hard (°/s) and how often (s) the tray is shoved.
+    let fall: Double, shove: Double, period: Double
     var angle = 0.0
-    private(set) var gate = 0.0, drift = 0.0, penalty = 0.0, last = -10.0, changed = -10.0
-    private(set) var feedback = ""
-    var success: Bool { done >= goal }
-    var inside: Bool { gate >= 0.8 - window/2 && gate <= 0.8 + window/2 }
-    var balanced: Bool { abs(angle) <= tolerance }
-    var served: Bool { servedAt == cycle }
-    private var state: UInt32, elapsed = 0.0, flipAt = -1.0, cycle = 0, servedAt = -1
+    private(set) var push = 0.0, last = -10.0, spilled = false
+    var success: Bool { !spilled && step >= seconds * Self.rate }
+    private var state: UInt32, step = 0, next = 0.0
     private func roll(_ max: Int) -> Int { state = state &* 1664525 &+ 1013904223; return Int((state >> 8) % UInt32(max)) }
 
     init(wins: Int, seed: Int) {
         level = min(9, wins); state = UInt32(truncatingIfNeeded: seed)
-        goal = 5 + level/3; period = 3.0 - 0.06*Double(level); seconds = Int(ceil(Double(goal)*period*1.6))
-        window = 0.30 - 0.01*Double(level); tolerance = 14 - 0.4*Double(level)
-        newDrift()
+        seconds = 15 + level; fall = 0.5 + 0.035 * Double(level); shove = Double(21 + 2 * level); period = 0.98 - 0.025 * Double(level)
+        newPush()
     }
-    /// Every serving the tray leans a new way; from the seventh step it swings back once partway through.
-    private func newDrift() {
-        let sign = roll(2) == 0 ? -1.0 : 1.0
-        drift = sign * (12 + 1.4*Double(level) + Double(roll(5)))
-        flipAt = level >= 6 ? (Double(cycle) + 0.25 + Double(roll(50))/100.0) * period : -1
-    }
-    private func miss(_ now: Double,_ reason: String) { last = now; feedback = reason + "  −1초"; penalty += 1 }
-    func left(_ now: Double) -> Double { max(0, Double(seconds) - now - penalty) }
+    private func newPush() { let sign = roll(2) == 0 ? -1.0 : 1.0; push = sign * shove * Double(50 + roll(51)) / 100.0 }
+    var held: Double { Double(step) / Double(Self.rate) }
+    var left: Double { max(0, Double(seconds) - held) }
+    /// Fixed 1/60 s steps up to now, so a late frame changes nothing.
     func tick(_ time: Double) {
-        if success { return }
         let now = min(time, Double(seconds))
-        // Integrate exactly to each boundary, even when a frame is late.
-        while elapsed < now {
-            if elapsed >= Double(cycle+1)*period { cycle += 1; newDrift() }
-            var end = min(now, Double(cycle+1)*period)
-            if flipAt > elapsed && flipAt < end { end = flipAt }
-            angle += (end - elapsed) * drift; elapsed = end
-            if flipAt >= 0 && elapsed >= flipAt { drift = -0.6*drift; flipAt = -1 }
-            if abs(angle) > Self.spill { angle = 0; miss(now,"쏟았어요") }
+        while !spilled && Double(step + 1) / Double(Self.rate) <= now + 1e-9 {
+            step += 1
+            if Double(step) / Double(Self.rate) >= next + period - 1e-9 { next += period; newPush() }
+            angle += (push + fall * angle) / Double(Self.rate)
+            if abs(angle) > Self.spill { spilled = true }
         }
-        gate = (now - Double(cycle)*period) / period
     }
+    /// 0 is ←, 3 is → (the cafe's keys).
     func input(_ key: Int,_ now: Double) {
-        if success || left(now) <= 0 { return }
-        if key == 0 || key == 3 { angle += key == 0 ? -Self.nudge : Self.nudge; return }
-        if key != 4 || servedAt == cycle { return }
-        if !inside || !balanced { miss(now, inside ? "수평을 맞춰요" : "초록 칸에서 전달"); return }
-        servedAt = cycle; done += 1; changed = now; last = -10
+        if spilled || success || (key != 0 && key != 3) { return }
+        angle += key == 0 ? -Self.nudge : Self.nudge; last = now
     }
-    func hud(_ t: Double) -> String {
-        success ? "완료!  \(done)/\(goal)" : left(t) <= 0 ? "시간이 다 됐어요" :
-            "\(Int(ceil(left(t))))초  ·  배식 \(done)/\(goal)" + (t-last < 0.65 ? "  ·  " + feedback : "")
-    }
-    /// The top of the board serves; the bottom row is ←, serve, →. Touchpads need no keys.
-    static func at(_ x: Double,_ y: Double) -> Int { y < 0.74 ? 4 : x < 1.0/3 ? 0 : x < 2.0/3 ? 4 : 3 }
+    func hud(_ t: Double) -> String { success ? "다 버텼어요!" : spilled ? "쏟았어요…" : "\(Int(ceil(left)))초 버티기" }
+    /// The left half of the board is ←, the right half →.
+    static func at(_ x: Double,_ y: Double) -> Int { x < 0.5 ? 0 : 3 }
+    /// The shaking you see grows with the step; it is only drawn, the spill counts the real angle.
+    func shown(_ now: Double) -> Double { spilled || success ? angle : angle + (0.8 + 0.35 * Double(level)) * sin(now * 31) * sin(now * 7.3) }
 
     /// Drawn on a 600×400 grid stretched to the board, in a flipped view.
     func draw(_ size: NSSize,_ pet: Animal,_ now: Double) -> String {
@@ -76,30 +60,35 @@ final class LunchRound {
             let str = PetText.starred(label,font:PixelTheme.font(font*14),color:Sprites.color(color))
             str.draw(at:NSPoint(x:b.midX-str.size().width/2,y:b.midY-str.size().height/2))
         }
-        let ready = inside && balanced && !served
+        let a = CGFloat(shown(now)), lean = abs(angle), danger = !spilled && !success && lean > 30
         r(0,0,600,400,0xFFE7BF)
         for i in 0..<15 { r(CGFloat(40*i),44,38,80,i%2==0 ? 0x9ACFC5 : 0xB2DFD3) }
-        AnimalPortrait.draw(pet,mood:now-changed<0.32 ? "happy" : "idle",t:now,since:99,box:box(38,52,85,85),twinkle:false)
-        card(142,55,413,62,ivory)
-        text(served ? "배식 완료!" : ready ? "지금 전달!" : drift>0 ? "오른쪽으로 기울어요" : "왼쪽으로 기울어요",146,56,405,60,ready ? green : ink,1.3)
+        AnimalPortrait.draw(pet,mood:success ? "happy" : spilled ? "sleep" : "idle",t:now,since:99,box:box(38,52,85,85),twinkle:false)
+        card(142,55,413,62,danger ? gold : ivory)
+        text(success ? "다 버텼어요!" : spilled ? "쏟았어요…" : danger ? "쏟아지기 직전!" : lean > 12 ? (angle > 0 ? "오른쪽으로 기울어요" : "왼쪽으로 기울어요") : "잘 버티고 있어요",
+             146,56,405,60,danger ? red : success ? green : ink,1.3)
         r(0,218,600,182,0xBA7953); r(0,218,600,10,0x734335)
         for j in 0..<32 {
-            let y = 185+CGFloat(angle)*(CGFloat(j)-15.5)/22, x = CGFloat(140+10*j)
+            let y = 185+a*(CGFloat(j)-15.5)/22, x = CGFloat(140+10*j)
             r(x,y,11,17,ink); r(x,y+2,11,9,0x9CB4C3)
         }
         for i in -1...1 {
-            AnimalPortrait.drawIcon("treat",i<0 ? 6 : i==0 ? 9 : 5,box:box(CGFloat(268+i*98),128+CGFloat(angle)*CGFloat(i)*0.45,64,64))
+            // Spilled food lands on the counter past the low end of the tray, above the gauges.
+            let spot = spilled ? box(CGFloat((angle > 0 ? 470 : 74)+i*44),CGFloat(166-abs(i)*4),48,48) : box(CGFloat(268+i*98),128+a*CGFloat(i)*0.45,64,64)
+            AnimalPortrait.drawIcon("treat",i<0 ? 6 : i==0 ? 9 : 5,box:spot)
         }
-        r(61,238,478,19,ink); r(64,241,472,13,0xE1BFA0)
-        r(64+472*(0.8-CGFloat(window)/2),241,472*CGFloat(window),13,0x5CDA93)
-        r(60+472*CGFloat(min(1,gate)),234,8,27,ivory)
-        text(balanced ? "수평 OK" : "수평을 맞춰요",0,263,600,29,balanced ? 0xE2FFD9 : gold)
-        let accent = now-last<0.5 ? red : gold
-        for i in 0..<3 {
-            let x = CGFloat(i*200+8)
-            card(x,302,184,82,i==1 && ready ? accent : ivory)
-            text(i==0 ? "←" : i==2 ? "→" : "배식",x,310,184,36,ink,1.4)
-            text(i==1 ? "클릭 / 스페이스" : i==0 ? "왼쪽" : "오른쪽",x,348,184,27,ink)
+        // How far it leans: green in the middle, red at the ends where it spills.
+        let s = CGFloat(Self.spill)
+        r(61,238,478,19,ink); r(64,241,472,13,0xE07C68)
+        r(64+236*(1-30/s),241,472*30/s,13,0xF2C46B); r(64+236*(1-12/s),241,472*12/s,13,0x5CDA93)
+        r(296+236*CGFloat(max(-1,min(1,angle/Self.spill))),234,8,27,ivory)
+        // How long it has held.
+        r(61,266,478,15,ink); r(64,269,472,9,0xE1BFA0); r(64,269,472*CGFloat(min(1,held/Double(seconds))),9,0xFFF0A0)
+        for i in 0..<2 {
+            let x = CGFloat(i*300+8)
+            card(x,296,284,88,danger && (i == 0) == (angle > 0) ? gold : ivory)
+            text(i == 0 ? "←  왼쪽" : "오른쪽  →",x,304,284,42,ink,1.4)
+            text(i == 0 ? "← 키 · 왼쪽 클릭" : "→ 키 · 오른쪽 클릭",x,346,284,30,ink)
         }
         return hud(now)
     }

@@ -1866,10 +1866,11 @@ enum SelfTest {
         hard.cafePress(hard.order[flip],0)
         check(hard.reversed.contains(flip) && hard.progress == 0 && hard.penalty == 1 && hard.want(flip) == 3-hard.order[flip],"cafe: a black arrow wants the other key, and a slip starts the order again")
         // 급식실 균형 잡기 took the place of 이상한 교실 찾기 (2.2); the numbers match Windows and the simulation that set them
-        let servings = (0..<10).map { n -> String in let l = LunchRound(wins:n,seed:1); return "\(l.goal),\(l.seconds)" }.joined(separator:" ")
-        check(servings == "5,24 5,24 5,24 6,28 6,27 6,26 7,30 7,29 7,29 8,32","lunch: servings and seconds by step (\(servings))")
-        let tray = LunchRound(wins:7,seed:987654); tray.tick(1); let leaned = tray.angle; tray.tick(9.5)
-        check(abs(leaned-12.761088) < 1e-5 && abs(tray.angle-22.002504) < 1e-5 && tray.penalty == 1,"lunch: the tray leans, swings back and spills the same as Windows (\(leaned), \(tray.angle), \(tray.penalty))")
+        // 급식실 균형 잡기 (2.2.1: hold on while it shakes), the same numbers as Windows.
+        let steps = (0..<10).map { n -> String in let l = LunchRound(wins:n,seed:1); return "\(l.seconds),\(Int((l.fall*1000).rounded())),\(Int(l.shove)),\(Int((l.period*1000).rounded()))" }.joined(separator:" ")
+        check(steps == "15,500,21,980 16,535,23,955 17,570,25,930 18,605,27,905 19,640,29,880 20,675,31,855 21,710,33,830 22,745,35,805 23,780,37,780 24,815,39,755","lunch: seconds, fall, shove and period by step (\(steps))")
+        let tray = LunchRound(wins:7,seed:987654); tray.tick(1); let leaned = tray.angle; tray.tick(3)
+        check(abs(leaned-23.987264) < 1e-5 && abs(tray.angle-45.001873) < 1e-5 && tray.spilled && abs(tray.held-146.0/60) < 1e-9,"lunch: left alone the tray leans faster and spills the same as Windows (\(leaned), \(tray.angle), \(tray.held))")
         for (key, level) in [("delivery",5),("cafe",5),("lunch",6)] {
             let late = AnimalRoomWindow(minutes:{20000},start:"play")
             late.startGame(key,seed:7,region:2,level:level); late.build(); late.testGame?.skip(1.3); shoot(late,"pet-room-late-\(key).png")
@@ -1880,13 +1881,11 @@ enum SelfTest {
             var result = 0
             if key == "lunch", let board = window.testGame, let tray = board.testLunch {
                 check(board.title == "급식실 균형 잡기" && board.testRound == nil,"lunch: its own board in the cafe's old neighbour's place")
+                board.skip(0.5); let leaning = tray.angle; board.lunchInput(0); board.lunchInput(4)
+                check(abs(tray.angle-(leaning-8)) < 1.5 && LunchRound.at(0.2,0.9) == 0 && LunchRound.at(0.8,0.1) == 3,"lunch: ← tips the tray back 8°, serve does nothing, each half of the board is a side")
                 var n = 0
-                while n < tray.goal && !board.over {
-                    board.skip(0); let gate = tray.gate
-                    board.skip(((tray.served || gate > 0.8 ? 1.8 : 0.8) - gate) * tray.period)
-                    tray.angle = 0; board.lunchInput(4); n += 1
-                }
-                check(tray.success && board.over,"lunch: serving level in the green every time pays (\(tray.done)/\(tray.goal))")
+                while n < 200 && !board.over { board.skip(0.25); tray.angle = 0; n += 1 }
+                check(tray.success && board.over,"lunch: keeping the tray level to the end pays (\(tray.held)/\(tray.seconds))")
                 shoot(window,"pet-room-game-lunch-served.png"); result = 1
             }
             if key == "cafe" {

@@ -244,7 +244,8 @@ final class PhotoBooth: NSWindow {
         }
         Sprites.drawPlain(layers,left:left,top:top,scale:unit)
     }
-    /// One portrait from the chest up on a plain backdrop, 3:4 like an ID photo; pets sit in the lower corners, the name goes underneath.
+    /// One portrait from the chest up, 3:4 like an ID photo. The backdrop runs to the paper's thin border so the body never ends in white
+    /// paper (2.2.0 left a white band under the chest, user 2026-12-16); the name sits in the headroom, pets in the lower corners.
     private func profilePrint() -> CGImage? {
         let height = Self.profileHeight
         guard let cg = CGContext(data:nil,width:864,height:height,bitsPerComponent:8,bytesPerRow:0,
@@ -252,21 +253,21 @@ final class PhotoBooth: NSWindow {
         cg.translateBy(x:0,y:CGFloat(height)); cg.scaleBy(x:1,y:-1)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext:cg,flipped:true)
-        let c = Self.colors[frameIndex], frame = NSRect(x:48,y:48,width:768,height:912)
+        let c = Self.colors[frameIndex], frame = NSRect(x:24,y:24,width:816,height:CGFloat(height-48))
         NSColor.white.setFill(); NSRect(x:0,y:0,width:864,height:CGFloat(height)).fill()
         NSGradient(starting:Sprites.color(c.light),ending:Sprites.color(c.sky))?.draw(in:frame,angle:90)
         cg.saveGState(); cg.clip(to:frame)
         // Head and shoulders with some room around them, the cut at the bottom edge like an ID photo (Windows: the same sizes).
         let pose = poses[0], actor = Self.book.poses[pose].actors[0], body = Sprites.extent(Sprites.portrait(people[0].look,actor))
-        let unit = CGFloat(max(8,min(912*7/8/max(1,body.height),(768-120)/max(1,body.width))))
+        let unit = CGFloat(max(8,min((height-48-160)/max(1,body.height),(816-32)/max(1,body.width))))
         portrait(cg,pose,0,432,frame.maxY-CGFloat(body.y+body.height-11-actor.offset)*unit,unit)
-        if shownPets.count > 0 { Self.drawPet(shownPets[0],"sit",true,frame.maxX-120,frame.maxY-12,210,190,16) }
-        if shownPets.count > 1 { Self.drawPet(shownPets[1],"happy",false,frame.minX+120,frame.maxY-12,210,190,16) }
+        if shownPets.count > 0 { Self.drawPet(shownPets[0],"sit",true,frame.maxX-120,frame.maxY-10,210,190,16) }
+        if shownPets.count > 1 { Self.drawPet(shownPets[1],"happy",false,frame.minX+120,frame.maxY-10,210,190,16) }
         cg.restoreGState()
         let ink = Sprites.color(0x4A3A34), size = max(18,min(54,CGFloat(700/max(1,people[0].name.count)/6*6)))
-        drawLine(people[0].name,font:PixelTheme.font(size),color:ink,in:NSRect(x:48,y:972,width:768,height:96))
+        drawLine(people[0].name,font:PixelTheme.font(size),color:ink,in:NSRect(x:frame.minX,y:frame.minY+26,width:frame.width,height:76))
         let date = DateFormatter(); date.dateFormat = "yyyy . MM . dd"
-        drawLine(date.string(from:Date()),font:PixelTheme.font(26),color:ink,in:NSRect(x:0,y:1066,width:864,height:52))
+        drawLine(date.string(from:Date()),font:PixelTheme.font(26),color:ink,in:NSRect(x:frame.minX,y:frame.minY+100,width:frame.width,height:40))
         decorate(cg,ink)
         NSGraphicsContext.restoreGraphicsState()
         return cg.makeImage()

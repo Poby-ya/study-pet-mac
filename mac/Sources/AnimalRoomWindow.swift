@@ -1531,8 +1531,10 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                          ("cafe", "펫 카페", "★5"), ("bet", "가위바위보 내기", "지면 별을 잃어요")]
             for (kind, name, reward) in games {
                 let best = max(ArcadeStats().best(kind),AnimalShop.wins(kind))
-                let pays = kind == "bet" ? reward : "최고 \(best)  ·  " + String(reward.drop(while: { $0 != "★" }))
-                let title = kind == "bet" ? name : "\(name) · \(AnimalShop.wins(kind) + 1)단계"
+                // A long name moves its step to the second line (Windows: the same rule, user 2026-12-16).
+                let long = name.count > 7, step = "\(AnimalShop.wins(kind) + 1)단계"
+                let pays = kind == "bet" ? reward : (long ? step + "  ·  " : "") + "최고 \(best)  ·  " + String(reward.drop(while: { $0 != "★" }))
+                let title = kind == "bet" || long ? name : "\(name) · " + step
                 let start = ClosureButton(title + "\n" + pays, kind: kind == "bet" ? .danger : .normal) { [unowned self] in
                     if kind == "bet" { self.openBet() } else { self.startGame(kind) }
                 }
@@ -2383,15 +2385,14 @@ final class AnimalGame: NSView {
     }
     func lunchInput(_ key: Int) {
         guard !over, let lunch else { return }
-        lunch.input(key,t)
-        if lunch.success { finish(5) } else { step() }
+        lunch.input(key,t); step()
         needsDisplay = true
     }
     private func finish(_ earned: Int) { stars = earned; overAt = t }
     private func step() {
         let now = t
         if overAt >= 0 { if now - overAt > 0.65 && !told { told = true; timer?.invalidate(); done(stars) }; return }
-        if let lunch { lunch.tick(now); if lunch.left(now) <= 0 { finish(0) }; return }
+        if let lunch { lunch.tick(now); if lunch.spilled { finish(0) } else if lunch.success { finish(5) }; return }
         if let round {
             if round.deliveryAt < 0 && now + Double(round.penalty) >= Double(round.seconds) { round.error = "시간이 다 됐어요"; finish(0); return }
             if round.deliveryAt >= 0 && now - round.deliveryAt >= round.walk { finish(region < 0 ? 5 : 0) }
