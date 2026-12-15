@@ -94,13 +94,27 @@ final class ArcadeRound {
     var before = [Int](repeating:0,count:9), after = [Int](repeating:0,count:9)
     var order = [Int](), route = [Int]()
     let group: Int
-    var servedAt = -10.0, deliveryAt = -1.0, shown = 0 // shown: orders the view has seen served, to time the hand-over
-    static let serveTime = 0.34, transit = 1.35
-    /// How long the pet takes to walk a finished road to the mailbox.
+    var servedAt = -10.0, deliveryAt = -1.0, tapAt = -10.0, missAt = -10.0
+    var orders = 0, progress = 0, streak = 0, penalty = 0, lastTap = -1
+    var ready: Bool { progress == group && orders < count }
+    @discardableResult func cafePress(_ key:Int,_ now:Double) -> Bool {
+        guard orders<count, (0...4).contains(key), now+Double(penalty)<Double(seconds) else { return false }
+        if key == 4 {
+            guard ready else { return false }
+            orders += 1; progress = 0; servedAt = now
+            return orders == count
+        }
+        if ready { return false }
+        tapAt = now; lastTap = key
+        if key != order[orders*group+progress] { penalty += 1; streak = 0; missAt = now }
+        else { progress += 1; streak += 1 }
+        return false
+    }
+    func moving(_ now:Double) -> Bool { deliveryAt >= 0 || now-servedAt < 0.25 || now-tapAt < 0.19 || now-missAt < 0.42 }
     var walk: Double { min(2.4, 0.5 + 0.12 * Double(route.count)) }
-    let menu = [1,12,5,6,8,9,10,11]
-    var count = 0, moves = 0, served = 0
+    var count = 0, moves = 0
     /// 이상한 교실 찾기: my classroom twice, and where each change shows (ArcadeView.swift).
+    var zoomed = false, pan = NSPoint.zero
     var spotLeft: NSImage?, spotRight: NSImage?, spotMarks = [NSRect](repeating: .zero, count: 9)
     var error = ""
     private let offset = [-5,1,5,-1]
@@ -111,15 +125,17 @@ final class ArcadeRound {
     }
     init(_ kind: String,_ seed: UInt64,_ level: Int,_ region: Int,_ mine: [Int]? = nil) {
         self.kind = kind
-        group = level >= 5 ? 4 : level >= 2 ? 3 : 2
+        group = level < 2 ? 3 : level < 4 ? 4 : level == 4 ? 5 : 6
         state = region >= 0 ? UInt32(8003 + 71 * region + 1009 * level) : UInt32(truncatingIfNeeded:seed)
-        seconds = kind == "delivery" ? 0 : max(10,28 - 2 * level)
+        let cafeTime = level < 2 ? 18 : level < 4 ? 19 : level == 4 ? 20 : max(19,22-max(0,level-6))
+        seconds = kind == "delivery" ? 60 : kind == "cafe" ? cafeTime : max(10,28 - 2 * level)
         count = min(6,2+level)
         if kind == "cafe" {
-            for _ in 0..<count {
-                order.append(roll(2) == 0 ? 6 : 12)
-                order.append([1,5,8,9,10,11][roll(6)])
-                for _ in 2..<group { order.append(menu[roll(menu.count)]) }
+            count = level == 0 ? 3 : level < 3 ? 4 : level < 6 ? 5 : 6
+            for i in 0..<(count*group) {
+                var d = roll(4)
+                if i%group != 0 && d == order[i-1] { d = (d+1+roll(3))%4 }
+                order.append(d)
             }
         } else if kind == "spot" {
             // Another design at first, then the same one in another colour, then only a small part of it.
@@ -213,11 +229,6 @@ final class ArcadeRound {
         if kind == "delivery" {
             if i == 0 || i == 24 || cells[i] == 15 { return 0 }
             moves += 1; turn(i); return trace() ? 1 : 0
-        }
-        if kind == "cafe" {
-            if menu[i] != order[served] { error = "주문 순서가 달라요"; return -1 }
-            served += 1
-            return served == order.count ? 1 : 0
         }
         if before[i] == after[i] { error = "여기는 그대로예요"; return -1 }
         found.insert(i); return found.count == count ? 1 : 0

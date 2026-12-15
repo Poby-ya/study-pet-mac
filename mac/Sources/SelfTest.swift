@@ -283,6 +283,8 @@ enum SelfTest {
         func snap(_ name: String, _ window: NSWindow? = nil) { if let content = (window ?? appearance).contentView { save(capture(content),out,"appearance\(name).png") } }
         func chip(_ group: String, _ title: String, display: Int = 0) { appearance.testGroup(group, part: appearance.testPartTitles().firstIndex(of: title) ?? 0, display: display) }
         func cell(_ caption: String) -> LookCell? { appearance.testCells.first { $0.caption == caption } }
+        snap("-themes")
+        appearance.testGroup("character")
         snap("")
         check(appearance.testPartTitles() == ["머리","옷","하의","겉옷","신발","모자","장식","표시","기본"], "looks: compact character chips")
         for (caption, display, file) in [("벚꽃잎",0,"-effects"),("구름 말풍선",1,"-bubbles"),("꽃 명패",2,"-nameplates")] {
@@ -1748,7 +1750,7 @@ enum SelfTest {
         let gameCards = buttons(playRoom.contentView!).filter { $0.title.contains("\n") }
         check(playRoom.stage.isHidden && gameCards.count == 9 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 3
               && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: nine enabled game cards in three rows")
-        for part in ["draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
+        for part in ["themes", "draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
         if let betting = AnimalShop.mine() {
             try? Settings.set("animalPlay", ""); try? Settings.set("animalBets", "")
             for award in ["notice", "grant400", "reset2000"] {
@@ -1858,7 +1860,15 @@ enum SelfTest {
             let r = ArcadeRound(key,7,2,-1)
             var result = 0
             if key == "spot" { for i in 0..<9 where r.before[i] != r.after[i] { result = r.press(i) } }
-            if key == "cafe" { for food in r.order { result = r.press(r.menu.firstIndex(of:food)!) } }
+            if key == "cafe" {
+                r.cafePress(4,0); r.cafePress((r.order[0]+1)%4,0)
+                check(r.penalty == 1 && r.progress == 0 && r.orders == 0,"cafe: early serve ignored, wrong arrow costs one second")
+                for direction in r.order {
+                    r.cafePress(direction,0)
+                    if r.ready { result = r.cafePress(4,0) ? 1 : 0 }
+                }
+                check(r.orders == r.count && !r.cafePress(4,0),"cafe: single payout")
+            }
             if key != "delivery" { check(result == 1,"correct round is accepted") }
         }
         ArcadeRound.spotSource = nil; spotDesk.orderOut(nil)

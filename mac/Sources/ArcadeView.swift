@@ -8,10 +8,18 @@ extension ArcadeRound {
     private func spotPanel(_ size: NSSize,_ left: Bool) -> NSRect {
         NSRect(x: left ? 2 : floor(size.width/2)+2, y: 48, width: floor(size.width/2)-4, height: max(1,size.height-52))
     }
+    private func bounded(_ offset: NSPoint,_ box: NSSize,_ panel: NSSize) -> NSPoint {
+        let dx = max(0, (box.width-panel.width)/2), dy = max(0, (box.height-panel.height)/2)
+        return NSPoint(x:min(dx,max(-dx,offset.x)),y:min(dy,max(-dy,offset.y)))
+    }
+    func panSpot(_ offset: NSPoint, _ size: NSSize) {
+        pan = bounded(offset,spotFit(size,true).box.size,spotPanel(size,true).size)
+    }
     func spotFit(_ size: NSSize,_ left: Bool) -> (box: NSRect, scale: CGFloat) {
-        let p = spotPanel(size,left), picture = spotLeft?.size ?? p.size, s = min(p.width/picture.width,p.height/picture.height)
+        let p = spotPanel(size,left), picture = spotLeft?.size ?? p.size, s = min(p.width/picture.width,p.height/picture.height) * (zoomed ? 1.5 : 1)
         let w = floor(picture.width*s), h = floor(picture.height*s)
-        return (NSRect(x:floor(p.minX+(p.width-w)/2),y:floor(p.minY+(p.height-h)/2),width:w,height:h),s)
+        let offset = bounded(pan,NSSize(width:w,height:h),p.size)
+        return (NSRect(x:floor(p.minX+(p.width-w)/2+offset.x),y:floor(p.minY+(p.height-h)/2+offset.y),width:w,height:h),s)
     }
     private static func pixels(_ w: Int,_ h: Int,_ paint: @escaping (NSRect) -> Void) -> [UInt32] {
         let image = NSImage(size:NSSize(width:w,height:h),flipped:true) { rect in paint(rect); return true }
@@ -94,7 +102,7 @@ extension ArcadeRound {
     func spotPlace(_ at: NSPoint,_ size: NSSize) -> Int? {
         for left in [true,false] {
             let (box,s) = spotFit(size,left)
-            guard box.contains(at) else { continue }
+            guard spotPanel(size,left).contains(at), box.contains(at) else { continue }
             let p = NSPoint(x:(at.x-box.minX)/s,y:(at.y-box.minY)/s)
             return spotMarks.firstIndex { $0.contains(p) } ?? (0..<9).first { before[$0] == after[$0] }
         }
@@ -110,8 +118,8 @@ extension ArcadeRound {
             return grid(3,s,(left ? 0 : w/2)+(w/2-3*s)/2,top+(h-3*s)/2)
         }
         if kind == "cafe" {
-            let s = floor(max(1,min((w-20)/4,(h-4)/4)))
-            return grid(4,s,(w-4*s)/2,top+h/2)
+            let s = floor(max(1,min((w-20)/4,h/4)))
+            return grid(4,s,(w-4*s)/2,size.height-s-9)
         }
         let u = floor(max(1,min((w-12)/5,(h-8)/5)))
         return grid(5,u,(w-5*u)/2,top+(h-5*u)/2)
@@ -152,18 +160,24 @@ extension ArcadeRound {
                 AnimalPortrait.draw(animal,mood:"happy",t:t,since:99,box:NSRect(x:x-s/2,y:y-s/2,width:s,height:s),bowlOut:false,twinkle:false)
                 ArcadeArt.paint("parcel",NSRect(x:x+s*0.12,y:y-s*0.1,width:s*0.36,height:s*0.36))
             }
-            return "\(moves)회 회전" + (count > 0 ? "  ·  경유지 \(stops.intersection(trail).count)/\(count)" : "") + (region >= 0 ? "  ·  \(wins+1)/12" : "")
+            if !error.isEmpty { return error }
+            let clock = deliveryAt >= 0 ? "배달 중" : (time <= 10 ? "서둘러요! " : "") + "\(time)초"
+            return clock + " · \(moves)회 회전" + (count > 0 ? "  ·  경유지 \(stops.intersection(trail).count)/\(count)" : "") + (region >= 0 ? "  ·  \(wins+1)/12" : "")
         }
         if kind == "spot", prepareSpot(size), let leftImage = spotLeft, let rightImage = spotRight {
             for left in [true,false] {
                 let (box,s) = spotFit(size,left)
-                PixelTheme.frame(box.insetBy(dx:-2,dy:-2),fill:PixelTheme.cream)
+                let panel = spotPanel(size,left)
+                PixelTheme.frame(panel.insetBy(dx:-2,dy:-2),fill:PixelTheme.cream)
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(rect:panel).addClip()
                 (left ? leftImage : rightImage).draw(in:box,from:.zero,operation:.sourceOver,fraction:1,respectFlipped:true,hints:[.interpolation:NSImageInterpolation.none])
                 let ring = Sprites.color(0x2EA85C); ring.setStroke()
                 for i in found {
                     let m = spotMarks[i], path = NSBezierPath(ovalIn:NSRect(x:box.minX+m.minX*s,y:box.minY+m.minY*s,width:m.width*s,height:m.height*s))
                     path.lineWidth = 3; path.stroke()
                 }
+                NSGraphicsContext.restoreGraphicsState()
             }
             return error.isEmpty ? "\(time)초  ·  발견 \(found.count)/\(count)" : error
         }
@@ -188,44 +202,78 @@ extension ArcadeRound {
             }
             return error.isEmpty ? "\(time)초  ·  발견 \(found.count)/\(count)" : error
         }
-        // 펫 카페: a pet orders at the counter, what I pick stacks on the tray, and the finished order goes to it as the next one comes (Windows: the same).
-        let done = served/group, customer = min(done,count-1), w = size.width
-        if served > shown { if served%group == 0 { servedAt = t }; shown = served }
-        let H = (size.height-46)/2, s = H*0.56, icon = H*0.25, counter = 46+H*0.82, at = w*0.2
-        let since = t-servedAt, leave = CGFloat(max(0,(since-Self.serveTime)/Self.transit))
-        let handing = done > 0 && since < Self.serveTime+Self.transit, carrying = handing && since < Self.serveTime
-        func guest(_ n: Int) -> Animal { let k = (n*5+2)%AnimalArt.kinds.count; var a = Animal(); a.kind = k; a.design = n%max(1,AnimalArt.kinds[k].designs.count-1); return a }
-        func pet(_ n: Int,_ x: CGFloat,_ mood: String) { AnimalPortrait.draw(guest(n),mood:mood,t:t,since:99,box:NSRect(x:x-s/2,y:counter-s*0.92,width:s,height:s),bowlOut:false,twinkle:false) }
-        if handing && leave < 0.5 { pet(done-1,at-leave*2*w*0.4,"happy") }
-        else if done < count { pet(customer,at-(handing ? 1-(leave-0.5)*2 : 0)*w*0.4,"idle") }
-        Sprites.color(0xC9985F).setFill(); NSRect(x:0,y:counter,width:w,height:H*0.1).fill()
-        Sprites.color(0x7A4E36).setFill(); NSRect(x:0,y:counter+H*0.1,width:w,height:max(2,H*0.03)).fill()
-        if done < count && !(handing && leave < 1) { // the order bubble: the whole drink and dessert, ticked as they go on the tray
-            let bubble = NSRect(x:at+s*0.5,y:46+H*0.08,width:CGFloat(group)*icon+icon*0.5,height:icon*1.35)
-            PixelTheme.frame(bubble,fill:.white)
-            for j in 0..<group {
-                let spot = NSRect(x:bubble.minX+icon*0.25+CGFloat(j)*icon,y:bubble.minY+icon*0.17,width:icon,height:icon)
-                AnimalPortrait.drawIcon("treat",order[customer*group+j],box:spot.insetBy(dx:icon*0.08,dy:icon*0.08))
-                if customer*group+j < served {
-                    let tick = NSBezierPath(); tick.move(to:NSPoint(x:spot.minX+icon*0.2,y:spot.maxY-icon*0.45)); tick.line(to:NSPoint(x:spot.minX+icon*0.42,y:spot.maxY-icon*0.22)); tick.line(to:NSPoint(x:spot.maxX-icon*0.12,y:spot.minY+icon*0.2))
-                    Sprites.color(0x2EA85C).setStroke(); tick.lineWidth = max(2,icon/9); tick.stroke()
-                }
+        return drawCafe(size,t)
+    }
+
+    private func arrow(_ direction:Int,_ box:NSRect,_ color:NSColor) {
+        let path = NSBezierPath(), unit = max(1,floor(box.width/15))
+        let points = [(-5,-2),(0,-2),(0,-5),(5,0),(0,5),(0,2),(-5,2)]
+        for (i,p) in points.enumerated() {
+            let (x,y) = p
+            let d = [(-x,y),(y,-x),(y,x),(x,y)][direction]
+            let point = NSPoint(x:box.midX+CGFloat(d.0)*unit,y:box.midY+CGFloat(d.1)*unit)
+            if i == 0 { path.move(to:point) } else { path.line(to:point) }
+        }
+        path.close(); color.setFill(); path.fill()
+    }
+    private func drawCafe(_ size:NSSize,_ t:Double) -> String {
+        let w = size.width, h = size.height-46, y = 46+h*0.37
+        let tones = [0xC35545,0x268470,0x4474AB,0x8557A0].map { Sprites.color($0) }
+        let client = min(orders,count-1), slide = CGFloat(max(0,1-(t-servedAt)/0.20))
+        func guest(_ n:Int,_ x:CGFloat,_ mood:String) {
+            let k = (n*5+2)%AnimalArt.kinds.count
+            var a = Animal(); a.kind = k; a.design = n%max(1,AnimalArt.kinds[k].designs.count-1)
+            let side = min(w*0.23,h*0.35)
+            let b = NSRect(x:x-side/2,y:y-side*0.94,width:side,height:side)
+            AnimalPortrait.draw(a,mood:mood,t:t,since:99,box:b,bowlOut:false,twinkle:false)
+        }
+        let stripe = w/18
+        for i in 0..<18 {
+            Sprites.color(i%2 == 0 ? 0xD77759 : 0xFFFFF0).setFill()
+            NSRect(x:CGFloat(i)*stripe,y:46,width:stripe,height:9).fill()
+        }
+        if slide>0 && orders>0 { guest(orders-1,w*(0.48*slide-0.24),"happy") }
+        if orders<count { guest(client,w*(0.24+0.32*slide),ready ? "happy":"idle") }
+        Sprites.color(0xA76940).setFill(); NSRect(x:0,y:y,width:w,height:13).fill()
+        let icon = min(h/8,w/11)
+        func tray(_ n:Int,_ pieces:Int,_ x:CGFloat) {
+            Sprites.color(0xFFE4C4).setFill()
+            NSBezierPath(ovalIn:NSRect(x:x-1.65*icon,y:y-icon*0.35,width:3.3*icon,height:0.54*icon)).fill()
+            for i in 0..<pieces {
+                let food = i == 0 ? (n%2 == 0 ? 6:12) : [1,5,8,9,10,11][(i+n)%6]
+                let xx = x+(CGFloat(i%3)-1.5)*icon, yy = y-icon*(1.05+0.78*CGFloat(i/3))
+                AnimalPortrait.drawIcon("treat",food,box:NSRect(x:xx,y:yy,width:icon,height:icon))
             }
         }
-        // The tray: the cup first, then each thing piled on; a finished one slides over to the pet.
-        let from = carrying ? (done-1)*group : done*group, upto = carrying ? done*group : served
-        let tray = w*0.68-(carrying ? CGFloat(since/Self.serveTime)*(w*0.68-at-s*0.4) : 0)
-        Sprites.color(0xF4E9D8).setFill(); NSBezierPath(ovalIn:NSRect(x:tray-icon*1.2,y:counter-icon*0.22,width:icon*2.4,height:icon*0.5)).fill()
-        for k in from..<max(from,upto) {
-            let n = k-from, x = tray-icon*(n == 0 ? 1 : 0.1)+(n > 1 ? CGFloat(n%2)*icon*0.2 : 0), y = counter-icon*(n <= 1 ? 1 : 0.55+0.55*CGFloat(n))
-            AnimalPortrait.drawIcon("treat",order[k],box:NSRect(x:x,y:y,width:icon*1.1,height:icon*1.1))
+        if slide>0 { tray(orders-1,group,w*(0.23+0.46*slide)) }
+        if orders<count { tray(client,progress,w*0.69) }
+        let slot = min(h*0.17,(w-60)/CGFloat(group)), gap = group>3 ? slot/4 : 0
+        let left = (w-CGFloat(group)*slot-gap)/2, miss = t-missAt<0.4
+        for j in 0..<group {
+            let x = left + CGFloat(j)*slot + (j>=3 ? gap:0)
+            let b = NSRect(x:x,y:46+h*0.46,width:slot,height:slot).insetBy(dx:2,dy:2)
+            let ok = j<progress || orders == count, next = j == progress && !ok
+            let d = order[client*group+j]
+            let active = miss ? Sprites.color(0xEE6A55) : PixelTheme.yellow
+            PixelTheme.frame(b,fill:ok ? Sprites.color(0x5DB070) : next ? active : PixelTheme.cream)
+            arrow(d,b,ok ? .white : next ? PixelTheme.ink : tones[d])
         }
-        for i in 0..<8 {
-            let b = tile(i,size)
-            PixelTheme.frame(b.insetBy(dx:2,dy:2),fill:PixelTheme.cream)
-            AnimalPortrait.drawIcon("treat",menu[i],box:b.insetBy(dx:b.width/8,dy:b.width/8))
+        if ready || orders == count {
+            let area = tile(0,size).union(tile(3,size))
+            PixelTheme.frame(area,fill:PixelTheme.yellow)
+            let line = PetText.starred(ready ? "클릭 / 스페이스로 전달!" : "모두 전달했어요!",font:PixelTheme.font(16),color:PixelTheme.ink)
+            line.draw(at:NSPoint(x:area.midX-line.size().width/2,y:area.midY-line.size().height/2))
+        } else {
+            for i in 0..<4 {
+                var b = tile(i,size).insetBy(dx:4,dy:4)
+                let tapped = i == lastTap && t-tapAt < 0.14
+                if tapped { b.origin.y += 3 }
+                PixelTheme.frame(b,fill:tapped ? PixelTheme.yellow:tones[i])
+                arrow(i,b,tapped ? PixelTheme.ink:.white)
+            }
         }
-        return error.isEmpty ? "\(time)초  ·  주문 \(done)/\(count)" : error
+        let sec = max(0,seconds-penalty-Int(t))
+        return error.isEmpty ? "\(sec)초  ·  주문 \(orders)/\(count)  ·  " + (miss ? "실수 −1초" : "연속 \(streak)회") : error
     }
 }
 
@@ -233,7 +281,8 @@ struct JumpObstacle {
     let at: Double, shape: Int, travel: Double
     var width: Double { shape == 2 ? 0.138 : 0.064 }
     var height: Double { shape == 1 ? 0.245 : 0.18 }
-    var overlap: Double { travel * (0.088 + width) / 1.6 }
+    var contactHeight: Double { height - 0.014 }
+    var overlap: Double { travel * (0.064 + width - 0.010) / 1.6 }
     static func travelAt(_ n: Int) -> Double { [1.2,1.05,0.9,0.8][min(3,n)] }
     static func course<R: RandomNumberGenerator>(_ n: Int,_ random: inout R) -> [JumpObstacle] {
         let travel = travelAt(n)
@@ -255,7 +304,8 @@ struct JumpObstacle {
         }
         return result
     }
-    static func draw(_ obstacles: [JumpObstacle],_ skin: Int,_ animal: Animal,_ size: NSSize,_ time: Double,_ lift: Double,_ landed: Double,_ bump: Bool) {
+    static func draw(_ obstacles: [JumpObstacle],_ skin: Int,_ animal: Animal,_ size: NSSize,_ time: Double,_ lift: Double,_ landed: Double,_ impact: Int?) {
+        let bump = impact != nil
         let w = size.width, h = size.height, floor = h*0.83, side = min(w*0.16,h*0.31), u = max(2,(w/165).rounded(.down))
         ArcadeArt.paint("run\(skin)",NSRect(origin:.zero,size:size))
         let travel = obstacles.first?.travel ?? 1
@@ -267,30 +317,38 @@ struct JumpObstacle {
         PixelTheme.ink.withAlphaComponent(0.21).setFill()
         NSBezierPath(ovalIn:NSRect(x:w*0.16,y:floor,width:w*0.12,height:7)).fill()
         let phase = landed/(travel*0.6)+1, dust = landed/0.16, landing = dust >= 0 && dust < 1
-        if landing || bump {
+        if landing && !bump {
             for sign in [-1.0,1.0] {
-                let x = w*CGFloat(0.22+sign*(bump ? 0.065 : 0.05+0.05*dust))
-                let y = floor-(bump ? side*0.66 : u*CGFloat(1+sin(dust*Double.pi)*3))
-                (bump ? NSColor.systemRed : .white).setFill()
+                let x = w*CGFloat(0.22+sign*(0.05+0.05*dust))
+                let y = floor-u*CGFloat(1+sin(dust*Double.pi)*3)
+                NSColor.white.setFill()
                 NSRect(x:x-u,y:y,width:3*u,height:u).fill()
-                if bump { NSRect(x:x,y:y-u,width:u,height:3*u).fill() }
             }
         }
         let stretch: CGFloat
-        if bump { stretch = 0.8 }
-        else if landing { stretch = 0.84+0.16*CGFloat(dust) }
-        else { stretch = phase < 0.35 ? 1.1 : phase < 0.65 ? 0.96 : phase < 1 ? 1.06 : 1 }
+        if landing { stretch = 1 - 0.16 * CGFloat(sin(dust * Double.pi)) }
+        else { stretch = phase < 1 ? 1 + 0.09 * CGFloat(sin(phase * 3 * Double.pi)) : 1 }
         let wide = side*(2-stretch), tall = side*stretch
         let petBox = NSRect(x:w*0.22-wide/2,y:floor-tall-CGFloat(lift)*h,width:wide,height:tall)
         AnimalPortrait.draw(animal,mood:bump ? "sad" : phase < 1 || landing ? "happy" : "idle",t:time,since:99,box:petBox,bowlOut:false,twinkle:false)
         var small = 0
-        for o in obstacles {
+        for (index,o) in obstacles.enumerated() {
             var key = ["short","tall","wide"][o.shape]+String(skin)
             if o.shape == 0 && skin == 0 { key = ["short0","glue","holder"][small%3]; small += 1 }
             let center = w*CGFloat(0.22+(o.at-time)*0.8/travel)
             if center < -w*0.08 || center > w*1.08 { continue }
             let bw = w*CGFloat(o.width), bh = h*CGFloat(o.height)
-            ArcadeArt.paint(key,NSRect(x:center-bw/2,y:floor-bh,width:bw,height:bh))
+            let box = NSRect(x:center-bw/2,y:floor-bh,width:bw,height:bh)
+            ArcadeArt.paint(key,box)
+            if index == impact {
+                let x = min(box.maxX-w*0.005,max(box.minX+w*0.005,w*0.22))
+                let y = floor-CGFloat(lift)*h
+                let outline = NSBezierPath(rect:box)
+                outline.appendOval(in:NSRect(x:x-2*u,y:y-2*u,width:4*u,height:4*u))
+                outline.lineWidth = max(2,u*0.65); Sprites.color(0xB22222).setStroke(); outline.stroke()
+                let mark = NSBezierPath(ovalIn:NSRect(x:x-1.45*u,y:y-1.45*u,width:2.9*u,height:2.9*u))
+                mark.lineWidth = max(2,u*0.55); PixelTheme.yellow.setStroke(); mark.stroke()
+            }
         }
     }
 }
