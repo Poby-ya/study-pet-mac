@@ -599,11 +599,11 @@ enum Sprites {
         if !laptop, let p = look.customization?.worn("pen") { let grid = Customization.grid(p); layers.append(Layer(grid,36,26-grid.count)) }
         return layers
     }
-    // Chest-up booth portraits with the hands in front of the cheeks. Windows: Portrait.
+    // Chest/waist booth portraits with the hands in front of the cheeks; standing waist fills tilt bleed so a shirt hem never stretches. Windows: Portrait.
     static func portrait(_ look: Look, _ actor: PhotoBooth.Actor) -> [Layer] {
         let (back, head) = headLayers(look, actor.eyes, actor.mouth, 7, 0)
-        let shirt = body(look, seated:true)
-        var layers = [Layer(shirt + Array(repeating:shirt.last!,count:8),6,16)] + back + head
+        let full = body(look, seated:false), waist = Array(full.prefix(min(10, full.count)))
+        var layers = [Layer(waist + Array(repeating:waist.last!,count:6),6,16)] + back + head
         let l = actor.arms[0], r = actor.arms[1]
         layers.append(arm(look,(9,19),(l[0],l[1]),(l[2],l[3])))
         layers.append(arm(look,(21,19),(30-r[0],r[1]),(30-r[2],r[3])))

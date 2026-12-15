@@ -211,10 +211,13 @@ final class PhotoBooth: NSWindow {
             portrait(cg,pose,who,432 + (solo ? 0 : (who == 1 ? pair.gap : -pair.gap)*scale),CGFloat(12+pair.actors[who].offset+extra)*scale,scale)
         }
         if pose == 11 { Sprites.drawHeart(left:369,top:CGFloat(21+extra)*scale-50,scale:18) }
-        if [8,10,12].contains(pose) { Sprites.drawHeart(left:397,top:30,scale:10) }
+        if [8,10,12].contains(pose) {
+            if solo { Sprites.drawHeart(left:138,top:56,scale:10); Sprites.drawHeart(left:656,top:56,scale:10) }
+            else { Sprites.drawHeart(left:397,top:30,scale:10) }
+        }
         if [2,14,28].contains(pose) {
-            Sprites.drawArt("Sparkle",left:402,top:100,scale:12)
-            Sprites.drawArt("Sparkle",left:448,top:56,scale:7)
+            if solo { Sprites.drawArt("Sparkle",left:142,top:70,scale:11); Sprites.drawArt("Sparkle",left:652,top:54,scale:8) }
+            else { Sprites.drawArt("Sparkle",left:402,top:100,scale:12); Sprites.drawArt("Sparkle",left:448,top:56,scale:7) }
         }
         if [1,6,23].contains(pose) {
             Sprites.drawArt("Sparkle",left:112,top:74,scale:9); Sprites.drawArt("Sparkle",left:701,top:47,scale:8)
@@ -257,12 +260,14 @@ final class PhotoBooth: NSWindow {
         NSColor.white.setFill(); NSRect(x:0,y:0,width:864,height:CGFloat(height)).fill()
         NSGradient(starting:Sprites.color(c.light),ending:Sprites.color(c.sky))?.draw(in:frame,angle:90)
         cg.saveGState(); cg.clip(to:frame)
-        // Head and shoulders with some room around them, the cut at the bottom edge like an ID photo (Windows: the same sizes).
+        // Head and shoulders with headroom for name/date, cropped cleanly at the waist (row 26) like an ID photo (Windows: the same sizes).
+        let cropBottom = 26
         let pose = poses[0], actor = Self.book.poses[pose].actors[0], body = Sprites.extent(Sprites.portrait(people[0].look,actor))
-        let unit = CGFloat(max(8,min((height-48-160)/max(1,body.height),(816-32)/max(1,body.width))))
-        portrait(cg,pose,0,432,frame.maxY-CGFloat(body.y+body.height-11-actor.offset)*unit,unit)
-        if shownPets.count > 0 { Self.drawPet(shownPets[0],"sit",true,frame.maxX-120,frame.maxY-10,210,190,16) }
-        if shownPets.count > 1 { Self.drawPet(shownPets[1],"happy",false,frame.minX+120,frame.maxY-10,210,190,16) }
+        let headTop = min(0, body.y), halfWidth = max(16 - body.x, body.x + body.width - 16)
+        let unit = CGFloat(max(8,min((height-48-176)/max(1,cropBottom-headTop),(816-40)/(2*max(1,halfWidth)))))
+        portrait(cg,pose,0,432,frame.maxY-CGFloat(cropBottom-10-actor.offset)*unit,unit)
+        if shownPets.count > 0 { Self.drawPet(shownPets[0],"sit",true,frame.maxX-126,frame.maxY-22,210,190,16) }
+        if shownPets.count > 1 { Self.drawPet(shownPets[1],"happy",false,frame.minX+126,frame.maxY-22,210,190,16) }
         cg.restoreGState()
         let ink = Sprites.color(0x4A3A34), size = max(18,min(54,CGFloat(700/max(1,people[0].name.count)/6*6)))
         drawLine(people[0].name,font:PixelTheme.font(size),color:ink,in:NSRect(x:frame.minX,y:frame.minY+26,width:frame.width,height:76))
@@ -305,22 +310,26 @@ final class PhotoBooth: NSWindow {
                 }
             }
         }
+        let edge = Sprites.color(0x3A2E39), gold = Sprites.color(0xFFD14A), shade = Sprites.color(0xF2B23A), gem = Sprites.color(0xE25252)
         for (kind,p,s) in stamps[mode] {
             cg.saveGState(); cg.translateBy(x:p.x,y:p.y); cg.scaleBy(x:s,y:s)
             switch kind {
             case 0:
-                fill(.orange,-17,-3,34,14); fill(.yellow,-16,-4,32,12)
-                for n in -1...1 { fill(.yellow,CGFloat(n*13-3),-11,6,12) }
-                fill(.red,-3,-3,6,6)
+                fill(edge,-19,-6,38,19)
+                for n in -1...1 { fill(edge,CGFloat(n*13-5),-13,10,14) }
+                fill(shade,-17,-2,34,13); fill(gold,-17,-4,34,11)
+                for n in -1...1 { fill(gold,CGFloat(n*13-3),-11,6,12) }
+                fill(.white,-15,-3,4,3); fill(gem,-3,-3,6,6)
             case 1: Sprites.drawHeart(left:-14,top:-12,scale:4)
             case 2:
+                fill(edge,-20,-14,40,24); fill(edge,-14,8,11,8)
                 fill(.white,-18,-12,36,20); fill(.white,-12,7,7,7)
-                for n in -1...1 { fill(.black,CGFloat(n*9-2),-4,4,4) }
+                for n in -1...1 { fill(edge,CGFloat(n*9-2),-4,4,4) }
             case 3: Sprites.drawArt("Sparkle",left:-15,top:-15,scale:6)
             default:
-                fill(.white,-46,-10,92,20)
+                fill(edge,-48,-12,96,24); fill(.white,-46,-10,92,20)
                 let date = DateFormatter(); date.dateFormat = "yyyy.MM.dd"
-                drawLine(date.string(from:Date()),font:PixelTheme.font(12),color:.black,in:NSRect(x:-46,y:-10,width:92,height:20))
+                drawLine(date.string(from:Date()),font:PixelTheme.font(12),color:edge,in:NSRect(x:-46,y:-10,width:92,height:20))
             }
             cg.restoreGState()
         }

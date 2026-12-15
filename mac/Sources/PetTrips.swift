@@ -126,9 +126,32 @@ enum PetTrips {
     }
     private static func shape(_ g:CGContext,_ s:[Any]) {
         switch s.first as? String ?? "" {
-        case "rect": g.setFillColor(hex(s[5])); g.fill(CGRect(x:num(s[1]),y:num(s[2]),width:num(s[3]),height:num(s[4])))
-        case "oval": g.setFillColor(hex(s[5])); g.fillEllipse(in:CGRect(x:num(s[1]),y:num(s[2]),width:num(s[3]),height:num(s[4])))
-        case "poly": g.setFillColor(hex(s[1])); g.addLines(between:points(s[2])); g.closePath(); g.fillPath()
+        case "rect":
+            let r=CGRect(x:num(s[1]),y:num(s[2]),width:num(s[3]),height:num(s[4]))
+            g.setFillColor(hex(s[5])); g.fill(r)
+            if s.count>=8 { g.setStrokeColor(hex(s[6])); g.setLineWidth(num(s[7])); g.setLineJoin(.round); g.stroke(r) }
+        case "rrect":
+            let r=CGRect(x:num(s[1]),y:num(s[2]),width:num(s[3]),height:num(s[4]))
+            let rad=max(0,min(num(s[5]),min(r.width,r.height)/2))
+            let path=CGPath(roundedRect:r,cornerWidth:rad,cornerHeight:rad,transform:nil)
+            g.setFillColor(hex(s[6])); g.addPath(path); g.fillPath()
+            if s.count>=9 { g.setStrokeColor(hex(s[7])); g.setLineWidth(num(s[8])); g.setLineJoin(.round); g.addPath(path); g.strokePath() }
+        case "oval":
+            let r=CGRect(x:num(s[1]),y:num(s[2]),width:num(s[3]),height:num(s[4]))
+            g.setFillColor(hex(s[5])); g.fillEllipse(in:r)
+            if s.count>=8 { g.setStrokeColor(hex(s[6])); g.setLineWidth(num(s[7])); g.strokeEllipse(in:r) }
+        case "poly":
+            let pts=points(s[2])
+            g.setFillColor(hex(s[1])); g.addLines(between:pts); g.closePath(); g.fillPath()
+            if s.count>=5 { g.setStrokeColor(hex(s[3])); g.setLineWidth(num(s[4])); g.setLineJoin(.round); g.addLines(between:pts); g.closePath(); g.strokePath() }
+        case "gpoly":
+            let pts=points(s[3])
+            let minY=pts.map(\.y).min() ?? 0, maxY=pts.map(\.y).max() ?? 0
+            if maxY-minY > 0.5, let grad=CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB),colors:[hex(s[1]),hex(s[2])] as CFArray,locations:[0,1]) {
+                g.saveGState(); g.addLines(between:pts); g.closePath(); g.clip()
+                g.drawLinearGradient(grad,start:CGPoint(x:0,y:minY),end:CGPoint(x:0,y:maxY),options:[]); g.restoreGState()
+            } else { g.setFillColor(hex(s[1])); g.addLines(between:pts); g.closePath(); g.fillPath() }
+            if s.count>=6 { g.setStrokeColor(hex(s[4])); g.setLineWidth(num(s[5])); g.setLineJoin(.round); g.addLines(between:pts); g.closePath(); g.strokePath() }
         case "line":
             g.setStrokeColor(hex(s[1])); g.setLineWidth(num(s[2])); g.setLineJoin(.round); g.setLineCap(.round)
             g.addLines(between:points(s[3])); g.strokePath()
@@ -158,7 +181,7 @@ enum PetTrips {
         shapes(g,place["over"])
         if a != nil { shapes(g,v["add"]) }
         if let tint=v["tint"] as? String { shape(g,["rect",0,0,480,320,tint]) }
-        shape(g,["rad",240,160,330,"#00000000","#00000038"])
+        shape(g,["rad",240,160,340,"#00000000","#00000022"])
     }
     private static func figures(_ g:CGContext,_ rect:NSRect,_ a:Animal,_ i:Int) {
         NSGraphicsContext.saveGraphicsState()

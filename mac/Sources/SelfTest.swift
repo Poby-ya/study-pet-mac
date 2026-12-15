@@ -1442,6 +1442,16 @@ enum SelfTest {
         solo.changePose(0); solo.selectMode(0)
         check(solo.poses == [0,1,13,15], "booth: alone, the profile pose is its own")
         solo.openPicker(0); shoot(solo,"booth-solo-poses.png")
+        let santa = Customization.legacy(crowd[0].look)
+        santa.slots["hat"] = Customization.Choice(enabled:true,value:13)
+        santa.slots["top"] = Customization.Choice(enabled:true,value:16)
+        let santaBooth = PhotoBooth([CloseUpPerson(name:"포비",look:santa.legacyLook(crowd[0].look),pets:crowd[0].pets)])
+        santaBooth.selectMode(1)
+        if let pic = santaBooth.printImage {
+            save(pic,out,"booth-profile-santa.png")
+            let c = pic.colorAt(x:432,y:PhotoBooth.profileHeight-36)?.usingColorSpace(.sRGB)
+            check((c?.redComponent ?? 1) < 0.96 || (c?.greenComponent ?? 1) < 0.96 || (c?.blueComponent ?? 1) < 0.96, "booth: santa hem doesn't stretch white to the bottom")
+        }
         let tall = Customization.legacy(host.look)
         tall.slots["hat"] = Customization.Choice(enabled:true,value:40)
         let tallBooth = PhotoBooth([CloseUpPerson(name:"가나다라마바사아자차카타",look:tall.legacyLook(host.look)),
