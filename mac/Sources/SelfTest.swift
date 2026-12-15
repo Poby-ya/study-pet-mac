@@ -1868,8 +1868,8 @@ enum SelfTest {
         // 급식실 균형 잡기 took the place of 이상한 교실 찾기 (2.2); the numbers match Windows and the simulation that set them
         let servings = (0..<10).map { n -> String in let l = LunchRound(wins:n,seed:1); return "\(l.goal),\(l.seconds)" }.joined(separator:" ")
         check(servings == "5,24 5,24 5,24 6,28 6,27 6,26 7,30 7,29 7,29 8,32","lunch: servings and seconds by step (\(servings))")
-        let tray = LunchRound(wins:7,seed:987654); tray.tick(1); let early = tray.angle; tray.tick(9.5)
-        check(abs(early-12.761088) < 1e-5 && abs(tray.angle-22.002504) < 1e-5 && tray.penalty == 1,"lunch: the tray leans, swings back and spills the same as Windows (\(early), \(tray.angle), \(tray.penalty))")
+        let tray = LunchRound(wins:7,seed:987654); tray.tick(1); let leaned = tray.angle; tray.tick(9.5)
+        check(abs(leaned-12.761088) < 1e-5 && abs(tray.angle-22.002504) < 1e-5 && tray.penalty == 1,"lunch: the tray leans, swings back and spills the same as Windows (\(leaned), \(tray.angle), \(tray.penalty))")
         for (key, level) in [("delivery",5),("cafe",5),("lunch",6)] {
             let late = AnimalRoomWindow(minutes:{20000},start:"play")
             late.startGame(key,seed:7,region:2,level:level); late.build(); late.testGame?.skip(1.3); shoot(late,"pet-room-late-\(key).png")

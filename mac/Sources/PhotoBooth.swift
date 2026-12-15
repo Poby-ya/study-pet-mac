@@ -94,7 +94,8 @@ final class PhotoBooth: NSWindow {
         let heading = NSTextField(labelWithString:"포즈 고르기"), hint = NSTextField(labelWithString:"이름을 눌러 골라요")
         for label in [heading,hint] { label.alignment = .center; label.textColor = PixelTheme.ink }
         heading.font = PixelTheme.font(18); hint.font = PixelTheme.smallFont()
-        for (index,title) in (solo ? ["인생네컷","프로필 사진"] : ["친구 모드","커플 모드"]).enumerated() {
+        let modeNames: [String] = solo ? ["인생네컷","프로필 사진"] : ["친구 모드","커플 모드"]
+        for (index,title) in modeNames.enumerated() {
             let button = ClosureButton(title,kind:.tab) { [weak self] in self?.selectMode(index) }
             if solo { button.font = PixelTheme.smallFont() }
             button.frame = NSRect(x:248+92*index,y:16,width:86,height:44)
