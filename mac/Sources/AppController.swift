@@ -697,6 +697,7 @@ final class AppController: NSObject, NSMenuDelegate {
         giftWindow?.makeKeyAndOrderFront(nil)
     }
     private var closeUp: CloseUpWindow?
+    private var booth: PhotoBooth?
     private func visitActions(_ menu: NSMenu, _ mate: Member, second: Bool = false) {
         let visit = item("교실 놀러가기", #selector(showCloseUp(_:))); visit.representedObject = mate.id; menu.addItem(visit)
         if (second ? mate.secondAnimal : mate.animal) != nil {
@@ -2081,7 +2082,6 @@ extension AppController {
         if shop.treat { paidCheer(NSMenuItem()) }
     }
     /// 꾸미기 ▸ 사진 찍기: the booth with just me (2.2).
-    private var booth: PhotoBooth?
     @objc private func openBooth() {
         booth?.close()
         let window = PhotoBooth([me()]); booth = window
