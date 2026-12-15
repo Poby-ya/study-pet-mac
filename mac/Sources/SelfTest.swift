@@ -1423,6 +1423,25 @@ enum SelfTest {
         check(booth.poses == [8,9,10,11] && booth.frameIndex == 3, "booth: couple starts with its own portraits and frame")
         booth.changePose(0); booth.selectMode(0)
         check(picked == [0,1,5,2] && picked == booth.poses && booth.frameIndex == 1, "booth: switching modes preserves edits")
+        // 꾸미기 ▸ 사진 찍기 (2.2): four cuts alone, a 3:4 profile photo, and pets in or out (Windows: the same checks).
+        let solo = PhotoBooth([crowd[0]])
+        shoot(solo,"booth-solo.png")
+        if let image = solo.printImage { save(image,out,"booth-solo-print.png") }
+        check(solo.printImage?.pixelsWide == 864 && solo.printImage?.pixelsHigh == 2160 && solo.poses.count == 4 && !solo.profile, "booth: alone, four cuts")
+        solo.selectMode(1)
+        shoot(solo,"booth-profile.png")
+        let withPet = solo.printImage
+        if let withPet { save(withPet,out,"booth-profile-print.png") }
+        solo.showPets(false)
+        if let plain = solo.printImage { save(plain,out,"booth-profile-nopet.png") }
+        var differ = 0
+        if let a = withPet, let b = solo.printImage {
+            for y in stride(from:0,to:1152,by:6) { for x in stride(from:0,to:864,by:6) where a.colorAt(x:x,y:y) != b.colorAt(x:x,y:y) { differ += 1 } }
+        }
+        check(solo.printImage?.pixelsHigh == PhotoBooth.profileHeight && solo.profile && solo.poses.count == 1 && differ > 100, "booth: a profile photo, pets can be left out (\(differ))")
+        solo.changePose(0); solo.selectMode(0)
+        check(solo.poses == [0,1,13,15], "booth: alone, the profile pose is its own")
+        solo.openPicker(0); shoot(solo,"booth-solo-poses.png")
         let tall = Customization.legacy(host.look)
         tall.slots["hat"] = Customization.Choice(enabled:true,value:40)
         let tallBooth = PhotoBooth([CloseUpPerson(name:"가나다라마바사아자차카타",look:tall.legacyLook(host.look)),
@@ -1839,42 +1858,50 @@ enum SelfTest {
             }
             check(result == 1 && r.stops.count == r.count,"delivery: random route \(seed)")
         }
-        for place in 0..<9 { for n in 0..<SpotRoom.size(place) { for part in [100,200] {
-            let plain = Array(SpotRoom.grid(place,n).joined().utf8), inked = Array(SpotRoom.grid(place,n+part).joined().utf8)
-            check(zip(plain,inked).filter { $0 != $1 }.count >= 4,"spot: the change can be seen \(place)/\(n)/\(part)")
-        } } }
-        let spotDesk = PetWindow(); ArcadeRound.spotSource = spotDesk
-        for key in ["delivery","spot"] {
+        // 2.2 (user, 2026-12-15: still too easy): the cafe's steps, the same table as Windows
+        let table = (0..<10).map { n -> String in let c = ArcadeRound("cafe",11,n,-1); return "\(c.group),\(c.count),\(c.seconds),\(c.reversed.count/c.count)" }.joined(separator:" ")
+        check(table == "4,5,16,0 5,6,21,0 5,6,19,1 6,6,21,1 6,7,23,1 6,7,21,2 7,7,23,2 7,8,24,2 7,8,23,3 7,8,22,3","cafe: longer orders, less time and black arrows by step (\(table))")
+        let hard = ArcadeRound("cafe",11,5,-1), flip = (0..<hard.group).first { hard.reversed.contains($0) } ?? 0
+        for i in 0..<flip { hard.cafePress(hard.want(i),0) }
+        hard.cafePress(hard.order[flip],0)
+        check(hard.reversed.contains(flip) && hard.progress == 0 && hard.penalty == 1 && hard.want(flip) == 3-hard.order[flip],"cafe: a black arrow wants the other key, and a slip starts the order again")
+        // 급식실 균형 잡기 took the place of 이상한 교실 찾기 (2.2); the numbers match Windows and the simulation that set them
+        let servings = (0..<10).map { n -> String in let l = LunchRound(wins:n,seed:1); return "\(l.goal),\(l.seconds)" }.joined(separator:" ")
+        check(servings == "5,24 5,24 5,24 6,28 6,27 6,26 7,30 7,29 7,29 8,32","lunch: servings and seconds by step (\(servings))")
+        let tray = LunchRound(wins:7,seed:987654); tray.tick(1); let early = tray.angle; tray.tick(9.5)
+        check(abs(early-12.761088) < 1e-5 && abs(tray.angle-22.002504) < 1e-5 && tray.penalty == 1,"lunch: the tray leans, swings back and spills the same as Windows (\(early), \(tray.angle), \(tray.penalty))")
+        for (key, level) in [("delivery",5),("cafe",5),("lunch",6)] {
             let late = AnimalRoomWindow(minutes:{20000},start:"play")
-            late.startGame(key,seed:7,region:2,level:5); late.build(); shoot(late,"pet-room-late-\(key).png")
-            if key == "spot", let r = late.testRound {
-                check(r.count >= 4 && r.spotMarks.filter { !$0.isEmpty }.count == r.count, "spot: a later round still shows every change (\(r.count))")
-            }
+            late.startGame(key,seed:7,region:2,level:level); late.build(); late.testGame?.skip(1.3); shoot(late,"pet-room-late-\(key).png")
         }
-        for key in ["delivery","spot","cafe"] {
+        for key in ["delivery","lunch","cafe"] {
             let window = AnimalRoomWindow(minutes:{20000},start:"play")
             window.startGame(key,seed:7); window.build(); shoot(window,"pet-room-game-\(key).png")
-            if key == "spot", let r = window.testRound {
-                check(r.count >= 2 && r.spotMarks.filter { !$0.isEmpty }.count == r.count && (0..<9).filter { r.before[$0] != r.after[$0] }.count == r.count,
-                      "spot: every change is drawn in my own classroom and can be seen (\(r.count))")
-            }
-            let r = ArcadeRound(key,7,2,-1)
             var result = 0
-            if key == "spot" { for i in 0..<9 where r.before[i] != r.after[i] { result = r.press(i) } }
-            if key == "cafe" {
-                r.cafePress(4,0); r.cafePress((r.order[0]+1)%4,0)
-                check(r.penalty == 1 && r.progress == 0 && r.orders == 0,"cafe: early serve ignored, wrong arrow costs one second")
-                for direction in r.order {
-                    r.cafePress(direction,0)
-                    if r.ready { result = r.cafePress(4,0) ? 1 : 0 }
+            if key == "lunch", let board = window.testGame, let tray = board.testLunch {
+                check(board.title == "급식실 균형 잡기" && board.testRound == nil,"lunch: its own board in the cafe's old neighbour's place")
+                var n = 0
+                while n < tray.goal && !board.over {
+                    board.skip(0); let gate = tray.gate
+                    board.skip(((tray.served || gate > 0.8 ? 1.8 : 0.8) - gate) * tray.period)
+                    tray.angle = 0; board.lunchInput(4); n += 1
                 }
+                check(tray.success && board.over,"lunch: serving level in the green every time pays (\(tray.done)/\(tray.goal))")
+                shoot(window,"pet-room-game-lunch-served.png"); result = 1
+            }
+            if key == "cafe" {
+                let r = ArcadeRound(key,7,2,-1)
+                r.cafePress(4,0); r.cafePress(r.want(0),0); r.cafePress((r.want(1)+1)%4,0)
+                check(r.penalty == 1 && r.progress == 0 && r.orders == 0,"cafe: early serve ignored, a wrong arrow costs one second and starts the order again")
+                for k in 0..<r.order.count { r.cafePress(r.want(k),0); if r.ready { result = r.cafePress(4,0) ? 1 : 0 } }
                 check(r.orders == r.count && !r.cafePress(4,0),"cafe: single payout")
             }
-            if key != "delivery" { check(result == 1,"correct round is accepted") }
+            if key != "delivery" { check(result == 1,"\(key): correct round is accepted") }
         }
-        ArcadeRound.spotSource = nil; spotDesk.orderOut(nil)
-        let places = ["animal","album","passes","animalRoom"].map { ($0, Settings.get($0)) }, kind = liveMine.kind
-        try? Settings.setMany(("animal",liveMine.code),("album","\(kind)-0:1,\(kind)-1:1,\(kind)-8:2,\(kind)-33:1"),("passes","terrace:0"),("animalRoom","0,0,0,0,0,0,0,62"))
+        let places = ["animal","album","tour","passes","animalRoom"].map { ($0, Settings.get($0)) }, kind = liveMine.kind
+        // Every photo at once, to look over beside the Windows sheet (2.2: outdoor scenes instead of the classroom window).
+        save(render(NSSize(width:8*240,height:6*160)) { for n in 0..<48 { PetTrips.draw(NSRect(x:n%8*240,y:n/8*160,width:240,height:160),liveMine,n) } }, out, "pet-album-sheet.png")
+        try? Settings.setMany(("animal",liveMine.code),("album","\(kind)-0:1,\(kind)-1:1,\(kind)-8:2,\(kind)-33:1"),("tour","\(kind):\(liveMine.design):9:20023"),("passes","terrace:0"),("animalRoom","0,0,0,0,0,0,0,62"))
         let outside = AnimalRoomWindow(minutes:{20000},start:"dress")
         for page in ["album","terrace"] { outside.openPage(page); outside.build(); shoot(outside,"pet-room-\(page).png") }
         for (key, value) in places { try? Settings.set(key, value) }

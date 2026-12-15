@@ -2,6 +2,32 @@ import AppKit
 import UniformTypeIdentifiers
 
 /// Same compact tour and album records as Sources/PetTrips.cs. Photos keep the coat at departure.
+/// The picnic under way, big enough to read at a glance (user 2026-12-15): where, how many minutes left, and a bar (Windows: TripCard).
+final class TripCard: NSView {
+    private let kind:Int, photo:Int, left:Int
+    init(width:CGFloat,kind:Int,photo:Int,left:Int) {
+        self.kind=kind;self.photo=photo;self.left=left
+        super.init(frame:NSRect(x:0,y:0,width:width,height:92))
+        setAccessibilityLabel("\(PetTrips.places[photo/4]) 소풍 · \(left)분 남음")
+    }
+    required init?(coder:NSCoder) { fatalError("not used") }
+    override var isFlipped:Bool { true }
+    override func draw(_ dirtyRect:NSRect) {
+        let r=bounds.insetBy(dx:2,dy:2), done=60-min(60,left)
+        PixelTheme.frame(r,fill:PixelTheme.picked)
+        let photo=NSRect(x:r.minX+10,y:r.minY+10,width:105,height:70)
+        PetTrips.place(photo,self.photo)
+        let x=photo.maxX+14,w=r.maxX-x-14
+        PetText.starred("\(AnimalArt.kinds[kind].title) · \(PetTrips.places[self.photo/4]) 소풍 중",font:PixelTheme.font(),color:PixelTheme.ink).draw(at:NSPoint(x:x,y:r.minY+8))
+        PetText.starred(left>0 ? "\(left)분 남음" : "곧 도착해요!",font:PixelTheme.font(22),color:Sprites.color(0xC0602A)).draw(at:NSPoint(x:x,y:r.minY+30))
+        let count=PetText.starred("공부 \(done)/60분",font:PixelTheme.smallFont(),color:PixelTheme.ink)
+        count.draw(at:NSPoint(x:x+w-count.size().width,y:r.minY+40))
+        let bar=NSRect(x:x,y:r.maxY-24,width:w,height:14)
+        PixelTheme.frame(bar,fill:PixelTheme.cream)
+        if done>0 { Sprites.color(0x5DB070).setFill(); NSRect(x:bar.minX+2,y:bar.minY+2,width:(bar.width-4)*CGFloat(done)/60,height:bar.height-4).fill() }
+    }
+}
+
 enum PetTrips {
     static let places = ["벚꽃 공원","바닷가","눈꽃 온천","놀이공원","동네 빵집","야간 열차","한옥 마을","우주 정거장"]
     static let weather = ["맑음","비","눈","반딧불"]
@@ -9,11 +35,10 @@ enum PetTrips {
     static let moods = ["들뜬 기분","불타는 기분","차분한 기분","몽글한 기분"]
     static let column = [0,1,2,3,2,3,2,0,1,3,1,0] // feeling id-1 → column
     static let poses = ["기념사진","재롱","신나는 날","낮잠"]
-    static let views = [7,16,18,17,2,11,12,10,0,8,6,15]
     static let hats = [49,50,57,54,53,58,52,55,49,56,57,54]
     static let necks = [25,26,30,31,28,32,27,29,25,26,30,29]
-    static let beds = [19,20,23,22,21,25,24,22,24,19,23,22]
-    static let seasons = [0,1,3,1,2,2,0,3,0,1,3,2]
+    /// Twelve outdoor scenes from tools/art-trips.cjs (2.2: the photos used to be a classroom window, user 2026-12-15). Windows draws the same list.
+    private static let scenes = Customization.root["trips"] as! [[String:Any]]
     static func title(_ i:Int) -> String { i<32 ? places[i/4] : weather[i/4-8] }
     static func detail(_ i:Int) -> String { i<32 ? poses[i%4] : "\(moods[i%4]) · \(15*(1+i%4))분" }
     static func key(_ kind:Int,_ i:Int) -> String { "\(kind)-\(i)" }
@@ -81,36 +106,74 @@ enum PetTrips {
             g.endTransparencyLayer();g.restoreGState()
             return
         }
-        scene(g,rect,i)
-        figures(g,rect,a,i)
+        scene(g,rect,a,i)
     }
-    private static func scene(_ g:CGContext,_ rect:NSRect,_ i:Int) {
+    /// Where a picnic went, without the pet: the photo itself waits for the hour (the album's picnic card).
+    static func place(_ rect:NSRect,_ i:Int) {
+        guard let g=NSGraphicsContext.current?.cgContext else { return }
+        scene(g,rect,nil,i)
+    }
+    private static func variant(_ i:Int) -> [String:Any] { (scenes[i/4]["vars"] as! [[String:Any]])[i%4] }
+    private static func num(_ o:Any) -> CGFloat { CGFloat((o as? NSNumber)?.doubleValue ?? 0) }
+    private static func hex(_ o:Any) -> CGColor {
+        let s=o as? String ?? "#000000", v=Int(s.dropFirst().prefix(6),radix:16) ?? 0
+        let a=s.count>7 ? CGFloat(Int(s.dropFirst(7).prefix(2),radix:16) ?? 255)/255 : 1
+        return CGColor(srgbRed:CGFloat(v>>16&255)/255,green:CGFloat(v>>8&255)/255,blue:CGFloat(v&255)/255,alpha:a)
+    }
+    private static func points(_ o:Any) -> [CGPoint] {
+        let a=(o as? [Any] ?? []).map(num)
+        return stride(from:0,to:a.count-1,by:2).map { CGPoint(x:a[$0],y:a[$0+1]) }
+    }
+    private static func shape(_ g:CGContext,_ s:[Any]) {
+        switch s.first as? String ?? "" {
+        case "rect": g.setFillColor(hex(s[5])); g.fill(CGRect(x:num(s[1]),y:num(s[2]),width:num(s[3]),height:num(s[4])))
+        case "oval": g.setFillColor(hex(s[5])); g.fillEllipse(in:CGRect(x:num(s[1]),y:num(s[2]),width:num(s[3]),height:num(s[4])))
+        case "poly": g.setFillColor(hex(s[1])); g.addLines(between:points(s[2])); g.closePath(); g.fillPath()
+        case "line":
+            g.setStrokeColor(hex(s[1])); g.setLineWidth(num(s[2])); g.setLineJoin(.round); g.setLineCap(.round)
+            g.addLines(between:points(s[3])); g.strokePath()
+        case "grad":
+            let r=CGRect(x:num(s[1]),y:num(s[2]),width:num(s[3]),height:num(s[4]))
+            guard let grad=CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB),colors:[hex(s[5]),hex(s[6])] as CFArray,locations:[0,1]) else { return }
+            g.saveGState(); g.clip(to:r); g.drawLinearGradient(grad,start:CGPoint(x:r.minX,y:r.minY),end:CGPoint(x:r.minX,y:r.maxY),options:[]); g.restoreGState()
+        case "rad":
+            let c=CGPoint(x:num(s[1]),y:num(s[2]))
+            guard let grad=CGGradient(colorsSpace:CGColorSpace(name:CGColorSpace.sRGB),colors:[hex(s[4]),hex(s[5])] as CFArray,locations:[0,1]) else { return }
+            g.drawRadialGradient(grad,startCenter:c,startRadius:0,endCenter:c,endRadius:num(s[3]),options:[])
+        default: break
+        }
+    }
+    private static func shapes(_ g:CGContext,_ list:Any?) { for s in list as? [[Any]] ?? [] { shape(g,s) } }
+    /// On a 480×320 canvas, y down: sky, back, rug, pet, weather, extras, tint, vignette.
+    private static func scene(_ g:CGContext,_ rect:NSRect,_ a:Animal?,_ i:Int) {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         rect.clip()
         g.translateBy(x:rect.minX,y:rect.minY)
-        g.scaleBy(x:rect.width/96,y:rect.height/64)
-        let d=i/4,k=i%4
-        let sky = [3,5,7,11].contains(d) ? 0 : [2,1,3,0][k]
-        Sprites.drawWindow(96,64,sky:sky,season:seasons[d],left:0,top:0,scale:1,scene:views[d],drift:i*3)
-        if d>=8 { Sprites.drawWeather(96,64,weather:d-8,kind:0,phase:0,t:1,left:0,top:0,scale:1) }
-        if d==10 { Sprites.drawParticles(96,64,sky:sky,season:3,t:1,left:0,top:0,scale:1) }
+        g.scaleBy(x:rect.width/480,y:rect.height/320)
+        let place=scenes[i/4], v=variant(i), sky=v["sky"] as? [Any] ?? ["#ffffff","#ffffff"]
+        shape(g,["grad",0,0,480,320,sky[0],sky[1]])
+        shapes(g,place["back"])
+        if let a { shapes(g,v["under"]); pet(g,a,i) }
+        shapes(g,place["over"])
+        if a != nil { shapes(g,v["add"]) }
+        if let tint=v["tint"] as? String { shape(g,["rect",0,0,480,320,tint]) }
+        shape(g,["rad",240,160,330,"#00000000","#00000038"])
     }
     private static func figures(_ g:CGContext,_ rect:NSRect,_ a:Animal,_ i:Int) {
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         rect.clip()
         g.translateBy(x:rect.minX,y:rect.minY)
-        g.scaleBy(x:rect.width/96,y:rect.height/64)
-        let d=i/4,k=i%4
-        var pet=Animal(kind:a.kind,design:a.design,hat:hats[d],neck:necks[d],bed:beds[d])
-        if d==4 { pet.house=16 }
-        if d==7 { pet.house=18 }
-        let pose=["idle","trick","happy","sleep"][k]
-        AnimalPortrait.draw(pet,mood:pose,t:1.2+Double(k)*0.6,since:0.4,box:NSRect(x:k%2==0 ? 15 : 36,y:12,width:48,height:48),twinkle:false)
-        let slot=d==1 ? "toy" : d==5 ? "bowl" : "furn"
-        let id=[5,9,12,14,8,19,7,10,13,11,12,10][d]
-        AnimalPortrait.drawIcon(slot,id,box:NSRect(x:k%2==0 ? 62 : 13,y:32,width:21,height:24),stand:true)
+        g.scaleBy(x:rect.width/480,y:rect.height/320)
+        pet(g,a,i)
+    }
+    /// Dressed for the place; the special photos show the feeling (들뜬·불타는·차분한·몽글한).
+    private static func pet(_ g:CGContext,_ a:Animal,_ i:Int) {
+        let d=i/4,k=i%4,box=(variant(i)["pet"] as? [Any] ?? [150,124,172]).map(num)
+        let pet=Animal(kind:a.kind,design:a.design,hat:hats[d],neck:necks[d])
+        let mood=(d<8 ? ["idle","trick","happy","sleep"] : ["happy","trick","idle","sleep"])[k]
+        AnimalPortrait.draw(pet,mood:mood,t:1.2+Double(k)*0.6,since:0.4,box:NSRect(x:box[0],y:box[1],width:box[2],height:box[2]),twinkle:false)
     }
     static func save(_ a:Animal,_ i:Int) {
         let file=NSSavePanel()

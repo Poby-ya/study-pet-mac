@@ -675,7 +675,7 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func showReceived() {
         let history = room?.gifts?.history ?? []
         let panel = PixelAlert(); panel.messageText = "받은 선물"
-        panel.informativeText = history.isEmpty ? "아직 받은 선물이 없어요" : "받은 물건은 꾸미기와 별 상점에서 쓸 수 있어요"
+        panel.informativeText = history.isEmpty ? "아직 받은 선물이 없어요" : "받은 물건은 꾸미기와 상점에서 쓸 수 있어요"
         if let received=room?.gifts?.receivedNames,!received.isEmpty {
             let scroll=NSScrollView(frame:NSRect(x:0,y:0,width:370,height:300))
             scroll.documentView=GiftWindow.grid(received.keys.sorted().compactMap{GiftBox.items[$0]},pet.look,pet.myAnimal,{received[$0.key] ?? ""},{_ in})
@@ -707,10 +707,8 @@ final class AppController: NSObject, NSMenuDelegate {
     }
     @objc private func showCloseUp(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, id != myId, let mate = findMember(id) else { return }
-        let visitor = CloseUpPerson(name: nickname.isEmpty ? "나" : nickname, look: pet.look, feeling: pet.feeling,
-                                    pets: [pet.myAnimal, pet.secondAnimal].compactMap { $0 }, scene: pet.windowScene, frame: pet.windowFrame)
         closeUp?.close()
-        let window = CloseUpWindow(visitor, .host(mate)) { [weak self] in self?.showGifts(mate) }
+        let window = CloseUpWindow(me(), .host(mate)) { [weak self] in self?.showGifts(mate) }
         closeUp = window
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
@@ -1533,11 +1531,12 @@ final class AppController: NSObject, NSMenuDelegate {
             let entry = NSMenuItem(title: title, action: nil, keyEquivalent: ""); entry.submenu = sub; menu.addItem(entry)
         }
         menu.addItem(item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)))
-        group("꾸미기", [item("별 상점", #selector(starShop)), item("별 통장", #selector(starLedger)), item("한턱 쏘기", #selector(paidCheer(_:))), item("닉네임", #selector(askNickname)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("놀이", #selector(openPlay)),
+        // 2.2 (user 2026-12-15): 별 상점 is 상점 and holds 한턱 쏘기; 별 통장 is a record; 사진 찍기 opens the booth with just me (Windows: the same order).
+        group("꾸미기", [item("닉네임", #selector(askNickname)), item("상점", #selector(starShop)), item("펫 꾸미기", #selector(openPetWardrobe)), item("캐릭터 꾸미기", #selector(switchLook)), item("사진 찍기", #selector(openBooth)), item("놀이", #selector(openPlay)),
                      item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop))])
         let notes = inbox, unread = notes.filter { !$0.read }.count
         let notesItem = item(unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", #selector(showInbox))
-        group("기록", [item("공부 기록", #selector(showStats)), notesItem, item("받은 선물", #selector(showReceived))])
+        group("기록", [item("공부 기록", #selector(showStats)), item("별 통장", #selector(starLedger)), notesItem, item("받은 선물", #selector(showReceived))])
 
         let share = NSMenu()
         if Settings.get("pending") == "1" {
@@ -2079,6 +2078,18 @@ extension AppController {
         updateProps()
         let shop = StarShopWindow(studying: { [weak self] in self?.state != .off }, used: { [weak self] in self?.pet.showFeedback($0) })
         NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: shop); shop.orderOut(nil)
+        if shop.treat { paidCheer(NSMenuItem()) }
+    }
+    /// 꾸미기 ▸ 사진 찍기: the booth with just me (2.2).
+    private var booth: PhotoBooth?
+    @objc private func openBooth() {
+        booth?.close()
+        let window = PhotoBooth([me()]); booth = window
+        NSApp.activate(ignoringOtherApps: true); window.center(); window.makeKeyAndOrderFront(nil)
+    }
+    private func me() -> CloseUpPerson {
+        CloseUpPerson(name: nickname.isEmpty ? "나" : nickname, look: pet.look, feeling: pet.feeling,
+                      pets: [pet.myAnimal, pet.secondAnimal].compactMap { $0 }, scene: pet.windowScene, frame: pet.windowFrame)
     }
     @objc private func friendLooks(_ sender: NSMenuItem) {
         if let id = sender.representedObject as? String, let m = members.first(where: { $0.id == id }) { openLooks(m.look) }

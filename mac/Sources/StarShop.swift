@@ -6,12 +6,14 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
     private let balance = PixelTheme.label("")
     private var cells: [LookCell] = []
     private let studying: () -> Bool, used: (String) -> Void
+    /// 한턱 쏘기 lives in the shop since 2.2 (user 2026-12-15); it runs after the shop closes, from AppController.
+    private(set) var treat = false
 
     init(studying: @escaping () -> Bool, used: @escaping (String) -> Void) {
         self.studying = studying; self.used = used
-        let rect = NSRect(x: 0, y: 0, width: 424, height: 500)
+        let rect = NSRect(x: 0, y: 0, width: 424, height: 580)
         super.init(contentRect: rect, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        title = "별 상점 · 공부 친구"; isReleasedWhenClosed = false; delegate = self; dressPixel()
+        title = "상점 · 공부 친구"; isReleasedWhenClosed = false; delegate = self; dressPixel()
         let page = PixelPage(frame: rect); contentView = page
         balance.alignment = .center; balance.frame = NSRect(x: 0, y: 10, width: rect.width, height: 22); page.addSubview(balance)
         for i in Extras.effects.indices {
@@ -24,6 +26,9 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
             cell.run = { [weak self] in self?.use(i) }
             page.addSubview(cell); cells.append(cell)
         }
+        let head = PixelTheme.label("한턱 쏘기  ·  공부하는 방 친구 모두에게"); head.setFrameOrigin(NSPoint(x: 14, y: 506)); page.addSubview(head)
+        let feast = ClosureButton("간식 한턱 쏘기  ·  한 사람에 \(AnimalShop.star)10") { [weak self] in self?.treat = true; NSApp.stopModal() }
+        feast.frame = NSRect(x: 14, y: 530, width: 396, height: 40); page.addSubview(feast)
         fill(); center()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -51,7 +56,7 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
         var words = "\(Extras.effects[n])을(를) 사용할까요?"
         if now > 0 { words += "\n지금 쓰는 \(Extras.effects[n / 3 * 3 + now - 1])은(는) 끝나요. (\(Extras.left(kind)))" }
         words += "\n★ \(PetText.grouped(stars)) → ★ \(PetText.grouped(stars - cost))"
-        guard PixelAlert.ask("별 상점", words, ["사용", "취소"]) == 0 else { return }
+        guard PixelAlert.ask("상점", words, ["사용", "취소"]) == 0 else { return }
         do { if try Extras.use(n) { used(Extras.effects[n] + " 준비 완료!") } else { PixelAlert.tell("별이 부족해요.") } }
         catch { PixelAlert.tell("저장하지 못했어요.\n" + error.localizedDescription) }
         fill()

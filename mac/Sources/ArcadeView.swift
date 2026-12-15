@@ -1,121 +1,10 @@
 import AppKit
 
 extension ArcadeRound {
-    /// What is in my own classroom now.
-    static var mine: Customization? { NSApp.windows.compactMap { $0 as? PetWindow }.first?.look.customization }
-    // 이상한 교실 찾기: my own classroom twice with the clock stopped. A change is wherever the two pictures differ, so none is hidden (Windows: PrepareSpot).
-    static var spotSource: PetWindow?
-    private func spotPanel(_ size: NSSize,_ left: Bool) -> NSRect {
-        NSRect(x: left ? 2 : floor(size.width/2)+2, y: 48, width: floor(size.width/2)-4, height: max(1,size.height-52))
-    }
-    private func bounded(_ offset: NSPoint,_ box: NSSize,_ panel: NSSize) -> NSPoint {
-        let dx = max(0, (box.width-panel.width)/2), dy = max(0, (box.height-panel.height)/2)
-        return NSPoint(x:min(dx,max(-dx,offset.x)),y:min(dy,max(-dy,offset.y)))
-    }
-    func panSpot(_ offset: NSPoint, _ size: NSSize) {
-        pan = bounded(offset,spotFit(size,true).box.size,spotPanel(size,true).size)
-    }
-    func spotFit(_ size: NSSize,_ left: Bool) -> (box: NSRect, scale: CGFloat) {
-        let p = spotPanel(size,left), picture = spotLeft?.size ?? p.size, s = min(p.width/picture.width,p.height/picture.height) * (zoomed ? 1.5 : 1)
-        let w = floor(picture.width*s), h = floor(picture.height*s)
-        let offset = bounded(pan,NSSize(width:w,height:h),p.size)
-        return (NSRect(x:floor(p.minX+(p.width-w)/2+offset.x),y:floor(p.minY+(p.height-h)/2+offset.y),width:w,height:h),s)
-    }
-    private static func pixels(_ w: Int,_ h: Int,_ paint: @escaping (NSRect) -> Void) -> [UInt32] {
-        let image = NSImage(size:NSSize(width:w,height:h),flipped:true) { rect in paint(rect); return true }
-        let rep = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:w*4,bitsPerPixel:32)!
-        NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:rep)
-        image.draw(in:NSRect(x:0,y:0,width:w,height:h)); NSGraphicsContext.restoreGraphicsState()
-        let d = rep.bitmapData!
-        return (0..<w*h).map { UInt32(d[4*$0])<<16 | UInt32(d[4*$0+1])<<8 | UInt32(d[4*$0+2]) }
-    }
-    private static func picture(_ p: [UInt32],_ w: Int,_ h: Int) -> NSImage {
-        let rep = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:w,pixelsHigh:h,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:w*4,bitsPerPixel:32)!
-        let d = rep.bitmapData!
-        for (i,c) in p.enumerated() { d[4*i] = UInt8(c>>16&255); d[4*i+1] = UInt8(c>>8&255); d[4*i+2] = UInt8(c&255); d[4*i+3] = 255 }
-        let image = NSImage(size:NSSize(width:w,height:h)); image.addRepresentation(rep); return image
-    }
-    private static func differ(_ a: UInt32,_ b: UInt32) -> Bool {
-        abs(Int(a>>16&255)-Int(b>>16&255))+abs(Int(a>>8&255)-Int(b>>8&255))+abs(Int(a&255)-Int(b&255)) > 60
-    }
-    @discardableResult func prepareSpot(_ size: NSSize) -> Bool {
-        if spotLeft != nil { return true }
-        let box = spotPanel(size,true)
-        guard let pet = Self.spotSource ?? NSApp.windows.compactMap({ $0 as? PetWindow }).first, box.width >= 80, box.height >= 60 else { return false }
-        let look = pet.look, mine = look.customization ?? Customization.legacy(look)
-        let w = Int(box.width), h = Int(box.height), dx = max(3,w/40), least = max(30,w*h/1500)
-        let keep = pet.clock, now = keep(); pet.clock = { now }
-        defer { pet.clock = keep }
-        func render(_ c: Customization) -> [UInt32] {
-            Self.pixels(w,h) { rect in PixelTheme.paper.setFill(); rect.fill(); pet.drawClassroomPreview(look.withCustomization(c),in:rect,seated:true) }
-        }
-        func with(_ place: Int,_ on: Bool,_ design: Int) -> [UInt32] {
-            let c = mine.copy(); c.slots[SpotRoom.slot(place)] = Customization.Choice(enabled:on,value:on ? SpotRoom.id(place,design) : 0,locked:true); return render(c)
-        }
-        let left = render(mine); var right = left, taken = [NSRect]()
-        // A change counts only if enough of it shows and it stays clear of the others.
-        func take(_ place: Int,_ changed: [UInt32]) -> Bool {
-            var x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0
-            for i in left.indices where Self.differ(left[i],changed[i]) { n += 1; x0 = min(x0,i%w); x1 = max(x1,i%w); y0 = min(y0,i/w); y1 = max(y1,i/w) }
-            let mark = NSRect(x:x0-dx,y:y0-dx,width:x1-x0+1+2*dx,height:y1-y0+1+2*dx)
-            if n < least || taken.contains(where: { $0.intersects(mark) }) { return false }
-            for i in left.indices where Self.differ(left[i],changed[i]) { right[i] = changed[i] }
-            taken.append(mark); spotMarks[place] = mark; return true
-        }
-        // The same thing in another colour (100 all of it, 200 one small part) or a little to the side (300).
-        func altered(_ place: Int,_ code: Int) -> [UInt32]? {
-            let gone = with(place,false,0), mask = left.indices.filter { Self.differ(left[$0],gone[$0]) }
-            if mask.count < least { return nil }
-            if code >= 300 {
-                var moved = gone; let shift = Double(mask.reduce(0) { $0 + $1%w })/Double(mask.count) < Double(w)/2 ? dx : -dx
-                for i in mask { let x = i%w+shift; if x >= 0 && x < w { moved[i-i%w+x] = left[i] } }
-                return moved
-            }
-            func inked(_ c: UInt32) -> Bool { let a = Int(c>>16&255), b = Int(c>>8&255), v = Int(c&255); return max(a,b,v)-min(a,b,v) > 40 }
-            var tally = [UInt32:Int](); for i in mask where inked(left[i]) { tally[left[i], default:0] += 1 }
-            let inks = tally.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.map(\.key)
-            guard let main = inks.first else { return nil }
-            let ink = code < 200 || inks.count < 2 ? main : inks[min(inks.count-1,2)]
-            var dyed = left
-            for i in mask where left[i] == ink { dyed[i] = (ink&255)<<16 | (ink>>16&255)<<8 | (ink>>8&255) }
-            return dyed
-        }
-        func realise(_ place: Int,_ code: Int) -> Bool {
-            if code == -1 ? take(place,with(place,false,0)) : code < 100 ? take(place,with(place,true,code)) : altered(place,code).map({ take(place,$0) }) ?? false { return true }
-            for k in 1..<max(1,min(5,SpotRoom.size(place))) {
-                let other = (before[place]+k)%SpotRoom.size(place)
-                if take(place,with(place,true,other)) { after[place] = other; return true }
-            }
-            guard take(place,with(place,false,0)) else { return false }
-            after[place] = -1; return true
-        }
-        let wanted = count
-        for i in 0..<9 where before[i] != after[i] && !realise(i,after[i]) { after[i] = before[i] }
-        for i in 0..<9 where taken.count < wanted && before[i] == after[i] && SpotRoom.size(i) > 1 {
-            after[i] = (before[i]+1)%SpotRoom.size(i); if !realise(i,after[i]) { after[i] = before[i] }
-        }
-        count = taken.count
-        spotLeft = Self.picture(left,w,h); spotRight = Self.picture(right,w,h)
-        return true
-    }
-    /// A click on either picture: the change it falls on, or somewhere unchanged (a miss); nil off the pictures.
-    func spotPlace(_ at: NSPoint,_ size: NSSize) -> Int? {
-        for left in [true,false] {
-            let (box,s) = spotFit(size,left)
-            guard spotPanel(size,left).contains(at), box.contains(at) else { continue }
-            let p = NSPoint(x:(at.x-box.minX)/s,y:(at.y-box.minY)/s)
-            return spotMarks.firstIndex { $0.contains(p) } ?? (0..<9).first { before[$0] == after[$0] }
-        }
-        return nil
-    }
-    func tile(_ i: Int,_ size: NSSize,_ left: Bool = false) -> NSRect {
+    func tile(_ i: Int,_ size: NSSize) -> NSRect {
         let top: CGFloat = 46, h = size.height - top, w = size.width
         func grid(_ columns: Int,_ unit: CGFloat,_ x: CGFloat,_ y: CGFloat) -> NSRect {
             NSRect(x:x + CGFloat(i%columns)*unit, y:y + CGFloat(i/columns)*unit, width:unit, height:unit)
-        }
-        if kind == "spot" {
-            let s = floor(max(1,min((w/2-18)/3,(h-12)/3)))
-            return grid(3,s,(left ? 0 : w/2)+(w/2-3*s)/2,top+(h-3*s)/2)
         }
         if kind == "cafe" {
             let s = floor(max(1,min((w-20)/4,h/4)))
@@ -163,44 +52,6 @@ extension ArcadeRound {
             if !error.isEmpty { return error }
             let clock = deliveryAt >= 0 ? "배달 중" : (time <= 10 ? "서둘러요! " : "") + "\(time)초"
             return clock + " · \(moves)회 회전" + (count > 0 ? "  ·  경유지 \(stops.intersection(trail).count)/\(count)" : "") + (region >= 0 ? "  ·  \(wins+1)/12" : "")
-        }
-        if kind == "spot", prepareSpot(size), let leftImage = spotLeft, let rightImage = spotRight {
-            for left in [true,false] {
-                let (box,s) = spotFit(size,left)
-                let panel = spotPanel(size,left)
-                PixelTheme.frame(panel.insetBy(dx:-2,dy:-2),fill:PixelTheme.cream)
-                NSGraphicsContext.saveGraphicsState()
-                NSBezierPath(rect:panel).addClip()
-                (left ? leftImage : rightImage).draw(in:box,from:.zero,operation:.sourceOver,fraction:1,respectFlipped:true,hints:[.interpolation:NSImageInterpolation.none])
-                let ring = Sprites.color(0x2EA85C); ring.setStroke()
-                for i in found {
-                    let m = spotMarks[i], path = NSBezierPath(ovalIn:NSRect(x:box.minX+m.minX*s,y:box.minY+m.minY*s,width:m.width*s,height:m.height*s))
-                    path.lineWidth = 3; path.stroke()
-                }
-                NSGraphicsContext.restoreGraphicsState()
-            }
-            return error.isEmpty ? "\(time)초  ·  발견 \(found.count)/\(count)" : error
-        }
-        if kind == "spot" {
-            // Without a desk to copy (never in the app): the things of the room on three shelves.
-            let wall = Self.mine?.themeColor("wall") ?? PixelTheme.paper
-            for left in [true,false] {
-                let box = NSRect(x:left ? 2 : floor(size.width/2)+2,y:46,width:floor(size.width/2)-4,height:max(1,size.height-50))
-                PixelTheme.frame(box,fill:wall)
-                for i in 0..<9 {
-                    let b = tile(i,size,left), d = max(2,floor(b.height/24))
-                    if i%3 == 0 {
-                        let plank = NSRect(x:box.minX+3*d,y:b.maxY-2*d,width:box.width-6*d,height:d)
-                        Sprites.color(0xC9985F).setFill(); plank.fill(); Sprites.color(0x7A4E36).setFill(); plank.offsetBy(dx:0,dy:d).fill()
-                    }
-                    if found.contains(i) { Sprites.color(0xb4debc).setFill(); NSRect(x:b.minX+d,y:b.minY+d,width:b.width-2*d,height:b.height-3*d).fill() }
-                    if (left ? before : after)[i] < 0 { continue }
-                    let art = SpotRoom.grid(i,(left ? before : after)[i]), columns = CGFloat(art[0].count), rows = CGFloat(art.count)
-                    let u = max(1,floor(min((b.width-2*d)/columns,(b.height-4*d)/rows)))
-                    Sprites.drawSwatch(art,left:floor(b.minX+(b.width-columns*u)/2),top:floor(b.maxY-2*d-rows*u),scale:u)
-                }
-            }
-            return error.isEmpty ? "\(time)초  ·  발견 \(found.count)/\(count)" : error
         }
         return drawCafe(size,t)
     }
@@ -252,11 +103,13 @@ extension ArcadeRound {
         for j in 0..<group {
             let x = left + CGFloat(j)*slot + (j>=3 ? gap:0)
             let b = NSRect(x:x,y:46+h*0.46,width:slot,height:slot).insetBy(dx:2,dy:2)
-            let ok = j<progress || orders == count, next = j == progress && !ok
+            let ok = j<progress || orders == count, next = j == progress && !ok, flip = !ok && reversed.contains(client*group+j)
             let d = order[client*group+j]
             let active = miss ? Sprites.color(0xEE6A55) : PixelTheme.yellow
-            PixelTheme.frame(b,fill:ok ? Sprites.color(0x5DB070) : next ? active : PixelTheme.cream)
-            arrow(d,b,ok ? .white : next ? PixelTheme.ink : tones[d])
+            // A black arrow is pressed the other way (purple is already the → key); the next one still shows by its yellow (or red) rim.
+            PixelTheme.frame(b,fill:ok ? Sprites.color(0x5DB070) : flip ? Sprites.color(0x332B36) : next ? active : PixelTheme.cream)
+            if flip && next { active.setStroke(); let rim = NSBezierPath(rect:b.insetBy(dx:4,dy:4)); rim.lineWidth = 4; rim.stroke() }
+            arrow(d,b,ok || flip ? .white : next ? PixelTheme.ink : tones[d])
         }
         if ready || orders == count {
             let area = tile(0,size).union(tile(3,size))
@@ -273,7 +126,7 @@ extension ArcadeRound {
             }
         }
         let sec = max(0,seconds-penalty-Int(t))
-        return error.isEmpty ? "\(sec)초  ·  주문 \(orders)/\(count)  ·  " + (miss ? "실수 −1초" : "연속 \(streak)회") : error
+        return error.isEmpty ? "\(sec)초  ·  주문 \(orders)/\(count)  ·  " + (miss ? "실수 −1초 · 처음부터" : "연속 \(streak)회") : error
     }
 }
 

@@ -6,7 +6,7 @@ final class GiftBox {
     static let slots = (Customization.categories.map{$0.key}+LookShop.parts.map{$0.key}+["view","fx","garden"]+petNames.keys.sorted().map{"pet_"+$0}).filter { slot in items.values.contains{$0.slot == slot} }
     static func category(_ slot:String)->String {
         if slot.hasPrefix("pet_") {return "펫 "+(petNames[String(slot.dropFirst(4))] ?? "가구")}
-        if let name=["view":"창밖","fx":"별 상점","garden":"테라스"][slot] {return name}
+        if let name=["view":"창밖","fx":"상점","garden":"테라스"][slot] {return name}
         return Customization.categories.first{$0.key==slot}?.title ?? LookShop.parts.first{$0.key==slot}?.title ?? slot
     }
     static func lookGift(_ k:String)->Bool { !k.hasPrefix("pet_") && !k.hasPrefix("fx") && k != "garden1" }
