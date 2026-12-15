@@ -18,20 +18,39 @@ extension ArcadeRound {
         if kind == "delivery" {
             // Each special region paves its own road and ends at its own mailbox; a finished road is walked, parcel and all.
             let theme = region+1, walked = deliveryAt >= 0 ? min(1,(t-deliveryAt)/walk) : -1
+            let board = tile(0,size).union(tile(24,size)).insetBy(dx:-6,dy:-6)
+            PixelTheme.frame(board,fill:Sprites.color(0xDFC195))
             for i in 0..<25 {
-                let box = tile(i,size), s = box.width, c = box.midX, y = box.midY, d = max(2,floor(s/7))
+                let box = tile(i,size), s = box.width, c = box.midX, y = box.midY, d = max(2,floor(s/7)), curb = max(1,floor(d/4))
                 let on = trail.contains(i)
                 PixelTheme.frame(box.insetBy(dx:1,dy:1),fill:on ? Sprites.color(ArcadeArt.paving[theme]) : PixelTheme.cream)
-                (on ? PetText.board : AnimalGame.tileOff).setFill()
+                let dc = d + curb, dd = max(1,floor(d/3))
+                let edgeCol = on ? Sprites.color(0x224839) : Sprites.color(0x5A697E)
+                let roadCol = on ? Sprites.color(0x3A8564) : Sprites.color(0x889FB8)
+                let dashCol = on ? Sprites.color(0xFFEE99) : NSColor.white.withAlphaComponent(0.55)
+                edgeCol.setFill()
+                if cells[i]&1 != 0 { NSRect(x:c-dc,y:box.minY,width:2*dc,height:y-box.minY+dc).fill() }
+                if cells[i]&2 != 0 { NSRect(x:c-dc,y:y-dc,width:box.maxX-c+dc,height:2*dc).fill() }
+                if cells[i]&4 != 0 { NSRect(x:c-dc,y:y-dc,width:2*dc,height:box.maxY-y+dc).fill() }
+                if cells[i]&8 != 0 { NSRect(x:box.minX,y:y-dc,width:c-box.minX+dc,height:2*dc).fill() }
+                roadCol.setFill()
                 if cells[i]&1 != 0 { NSRect(x:c-d,y:box.minY,width:2*d,height:y-box.minY+d).fill() }
                 if cells[i]&2 != 0 { NSRect(x:c-d,y:y-d,width:box.maxX-c+d,height:2*d).fill() }
                 if cells[i]&4 != 0 { NSRect(x:c-d,y:y-d,width:2*d,height:box.maxY-y+d).fill() }
                 if cells[i]&8 != 0 { NSRect(x:box.minX,y:y-d,width:c-box.minX+d,height:2*d).fill() }
+                dashCol.setFill()
+                if cells[i]&1 != 0 { NSRect(x:c-dd,y:box.minY+2,width:2*dd,height:max(2,y-box.minY-2)).fill(using:.sourceOver) }
+                if cells[i]&2 != 0 { NSRect(x:c,y:y-dd,width:max(2,box.maxX-c-2),height:2*dd).fill(using:.sourceOver) }
+                if cells[i]&4 != 0 { NSRect(x:c-dd,y:y,width:2*dd,height:max(2,box.maxY-y-2)).fill(using:.sourceOver) }
+                if cells[i]&8 != 0 { NSRect(x:box.minX+2,y:y-dd,width:max(2,c-box.minX-2),height:2*dd).fill(using:.sourceOver) }
                 if i == 0 && walked < 0 {
                     AnimalPortrait.draw(animal,mood:"happy",t:0,since:99,box:box.insetBy(dx:s/10,dy:s/10),bowlOut:false,twinkle:false)
                 } else if i == 24 { ArcadeArt.paint("mail\(theme)",box.insetBy(dx:s/9,dy:s/9)) }
                 else if stops.contains(i) {
-                    PixelTheme.yellow.setFill(); NSBezierPath(ovalIn:NSRect(x:c-d,y:y-d,width:2*d,height:2*d)).fill()
+                    let dot = NSBezierPath(ovalIn:NSRect(x:c-d-1,y:y-d-1,width:2*d+2,height:2*d+2))
+                    Sprites.color(0xFFD14A).setFill(); dot.fill()
+                    PixelTheme.ink.setStroke(); dot.lineWidth = 2; dot.stroke()
+                    NSColor.white.setFill(); NSBezierPath(ovalIn:NSRect(x:c-d/2,y:y-d/2,width:max(2,d/2),height:max(2,d/2))).fill()
                 } else if oneWay[i] > 0 {
                     let dx: CGFloat = oneWay[i] == 2 ? 1 : oneWay[i] == 8 ? -1 : 0
                     let dy: CGFloat = oneWay[i] == 4 ? 1 : oneWay[i] == 1 ? -1 : 0
@@ -40,6 +59,7 @@ extension ArcadeRound {
                     arrow.line(to:NSPoint(x:c-(dx+dy)*d,y:y+(dx-dy)*d))
                     arrow.line(to:NSPoint(x:c+(dy-dx)*d,y:y-(dx+dy)*d))
                     arrow.close(); NSColor.white.setFill(); arrow.fill()
+                    PixelTheme.ink.setStroke(); arrow.lineWidth = 2; arrow.lineJoinStyle = .round; arrow.stroke()
                 }
             }
             if walked >= 0 && route.count > 1 {
@@ -78,18 +98,39 @@ extension ArcadeRound {
             let b = NSRect(x:x-side/2,y:y-side*0.94,width:side,height:side)
             AnimalPortrait.draw(a,mood:mood,t:t,since:99,box:b,bowlOut:false,twinkle:false)
         }
-        let stripe = w/18
-        for i in 0..<18 {
-            Sprites.color(i%2 == 0 ? 0xD77759 : 0xFFFFF0).setFill()
-            NSRect(x:CGFloat(i)*stripe,y:46,width:stripe,height:9).fill()
+        // Scalloped striped cafe awning + cozy menu board on back wall
+        let stripe = w/14, awH: CGFloat = 18
+        PixelTheme.ink.withAlphaComponent(0.16).setFill()
+        NSRect(x:0,y:46+awH+2,width:w,height:5).fill(using:.sourceOver)
+        for i in 0..<15 {
+            let sx = CGFloat(i)*stripe
+            Sprites.color(i%2 == 0 ? 0xD96C52 : 0xFFF7E8).setFill()
+            NSRect(x:sx,y:46,width:stripe+1,height:awH-4).fill()
+            let cap = NSBezierPath(ovalIn:NSRect(x:sx,y:46+awH-10,width:stripe,height:12))
+            cap.fill()
+            PixelTheme.ink.setStroke(); cap.lineWidth = 1.5; cap.stroke()
         }
+        let menu = NSRect(x:w*0.55,y:46+awH+10,width:w*0.32,height:max(34,y-46-awH-24))
+        PixelTheme.frame(menu,fill:Sprites.color(0x3B5C4F))
+        let title = PetText.starred("PET CAFE",font:PixelTheme.smallFont(),color:Sprites.color(0xFFE8A8))
+        title.draw(at:NSPoint(x:menu.midX-title.size().width/2,y:menu.minY+4))
+        NSColor.white.withAlphaComponent(0.55).setFill()
+        for k in 0..<2 { NSRect(x:menu.minX+10,y:menu.minY+CGFloat(22+k*7),width:menu.width-CGFloat(20+k*14),height:2).fill(using:.sourceOver) }
         if slide>0 && orders>0 { guest(orders-1,w*(0.48*slide-0.24),"happy") }
         if orders<count { guest(client,w*(0.24+0.32*slide),ready ? "happy":"idle") }
-        Sprites.color(0xA76940).setFill(); NSRect(x:0,y:y,width:w,height:13).fill()
+        // Detailed wooden cafe counter with highlight lip & dark rim
+        PixelTheme.ink.setFill(); NSRect(x:0,y:y-2,width:w,height:18).fill()
+        Sprites.color(0xCF9163).setFill(); NSRect(x:0,y:y,width:w,height:4).fill()
+        Sprites.color(0xA76940).setFill(); NSRect(x:0,y:y+4,width:w,height:10).fill()
         let icon = min(h/8,w/11)
         func tray(_ n:Int,_ pieces:Int,_ x:CGFloat) {
-            Sprites.color(0xFFE4C4).setFill()
-            NSBezierPath(ovalIn:NSRect(x:x-1.65*icon,y:y-icon*0.35,width:3.3*icon,height:0.54*icon)).fill()
+            PixelTheme.ink.withAlphaComponent(0.18).setFill()
+            NSBezierPath(ovalIn:NSRect(x:x-1.7*icon,y:y-icon*0.24,width:3.4*icon,height:0.52*icon)).fill()
+            let outer = NSBezierPath(ovalIn:NSRect(x:x-1.65*icon,y:y-icon*0.38,width:3.3*icon,height:0.56*icon))
+            Sprites.color(0xFFFDF5).setFill(); outer.fill()
+            Sprites.color(0xEADCC6).setFill()
+            NSBezierPath(ovalIn:NSRect(x:x-1.25*icon,y:y-icon*0.28,width:2.5*icon,height:0.36*icon)).fill()
+            PixelTheme.ink.setStroke(); outer.lineWidth = 2; outer.stroke()
             for i in 0..<pieces {
                 let food = i == 0 ? (n%2 == 0 ? 6:12) : [1,5,8,9,10,11][(i+n)%6]
                 let xx = x+(CGFloat(i%3)-1.5)*icon, yy = y-icon*(1.05+0.78*CGFloat(i/3))
@@ -108,12 +149,16 @@ extension ArcadeRound {
             let active = miss ? Sprites.color(0xEE6A55) : PixelTheme.yellow
             // A black arrow is pressed the other way (purple is already the → key); the next one still shows by its yellow (or red) rim.
             PixelTheme.frame(b,fill:ok ? Sprites.color(0x5DB070) : flip ? Sprites.color(0x332B36) : next ? active : PixelTheme.cream)
+            NSColor.white.withAlphaComponent(next ? 0.45 : 0.25).setFill()
+            NSRect(x:b.minX+3,y:b.minY+3,width:b.width-6,height:4).fill(using:.sourceOver)
             if flip && next { active.setStroke(); let rim = NSBezierPath(rect:b.insetBy(dx:4,dy:4)); rim.lineWidth = 4; rim.stroke() }
             arrow(d,b,ok || flip ? .white : next ? PixelTheme.ink : tones[d])
         }
         if ready || orders == count {
             let area = tile(0,size).union(tile(3,size))
             PixelTheme.frame(area,fill:PixelTheme.yellow)
+            NSColor.white.withAlphaComponent(0.45).setFill()
+            NSRect(x:area.minX+4,y:area.minY+4,width:area.width-8,height:5).fill(using:.sourceOver)
             let line = PetText.starred(ready ? "클릭 / 스페이스로 전달!" : "모두 전달했어요!",font:PixelTheme.font(16),color:PixelTheme.ink)
             line.draw(at:NSPoint(x:area.midX-line.size().width/2,y:area.midY-line.size().height/2))
         } else {
@@ -122,6 +167,10 @@ extension ArcadeRound {
                 let tapped = i == lastTap && t-tapAt < 0.14
                 if tapped { b.origin.y += 3 }
                 PixelTheme.frame(b,fill:tapped ? PixelTheme.yellow:tones[i])
+                NSColor.white.withAlphaComponent(tapped ? 0.5 : 0.3).setFill()
+                NSRect(x:b.minX+4,y:b.minY+4,width:b.width-8,height:5).fill(using:.sourceOver)
+                PixelTheme.ink.withAlphaComponent(0.24).setFill()
+                NSRect(x:b.minX+4,y:b.maxY-9,width:b.width-8,height:5).fill(using:.sourceOver)
                 arrow(i,b,tapped ? PixelTheme.ink:.white)
             }
         }
@@ -167,8 +216,9 @@ struct JumpObstacle {
             (skin == 2 ? Sprites.color(0xC4E4F3) : .white).setFill()
             NSRect(x:x.truncatingRemainder(dividingBy:w),y:floor+2*u,width:2*u,height:u).fill()
         }
-        PixelTheme.ink.withAlphaComponent(0.21).setFill()
-        NSBezierPath(ovalIn:NSRect(x:w*0.16,y:floor,width:w*0.12,height:7)).fill()
+        let shScale = max(0.45, 1.0 - CGFloat(lift) * 1.4)
+        PixelTheme.ink.withAlphaComponent(0.24 * shScale).setFill()
+        NSBezierPath(ovalIn:NSRect(x:w*0.22-w*0.06*shScale,y:floor,width:w*0.12*shScale,height:7)).fill()
         let phase = landed/(travel*0.6)+1, dust = landed/0.16, landing = dust >= 0 && dust < 1
         if landing && !bump {
             for sign in [-1.0,1.0] {

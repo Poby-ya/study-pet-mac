@@ -2229,13 +2229,54 @@ final class AnimalGame: NSView {
         entered += 1
         if entered == sequence.count { finish(8) }
     }
+    private static let memoryOff = [0xD49598, 0xD8BF84, 0x8DBDA5, 0x8FA9CE].map { Sprites.color($0) }
+    private static let memoryLit = [0xFF7A8A, 0xFFD954, 0x5CE09B, 0x6CC2FF].map { Sprites.color($0) }
+    private static func drawPadSymbol(_ index: Int, in box: NSRect, lit: Bool) {
+        let cx = box.midX, cy = box.midY, r = max(6, min(box.width, box.height) / 5)
+        let fill = NSColor.white.withAlphaComponent(lit ? 1 : 0.57)
+        let stroke = PixelTheme.ink.withAlphaComponent(lit ? 0.75 : 0.35), lw = max(1.5, r / 8)
+        if index == 2 {
+            let d = r * 0.45, s = r * 0.68
+            for (dx, dy) in [(CGFloat(0), -d), (d, 0), (0, d), (-d, 0)] {
+                let p = NSBezierPath(ovalIn: NSRect(x: cx + dx - s / 2, y: cy + dy - s / 2, width: s, height: s))
+                fill.setFill(); p.fill(); stroke.setStroke(); p.lineWidth = lw; p.stroke()
+            }
+            fill.setFill(); NSBezierPath(ovalIn: NSRect(x: cx - s * 0.4, y: cy - s * 0.4, width: s * 0.8, height: s * 0.8)).fill()
+            return
+        }
+        let path = NSBezierPath()
+        let pts: [NSPoint]
+        if index == 0 {
+            pts = (0..<20).map { k in
+                let a = Double(k) * Double.pi * 2 / 20
+                let x = cx + r * 0.068 * CGFloat(16 * pow(sin(a), 3))
+                let y = cy - r * 0.068 * CGFloat(13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a))
+                return NSPoint(x: x, y: y)
+            }
+        } else if index == 1 {
+            pts = [NSPoint(x:cx,y:cy-r*1.1),NSPoint(x:cx+r*0.34,y:cy-r*0.34),NSPoint(x:cx+r*1.1,y:cy),NSPoint(x:cx+r*0.34,y:cy+r*0.34),NSPoint(x:cx,y:cy+r*1.1),NSPoint(x:cx-r*0.34,y:cy+r*0.34),NSPoint(x:cx-r*1.1,y:cy),NSPoint(x:cx-r*0.34,y:cy-r*0.34)]
+        } else {
+            pts = [NSPoint(x:cx,y:cy-r),NSPoint(x:cx+r*0.9,y:cy),NSPoint(x:cx,y:cy+r),NSPoint(x:cx-r*0.9,y:cy)]
+        }
+        for (k, pt) in pts.enumerated() { if k == 0 { path.move(to: pt) } else { path.line(to: pt) } }
+        path.close(); fill.setFill(); path.fill(); stroke.setStroke(); path.lineWidth = lw; path.lineJoinStyle = .round; path.stroke()
+    }
     private func drawMemory(_ now: Double) -> String {
         let phase = (now - 0.8) / beat, showing = now < recallAt
         let light = phase >= 0 && Int(phase) < sequence.count && phase.truncatingRemainder(dividingBy: 1) < 0.65 ? sequence[Int(phase)] : -1
+        let board = tile(0).union(tile(3)).insetBy(dx: -10, dy: -10)
+        PixelTheme.frame(board, fill: Sprites.color(0xEFDFC1))
         for i in 0..<4 {
             let box = tile(i)
             let lit = i == light || i == tapped && (over || now - tappedAt < 0.16)
-            PixelTheme.frame(box, fill: lit ? (over && stars == 0 ? Sprites.color(0xFA8072) : PixelTheme.yellow) : Self.tileOff)
+            let fill = lit ? (over && stars == 0 ? Sprites.color(0xF26868) : Self.memoryLit[i]) : Self.memoryOff[i]
+            PixelTheme.frame(box, fill: fill)
+            NSColor.white.withAlphaComponent(lit ? 0.58 : 0.30).setFill()
+            NSRect(x: box.minX + 4, y: box.minY + 4, width: box.width - 8, height: 6).fill(using: .sourceOver)
+            PixelTheme.ink.withAlphaComponent(lit ? 0.16 : 0.25).setFill()
+            NSRect(x: box.minX + 4, y: box.maxY - 9, width: box.width - 8, height: 5).fill(using: .sourceOver)
+            if lit { NSColor.white.withAlphaComponent(0.86).setStroke(); let rim = NSBezierPath(rect: box.insetBy(dx: 5, dy: 5)); rim.lineWidth = 3; rim.stroke() }
+            Self.drawPadSymbol(i, in: box, lit: lit)
         }
         if over { return stars > 0 ? "모두 기억했어요 !" : "여기까지 \(entered)개 성공" }
         return showing ? "순서를 기억해요  \(max(0, Int(phase.rounded(.down)) + 1))/\(sequence.count)" : "순서대로 눌러요  \(entered)/\(sequence.count)"
@@ -2284,6 +2325,13 @@ final class AnimalGame: NSView {
     private func drawJump(_ now: Double) -> String {
         let time = over ? (stars == 0 ? impactAt : overAt) : now
         JumpObstacle.draw(obstacles,skin,animal,bounds.size,time,lift(time),time-jumpedAt-airTime,over && stars == 0 ? passed : nil)
+        if !crossings.isEmpty {
+            let bar = NSRect(x: 8, y: 38, width: 148, height: 10)
+            PixelTheme.ink.setFill(); bar.fill()
+            Sprites.color(0xF4ECDC).setFill(); bar.insetBy(dx: 2, dy: 2).fill()
+            let fillW = (bar.width - 4) * CGFloat(min(crossings.count, passed)) / CGFloat(crossings.count)
+            if fillW > 0 { Sprites.color(0x5DB070).setFill(); NSRect(x: bar.minX + 2, y: bar.minY + 2, width: fillW, height: bar.height - 4).fill() }
+        }
         return over ? (stars > 0 ? "완주했어요 !" : "\(failure) · \(passed)개") : "넘은 장애물  \(passed)/\(crossings.count)"
     }
 
@@ -2484,8 +2532,8 @@ final class AnimalGame: NSView {
     }
 
     /// A card's back: a paw print in a lighter green on the chalkboard green.
-    static func paw(_ r: NSRect) {
-        PixelTheme.frame(r, fill: PetText.board)
+    static func paw(_ r: NSRect, framed: Bool = true) {
+        if framed { PixelTheme.frame(r, fill: PetText.board) }
         let u = max(2, (min(r.width, r.height) / 14).rounded(.down)), cx = r.midX, cy = r.midY + u
         Sprites.color(0x7FB596).setFill()
         NSRect(x: cx - 2 * u, y: cy - u, width: 4 * u, height: 3 * u).fill(); NSRect(x: cx - 3 * u, y: cy, width: 6 * u, height: u).fill()
@@ -2506,11 +2554,23 @@ final class AnimalGame: NSView {
         else if let round { hud = round.draw(bounds.size,animal,now,wins,region) }
         else if kind == "catch" {
             let size = catchSize, x = w * petX, px: CGFloat = 2
-            // A sky with a few pixel clouds, and grass along the ground.
-            NSColor.white.withAlphaComponent(0.78).setFill()
-            for (cx, cy) in [(0.16, 0.2), (0.62, 0.14), (0.86, 0.34)] {
+            // Festive pastel bunting + fluffy pixel clouds + grass + grounding shadow
+            let flags = [0xF69CA8, 0xFFDC7A, 0x95D8A8, 0x98C8F2].map { Sprites.color($0) }
+            let span: CGFloat = 34
+            var fi = 0
+            while CGFloat(fi) * span < w {
+                let fx0 = CGFloat(fi) * span
+                let tri = NSBezierPath()
+                tri.move(to: NSPoint(x: fx0, y: 0)); tri.line(to: NSPoint(x: fx0 + span, y: 0)); tri.line(to: NSPoint(x: fx0 + span * 0.5, y: 14)); tri.close()
+                flags[fi % flags.count].setFill(); tri.fill()
+                fi += 1
+            }
+            for (cx, cy) in [(0.16, 0.2), (0.62, 0.14), (0.84, 0.32)] {
                 let x0 = (w * CGFloat(cx) + CGFloat(sin(now * 0.3 + cx * 9)) * 6).rounded(), y0 = (h * CGFloat(cy)).rounded()
-                NSRect(x: x0, y: y0, width: 14 * px, height: 3 * px).fill(using: .sourceOver); NSRect(x: x0 + 3 * px, y: y0 - 2 * px, width: 7 * px, height: 2 * px).fill(using: .sourceOver)
+                Sprites.color(0xD8E8F4).withAlphaComponent(0.55).setFill()
+                NSRect(x: x0 + px, y: y0 + 2 * px, width: 16 * px, height: 3 * px).fill(using: .sourceOver)
+                NSColor.white.withAlphaComponent(0.86).setFill()
+                NSRect(x: x0, y: y0, width: 16 * px, height: 4 * px).fill(using: .sourceOver); NSRect(x: x0 + 3 * px, y: y0 - 3 * px, width: 9 * px, height: 3 * px).fill(using: .sourceOver)
             }
             ground(h - 12)
             Sprites.color(0x7CB86A).setFill()
@@ -2518,13 +2578,18 @@ final class AnimalGame: NSView {
                 NSRect(x: gx, y: h - 12 - 3 * px, width: px, height: 3 * px).fill()
                 NSRect(x: gx + px, y: h - 12 - 2 * px, width: px, height: 2 * px).fill(); NSRect(x: gx - px, y: h - 12 - 2 * px, width: px, height: 2 * px).fill()
             }
+            PixelTheme.ink.withAlphaComponent(0.18).setFill()
+            NSBezierPath(ovalIn: NSRect(x: x - size * 0.36, y: h - 14, width: size * 0.72, height: 9)).fill()
             AnimalPortrait.draw(animal, mood: now - caughtAt < 0.6 ? "happy" : "idle", t: now, since: now - caughtAt,
                                 box: NSRect(x: x - size / 2, y: h - size - 2, width: size, height: size), bowlOut: false, twinkle: false)
             let line = catchLine
-            PixelTheme.ink.setFill()
-            NSRect(x: x - catchHalf, y: line - 4, width: 2 * catchHalf, height: 8).fill()
-            (now - caughtAt < 0.2 ? PixelTheme.yellow : Sprites.color(0x3CD184)).setFill()
-            NSRect(x: x - catchHalf, y: line - 2.5, width: 2 * catchHalf, height: 5).fill()
+            let padRect = NSRect(x: x - catchHalf, y: line - 5, width: 2 * catchHalf, height: 10)
+            PixelTheme.frame(padRect, fill: now - caughtAt < 0.2 ? PixelTheme.yellow : Sprites.color(0x46CA84))
+            NSColor.white.withAlphaComponent(0.56).setFill()
+            NSRect(x: padRect.minX + 3, y: padRect.minY + 2, width: max(2, padRect.width - 6), height: 2).fill(using: .sourceOver)
+            let sweet = NSBezierPath()
+            sweet.move(to: NSPoint(x: x, y: line - 4)); sweet.line(to: NSPoint(x: x + 4, y: line)); sweet.line(to: NSPoint(x: x, y: line + 4)); sweet.line(to: NSPoint(x: x - 4, y: line)); sweet.close()
+            PixelTheme.yellow.setFill(); sweet.fill()
             let r: CGFloat = 15
             for drop in drops {
                 let p = 1 + CGFloat((now - drop.arrival) / drop.duration)
@@ -2556,7 +2621,19 @@ final class AnimalGame: NSView {
             let moving = now >= Self.hideSeconds && count < swaps.count
             let p = moving ? (now - Self.hideSeconds) / shell.seconds - Double(count) : 0
             let shown: CGFloat = overAt >= 0 ? Self.ease((now - overAt) / 0.35) : 0
+            // Stage bunting along the top & floor spots/shadows under the boxes
+            let drape: CGFloat = 44
+            var di = 0
+            while CGFloat(di) * drape < w {
+                let dx = CGFloat(di) * drape
+                let oval = NSBezierPath(ovalIn: NSRect(x: dx - 2, y: -12, width: drape + 4, height: 34))
+                Sprites.color(di % 2 == 0 ? 0xD85B5B : 0xF6CB64).setFill(); oval.fill()
+                PixelTheme.ink.setStroke(); oval.lineWidth = 2; oval.stroke()
+                di += 1
+            }
             ground(floorY)
+            PixelTheme.ink.withAlphaComponent(0.12).setFill()
+            for k in at.indices { NSBezierPath(ovalIn: NSRect(x: boxX(k) - s * 0.42, y: floorY - 5, width: s * 0.84, height: 12)).fill() }
             for b in at.indices {
                 var x = boxX(at[b]), up: CGFloat = 0
                 if moving && (at[b] == swaps[count].a || at[b] == swaps[count].b) {
@@ -2566,6 +2643,9 @@ final class AnimalGame: NSView {
                 }
                 if b == home && now < Self.hideSeconds { up = s * 0.9 * (1 - Self.ease(now / (Self.hideSeconds - 0.3))) } // the box comes down over the pet
                 if shown > 0 { up = s * 0.72 * shown }
+                let shScale = max(0.55, 1.0 - abs(up) / (s * 1.4))
+                PixelTheme.ink.withAlphaComponent(0.20 * shScale).setFill()
+                NSBezierPath(ovalIn: NSRect(x: x - s * 0.38 * shScale, y: floorY - 5, width: s * 0.76 * shScale, height: 11)).fill()
                 if b == home && (now < Self.hideSeconds || shown > 0) {
                     AnimalPortrait.draw(animal, mood: shown > 0 && picked == home ? "happy" : "idle", t: now, since: shown > 0 ? now - overAt : 99,
                                         box: NSRect(x: x - s * 0.36, y: floorY - s * 0.70, width: s * 0.72, height: s * 0.72), bowlOut: false, twinkle: false)
@@ -2580,10 +2660,19 @@ final class AnimalGame: NSView {
         } else {
             for i in cards.indices {
                 let r = card(i), open = matched[i] || i == first || i == second
+                let sh = NSBezierPath(roundedRect: NSRect(x: r.minX, y: r.minY + 3, width: r.width, height: r.height), xRadius: 7, yRadius: 7)
+                PixelTheme.ink.withAlphaComponent(0.22).setFill(); sh.fill()
+                let face = NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7)
+                (matched[i] ? Sprites.color(0xE4F5E8) : open ? Sprites.color(0xFFFDF5) : PetText.board).setFill(); face.fill()
+                if !open {
+                    let inner = NSBezierPath(roundedRect: r.insetBy(dx: 5, dy: 5), xRadius: 4, yRadius: 4)
+                    Sprites.color(0xE6F4EA).withAlphaComponent(0.47).setStroke(); inner.lineWidth = 1.5; inner.stroke()
+                }
+                (matched[i] ? Sprites.color(0x4BA870) : PixelTheme.ink).setStroke(); face.lineWidth = matched[i] ? 2.4 : 2; face.stroke()
                 if open {
-                    PixelTheme.frame(r, fill: matched[i] ? Sprites.color(0xE8F2EC) : .white)
-                    AnimalPortrait.drawIcon(cards[i].slot, cards[i].id, box: r.insetBy(dx: 5, dy: 4))
-                } else { Self.paw(r) }
+                    AnimalPortrait.drawIcon(cards[i].slot, cards[i].id, box: r.insetBy(dx: 6, dy: 5))
+                    if matched[i] { PixelTheme.yellow.setFill(); NSBezierPath(ovalIn: NSRect(x: r.maxX - 13, y: r.minY + 5, width: 8, height: 8)).fill() }
+                } else { Self.paw(r, framed: false) }
             }
             hud = "뒤집은 횟수 \(tries)번 (\(AnimalShop.star) \(AnimalShop.pairStars(tries, pairs: cards.count / 2)))" + (pairs.seconds > 0 ? "  ·  \(Int(max(0, pairs.seconds - now).rounded(.up)))초" : "")
         }

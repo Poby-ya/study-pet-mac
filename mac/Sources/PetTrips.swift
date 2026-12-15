@@ -237,19 +237,43 @@ enum PetTrips {
     static func garden(_ w:CGFloat,_ h:CGFloat,_ floor:CGFloat,_ t:Double,_ pet:Animal?,_ sibling:Animal?) -> Bool {
         let hour=Calendar.current.component(.hour,from:Date())
         let night=hour<6 || hour>=20,sunset=hour>=17 && hour<20
-        Sprites.color(night ? 0x2E3A66 : sunset ? 0xFFDAB9 : 0xC4E4F3).setFill()
-        NSRect(x:0,y:0,width:w,height:h).fill()
+        let topSky=Sprites.color(night ? 0x1C264C : sunset ? 0xF2A282 : 0x94D0F2)
+        let botSky=Sprites.color(night ? 0x3E4E80 : sunset ? 0xFFE4BA : 0xE4F6FF)
+        NSGradient(starting:topSky,ending:botSky)?.draw(in:NSRect(x:0,y:0,width:w,height:h),angle:90)
+        let r=h*0.09
+        if night {
+            Sprites.color(0xFFF8D2).withAlphaComponent(0.82).setFill()
+            for (sx,sy) in [(0.12,0.14),(0.28,0.22),(0.46,0.11),(0.61,0.24),(0.88,0.17)] {
+                NSBezierPath(ovalIn:NSRect(x:w*CGFloat(sx),y:h*CGFloat(sy),width:3.5,height:3.5)).fill()
+            }
+        } else {
+            NSColor.white.withAlphaComponent(0.80).setFill()
+            for (cx,cy,cs) in [(0.14,0.17,1.0),(0.44,0.12,0.82)] {
+                let x0=w*CGFloat(cx),y0=h*CGFloat(cy),u=h*0.09*CGFloat(cs)
+                NSBezierPath(ovalIn:NSRect(x:x0,y:y0+u*0.28,width:u*2.4,height:u*0.72)).fill()
+                NSBezierPath(ovalIn:NSRect(x:x0+u*0.35,y:y0,width:u*1.05,height:u*0.92)).fill()
+                NSBezierPath(ovalIn:NSRect(x:x0+u*1.0,y:y0-u*0.18,width:u*1.1,height:u*1.05)).fill()
+            }
+        }
+        (night ? Sprites.color(0xFFFFF0) : Sprites.color(0xFFF2A8)).withAlphaComponent(0.28).setFill()
+        NSBezierPath(ovalIn:NSRect(x:w*0.73-r*0.38,y:h*0.12-r*0.38,width:r*1.76,height:r*1.76)).fill()
         Sprites.color(night ? 0xFFFFF0 : 0xFFD700).setFill()
-        NSBezierPath(ovalIn:NSRect(x:w*0.73,y:h*0.12,width:h*0.09,height:h*0.09)).fill()
-        Sprites.color(night ? 0x008080 : 0x569F72).setFill()
+        NSBezierPath(ovalIn:NSRect(x:w*0.73,y:h*0.12,width:r,height:r)).fill()
         for j in 0..<18 {
             let x=CGFloat(j)*w/17-w*0.08,y=floor-h*(0.3+0.03*CGFloat(j%3))
+            Sprites.color(night ? 0x247272 : 0x569F72).setFill()
             NSBezierPath(ovalIn:NSRect(x:x,y:y,width:w*0.17,height:h*0.42)).fill()
+            Sprites.color(night ? 0x348A84 : 0x74B884).setFill()
+            NSBezierPath(ovalIn:NSRect(x:x+w*0.02,y:y+h*0.02,width:w*0.09,height:h*0.14)).fill()
         }
-        Sprites.color(night ? 0x2F4F4F : sunset ? 0x8FBC8F : 0x9CD391).setFill()
-        NSRect(x:0,y:floor,width:w,height:h-floor).fill()
+        let topG=Sprites.color(night ? 0x2C4E4E : sunset ? 0x94C488 : 0xA2DA90)
+        let botG=Sprites.color(night ? 0x1E383A : sunset ? 0x76A670 : 0x7CBA70)
+        NSGradient(starting:topG,ending:botG)?.draw(in:NSRect(x:0,y:floor,width:w,height:max(1,h-floor)),angle:90)
+        for j in 0..<27 {
+            Sprites.color(0xE4C6A2).setFill(); NSRect(x:CGFloat(j)*w/26+1.5,y:floor-h*0.21,width:w*0.018,height:h*0.23).fill()
+            Sprites.color(0xFFE4C4).setFill(); NSRect(x:CGFloat(j)*w/26,y:floor-h*0.21,width:w*0.018,height:h*0.23).fill()
+        }
         Sprites.color(0xFFE4C4).setFill()
-        for j in 0..<27 { NSRect(x:CGFloat(j)*w/26,y:floor-h*0.21,width:w*0.018,height:h*0.23).fill() }
         NSRect(x:0,y:floor-h*0.15,width:w,height:h*0.037).fill()
         if let pet, Settings.get("focusMode") != "1" {
             let guest=AnimalArt.kinds.indices.filter { $0 != pet.kind && $0 != sibling?.kind }

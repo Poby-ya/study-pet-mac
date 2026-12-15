@@ -61,34 +61,53 @@ final class LunchRound {
             str.draw(at:NSPoint(x:b.midX-str.size().width/2,y:b.midY-str.size().height/2))
         }
         let a = CGFloat(shown(now)), lean = abs(angle), danger = !spilled && !success && lean > 30
-        r(0,0,600,400,0xFFE7BF)
-        for i in 0..<15 { r(CGFloat(40*i),44,38,80,i%2==0 ? 0x9ACFC5 : 0xB2DFD3) }
-        AnimalPortrait.draw(pet,mood:success ? "happy" : spilled ? "sleep" : "idle",t:now,since:99,box:box(38,52,85,85),twinkle:false)
-        card(142,55,413,62,danger ? gold : ivory)
+        r(0,0,600,400,0xFFECD0)
+        // Mint ceramic cafeteria tile backsplash with grout lines & top/bottom trim
+        r(0,42,600,86,0x86BCB2)
+        for row in 0..<2 {
+            for i in 0..<15 {
+                r(CGFloat(40*i+2),CGFloat(46+row*40),36,36,(i+row)%2 == 0 ? 0x9FD4CA : 0xB6E3D9)
+                r(CGFloat(40*i+4),CGFloat(48+row*40),14,4,0xD4F1EA)
+            }
+        }
+        r(0,40,600,4,0x734335); r(0,126,600,4,0x734335)
+        AnimalPortrait.draw(pet,mood:success ? "happy" : spilled ? "sleep" : "idle",t:now,since:99,box:box(36,50,86,86),twinkle:false)
+        // Cute pixel speech bubble pointing to the pet
+        card(142,56,412,58,danger ? gold : ivory)
+        r(134,80,10,14,ink); r(136,82,10,10,danger ? gold : ivory)
         text(success ? "다 버텼어요!" : spilled ? "쏟았어요…" : danger ? "쏟아지기 직전!" : lean > 12 ? (angle > 0 ? "오른쪽으로 기울어요" : "왼쪽으로 기울어요") : "잘 버티고 있어요",
-             146,56,405,60,danger ? red : success ? green : ink,1.3)
-        r(0,218,600,182,0xBA7953); r(0,218,600,10,0x734335)
+             148,57,400,56,danger ? red : success ? green : ink,1.28)
+        // Warm wooden serving counter with front rail
+        r(0,216,600,184,0xBA7953); r(0,214,600,4,ink); r(0,218,600,7,0xD29468); r(0,225,600,5,0x734335)
+        // Center balance fulcrum / pivot under the tray
+        r(288,200,24,16,ink); r(291,202,18,12,0xFFE0B2)
+        // Gleaming metallic cafeteria tray with top highlight & depth rim
         for j in 0..<32 {
-            let y = 185+a*(CGFloat(j)-15.5)/22, x = CGFloat(140+10*j)
-            r(x,y,11,17,ink); r(x,y+2,11,9,0x9CB4C3)
+            let y = 184+a*(CGFloat(j)-15.5)/22, x = CGFloat(140+10*j)
+            r(x,y,11,18,ink); r(x,y+2,11,4,0xD8E8F2); r(x,y+6,11,6,0x9CB4C3); r(x,y+12,11,3,0x6F8799)
         }
         for i in -1...1 {
             // Spilled food lands on the counter past the low end of the tray, above the gauges.
             let spot = spilled ? box(CGFloat((angle > 0 ? 470 : 74)+i*44),CGFloat(166-abs(i)*4),48,48) : box(CGFloat(268+i*98),128+a*CGFloat(i)*0.45,64,64)
             AnimalPortrait.drawIcon("treat",i<0 ? 6 : i==0 ? 9 : 5,box:spot)
         }
-        // How far it leans: green in the middle, red at the ends where it spills.
+        // How far it leans: green in the middle, red at the ends where it spills, with center target tick & framed needle.
         let s = CGFloat(Self.spill)
         r(61,238,478,19,ink); r(64,241,472,13,0xE07C68)
         r(64+236*(1-30/s),241,472*30/s,13,0xF2C46B); r(64+236*(1-12/s),241,472*12/s,13,0x5CDA93)
-        r(296+236*CGFloat(max(-1,min(1,angle/Self.spill))),234,8,27,ivory)
+        r(299,240,2,15,ink)
+        let nx = 294+236*CGFloat(max(-1,min(1,angle/Self.spill)))
+        r(nx,233,12,29,ink); r(nx+2,235,8,25,danger ? gold : ivory)
         // How long it has held.
-        r(61,266,478,15,ink); r(64,269,472,9,0xE1BFA0); r(64,269,472*CGFloat(min(1,held/Double(seconds))),9,0xFFF0A0)
+        r(61,267,478,16,ink); r(64,270,472,10,0xE1BFA0)
+        let prog = 472*CGFloat(min(1,held/Double(seconds)))
+        if prog > 0 { r(64,270,prog,10,0xFFD966); r(64,270,prog,4,0xFFF5B8) }
         for i in 0..<2 {
-            let x = CGFloat(i*300+8)
-            card(x,296,284,88,danger && (i == 0) == (angle > 0) ? gold : ivory)
-            text(i == 0 ? "←  왼쪽" : "오른쪽  →",x,304,284,42,ink,1.4)
-            text(i == 0 ? "← 키 · 왼쪽 클릭" : "→ 키 · 오른쪽 클릭",x,346,284,30,ink)
+            let x = CGFloat(i*300+8), hot = danger && (i == 0) == (angle > 0)
+            card(x,296,284,88,hot ? gold : ivory)
+            r(x+4,300,276,6,hot ? 0xFFE99A : 0xFFFFFF)
+            text(i == 0 ? "←  왼쪽" : "오른쪽  →",x,305,284,40,ink,1.4)
+            text(i == 0 ? "← 키 · 왼쪽 클릭" : "→ 키 · 오른쪽 클릭",x,347,284,30,ink)
         }
         return hud(now)
     }
