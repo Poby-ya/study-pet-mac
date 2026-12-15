@@ -2247,16 +2247,19 @@ final class AnimalGame: NSView {
         let path = NSBezierPath()
         let pts: [NSPoint]
         if index == 0 {
-            pts = (0..<20).map { k in
-                let a = Double(k) * Double.pi * 2 / 20
-                let x = cx + r * 0.068 * CGFloat(16 * pow(sin(a), 3))
-                let y = cy - r * 0.068 * CGFloat(13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a))
-                return NSPoint(x: x, y: y)
+            pts = (0..<20).map { (k: Int) -> NSPoint in
+                let a = Double(k) * Double.pi * 2.0 / 20.0
+                let s = sin(a)
+                let hx: Double = 16.0 * s * s * s
+                let hy: Double = 13.0 * cos(a) - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a)
+                return NSPoint(x: cx + r * 0.068 * CGFloat(hx), y: cy - r * 0.068 * CGFloat(hy))
             }
         } else if index == 1 {
-            pts = [NSPoint(x:cx,y:cy-r*1.1),NSPoint(x:cx+r*0.34,y:cy-r*0.34),NSPoint(x:cx+r*1.1,y:cy),NSPoint(x:cx+r*0.34,y:cy+r*0.34),NSPoint(x:cx,y:cy+r*1.1),NSPoint(x:cx-r*0.34,y:cy+r*0.34),NSPoint(x:cx-r*1.1,y:cy),NSPoint(x:cx-r*0.34,y:cy-r*0.34)]
+            let r1 = r * 1.1, r2 = r * 0.34
+            pts = [NSPoint(x:cx,y:cy-r1),NSPoint(x:cx+r2,y:cy-r2),NSPoint(x:cx+r1,y:cy),NSPoint(x:cx+r2,y:cy+r2),NSPoint(x:cx,y:cy+r1),NSPoint(x:cx-r2,y:cy+r2),NSPoint(x:cx-r1,y:cy),NSPoint(x:cx-r2,y:cy-r2)]
         } else {
-            pts = [NSPoint(x:cx,y:cy-r),NSPoint(x:cx+r*0.9,y:cy),NSPoint(x:cx,y:cy+r),NSPoint(x:cx-r*0.9,y:cy)]
+            let rx = r * 0.9
+            pts = [NSPoint(x:cx,y:cy-r),NSPoint(x:cx+rx,y:cy),NSPoint(x:cx,y:cy+r),NSPoint(x:cx-rx,y:cy)]
         }
         for (k, pt) in pts.enumerated() { if k == 0 { path.move(to: pt) } else { path.line(to: pt) } }
         path.close(); fill.setFill(); path.fill(); stroke.setStroke(); path.lineWidth = lw; path.lineJoinStyle = .round; path.stroke()
