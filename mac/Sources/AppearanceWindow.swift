@@ -596,7 +596,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 }
                 buttons.append(ClosureButton(filled ? "덮어쓰기" : "현재 코디 저장", save))
                 var x = cell.frame.maxX + 12
-                for b in buttons { b.setFrameOrigin(NSPoint(x: x, y: y + 66)); body.addSubview(b); x += b.frame.width + 8 }
+                for b in buttons { b.setFrameOrigin(NSPoint(x: x, y: y + 4)); body.addSubview(b); x += b.frame.width + 8 } // top, beside the card (Windows: the same)
                 y += 176
             }
             let more = ClosureButton("+ 한 칸 추가  ★500") { [weak self] in

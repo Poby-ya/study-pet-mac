@@ -115,7 +115,7 @@ final class GiftWindow: NSWindow {
         }
         let shown=look.withCustomization(c)
         model.image=NSImage(size:NSSize(width:200,height:96),flipped:true){ r in AppearanceWindow.drawPortrait(r,shown,""); return true }
-        model.note=packed.isEmpty ? "지금 모습" : "담은 것 \(packed.count)개"
+        model.note=packed.isEmpty ? "지금 모습" : "담은 것 \(packed.count)개"; model.needsDisplay=true
         let list=PixelPage(frame:NSRect(x:0,y:0,width:195,height:max(206,packed.count*36)))
         for (i,it) in packed.enumerated() {
             let b=ClosureButton("× "+it.caption){[weak self] in self?.packed.remove(at:i);self?.refreshBox()}

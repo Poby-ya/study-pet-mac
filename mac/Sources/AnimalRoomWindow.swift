@@ -2160,7 +2160,7 @@ final class AnimalGame: NSView {
     private var round: ArcadeRound?
     var testRound: ArcadeRound? { round }
     var title: String {
-        if region >= 0 { return "펫 택배 · " + ArcadeStats.regions[region] }
+        if kind == "delivery", region >= 0 { return "펫 택배 · " + ArcadeStats.regions[region] } // Windows: Title, by kind first
         return ["delivery":"펫 택배","spot":"이상한 교실 찾기","cafe":"펫 카페","catch":"간식 받아먹기", "shell":"박스 야바위", "memory":"순서 기억하기", "jump":"장애물 점프"][kind] ?? "짝 맞추기" }
     var help: String {
         let level = wins > 0 ? "\(wins+1)단계 · " : ""
