@@ -359,9 +359,19 @@ enum SelfTest {
         appearance.testOwned(false)
         appearance.testGroup("classroom"); snap("-classroom")
         chip("classroom", "벽"); for title in ["코르크 게시판","별밤 칠판"] { cell(title)?.run() }; snap("-board")
+        var overlap = false, freebies = false
+        for n in 1...Extras.themes.count {
+            appearance.testReset(); appearance.testTheme(n)
+            overlap = overlap || !Set(appearance.testUnowned).isDisjoint(with: appearance.testIncluded); freebies = freebies || !appearance.testIncluded.isEmpty
+        }
+        check(!overlap && freebies, "looks: a theme's own decorations come with it and are never charged again")
+        let themeCart = appearance.testCart(); snap("-cart-theme", themeCart); themeCart.orderOut(nil)
         appearance.testReset(); appearance.testTheme(1); snap("-set")
         check(appearance.testApply.title.contains("사서 적용"), "looks: a theme's set is tried on together")
         let borrowed = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), classroom: classroom, minutes: rich, friend: Look(girl: false,1,1,1,1,1,0))
+        check(!borrowed.testCells.isEmpty && !borrowed.testApply.title.contains("사서 적용"), "looks: a friend's outfit is listed, not put on at once")
+        snap("-friend", borrowed)
+        borrowed.testWearFriend()
         check(borrowed.testApply.title.contains("사서 적용"), "looks: a friend's clothes are tried on, not given"); borrowed.orderOut(nil)
         appearance.orderOut(nil)
         try? Settings.set("lookGranted", "")
@@ -1535,6 +1545,11 @@ enum SelfTest {
 
         do {
             var source = DeviceSync.empty()
+            let a = "20261215,3,0,0,5,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0", b = "20261215,1,2,0,7,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0"
+            check(Extras.join("arcadeStats",a,b) == "20261215,3,2,0,7,0,0,0,0,0,0,0,3,0,0,0,0,0,0,0" &&
+                  Extras.join("arcadeStats","20261214,9,9,9,1,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0",b) == "20261215,1,2,0,7,0,0,0,0,0,0,0,6,0,0,0,0,0,0,0" &&
+                  Extras.join("tour","0:1:3:500","") == "0:1:3:500" && Extras.join("tour","0:1:3:500","1:0:5:900") == "1:0:5:900" && Extras.join("scent","2:900","1:500") == "2:900",
+                  "profile: a linked device keeps the best game level, every map stamp, the later picnic and the longer scent")
             let old: [String:Any] = ["lookOwn":"~hair1,desk1,top2","petExtra":"6000:500","petOwn":"hat3","pet":"0|0|12|3,0,0,0/3,0,0,0|달이"]
             source["profile"] = old
             let op: [String:Any] = ["type":"play1213","id":"once","account":"sample","at":Int64(1700000000000),
@@ -1821,34 +1836,66 @@ enum SelfTest {
             }
             check(result == 1 && r.stops.count == r.count,"delivery: random route \(seed)")
         }
-        for place in 0..<9 { for n in 0..<SpotShelf.size(place) { for part in [100,200] {
-            let plain = Array(SpotShelf.grid(place,n).joined().utf8), inked = Array(SpotShelf.grid(place,n+part).joined().utf8)
+        for place in 0..<9 { for n in 0..<SpotRoom.size(place) { for part in [100,200] {
+            let plain = Array(SpotRoom.grid(place,n).joined().utf8), inked = Array(SpotRoom.grid(place,n+part).joined().utf8)
             check(zip(plain,inked).filter { $0 != $1 }.count >= 4,"spot: the change can be seen \(place)/\(n)/\(part)")
         } } }
+        let spotDesk = PetWindow(); ArcadeRound.spotSource = spotDesk
         for key in ["delivery","spot"] {
             let late = AnimalRoomWindow(minutes:{20000},start:"play")
             late.startGame(key,seed:7,region:2,level:5); late.build(); shoot(late,"pet-room-late-\(key).png")
+            if key == "spot", let r = late.testRound {
+                check(r.count >= 4 && r.spotMarks.filter { !$0.isEmpty }.count == r.count, "spot: a later round still shows every change (\(r.count))")
+            }
         }
         for key in ["delivery","spot","cafe"] {
             let window = AnimalRoomWindow(minutes:{20000},start:"play")
             window.startGame(key,seed:7); window.build(); shoot(window,"pet-room-game-\(key).png")
+            if key == "spot", let r = window.testRound {
+                check(r.count >= 2 && r.spotMarks.filter { !$0.isEmpty }.count == r.count && (0..<9).filter { r.before[$0] != r.after[$0] }.count == r.count,
+                      "spot: every change is drawn in my own classroom and can be seen (\(r.count))")
+            }
             let r = ArcadeRound(key,7,2,-1)
             var result = 0
             if key == "spot" { for i in 0..<9 where r.before[i] != r.after[i] { result = r.press(i) } }
             if key == "cafe" { for food in r.order { result = r.press(r.menu.firstIndex(of:food)!) } }
             if key != "delivery" { check(result == 1,"correct round is accepted") }
         }
+        ArcadeRound.spotSource = nil; spotDesk.orderOut(nil)
         let places = ["animal","album","passes","animalRoom"].map { ($0, Settings.get($0)) }, kind = liveMine.kind
         try? Settings.setMany(("animal",liveMine.code),("album","\(kind)-0:1,\(kind)-1:1,\(kind)-8:2,\(kind)-33:1"),("passes","terrace:0"),("animalRoom","0,0,0,0,0,0,0,62"))
         let outside = AnimalRoomWindow(minutes:{20000},start:"dress")
         for page in ["album","terrace"] { outside.openPage(page); outside.build(); shoot(outside,"pet-room-\(page).png") }
         for (key, value) in places { try? Settings.set(key, value) }
+        // Picnics end by themselves after their hour, and every feeling opens a special photo (Windows: the same checks).
+        let trips = ["tour","album","feeling","windowWeather"].map { ($0, Settings.get($0)) }
+        try? Settings.setMany(("tour","\(liveMine.kind):\(liveMine.design):0:100"),("album",""),("feeling",""),("windowWeather","1"))
+        let early = (try? PetTrips.collect(liveMine,99,0)) ?? "x", done = (try? PetTrips.collect(liveMine,100,0)) ?? ""
+        check(early.isEmpty && done.contains(PetTrips.places[0]) && Settings.get("tour").isEmpty && Extras.map(Extras.get("album"))[PetTrips.key(liveMine.kind,0)] != nil,
+              "trips: a picnic ends by itself once its hour is studied")
+        try? Settings.set("feeling","6") // 졸려요, in the fourth column: rain, an hour today
+        let under = (try? PetTrips.collect(liveMine,0,59)) ?? "x", enough = (try? PetTrips.collect(liveMine,0,60)) ?? ""
+        check(under.isEmpty && !enough.isEmpty && Extras.map(Extras.get("album"))[PetTrips.key(liveMine.kind,39)] != nil && Feelings.all.allSatisfy { (0..<4).contains(PetTrips.column[$0.id-1]) }
+              && PetTrips.hint(39).contains("졸려요") && PetTrips.hint(39).contains("60분"), "trips: every feeling opens a special photo, and a missing one says how")
+        for (key, value) in trips { try? Settings.set(key, value) }
         // The star shop and the star book, whose lines add up to what I have (Windows: the same checks).
         let keptScent = Settings.get("scent"), keptMinutes = Extras.minutes
         try? Settings.set("scent","2:\(Wardrobe.now + 5400)"); Extras.minutes = 20000
         check(Extras.left("scent") == "1시간 30분 남음","star shop: what is in use says the time left (\(Extras.left("scent")))")
         shoot(StarShopWindow(studying: { true }, used: { _ in }),"star-shop.png")
         try? Settings.set("scent",keptScent)
+        do { // a paid cheer: one hour from when it first came, counted once; a lost answer is paid from the server's counter
+            let kept = ["seenDelivery","cheer","expenses"].map { ($0, Settings.get($0)) }
+            try? Settings.setMany(("seenDelivery",""),("cheer",""))
+            let paid = Poke(from:"friend",name:"민지",message:"꽃다발을 보냈어요!",delivery:"c1",receipt:"abcdef0123456789-50")
+            let first = Delivery.accept(paid), cheer = Settings.get("cheer"), again = Delivery.accept(paid)
+            check(first && cheer.hasPrefix("1:") && !again && Settings.get("cheer") == cheer && Extras.active("cheer") == 1, "cheer: a paid cheer counts once, for an hour from when it first came")
+            let before = Extras.total
+            _ = try? Delivery.recover(["abcdef0123456789":70]); let paidOnce = Extras.total - before
+            _ = try? Delivery.recover(["abcdef0123456789":50]); _ = try? Delivery.recover(["abcdef0123456789":70])
+            check(paidOnce == 70 && Extras.total - before == 70 && Delivery.food("f2") == "Tangerine", "cheer: what the server counted is paid once, never twice or backwards")
+            for (key, value) in kept { try? Settings.set(key, value) }
+        }
         let savedBook = ["ledger","animalExtra","animalPlay","animalBets","arcadeStats"].map { ($0, Settings.get($0)) }
         try? AnimalShop.bonus(10,flags:AnimalShop.paidStudy); try? AnimalShop.betChange(0,120,start:true); try? AnimalShop.betChange(240,0)
         let book = StarBook.rows()

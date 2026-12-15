@@ -5,7 +5,9 @@ import UniformTypeIdentifiers
 enum PetTrips {
     static let places = ["벚꽃 공원","바닷가","눈꽃 온천","놀이공원","동네 빵집","야간 열차","한옥 마을","우주 정거장"]
     static let weather = ["맑음","비","눈","반딧불"]
-    static let moods = ["신나요","의욕 활활","평온해요","설레요"]
+    // Every one of the twelve feelings opens one of the four special columns; the first four keep their own (Windows: Column).
+    static let moods = ["들뜬 기분","불타는 기분","차분한 기분","몽글한 기분"]
+    static let column = [0,1,2,3,2,3,2,0,1,3,1,0] // feeling id-1 → column
     static let poses = ["기념사진","재롱","신나는 날","낮잠"]
     static let views = [7,16,18,17,2,11,12,10,0,8,6,15]
     static let hats = [49,50,57,54,53,58,52,55,49,56,57,54]
@@ -15,10 +17,25 @@ enum PetTrips {
     static func title(_ i:Int) -> String { i<32 ? places[i/4] : weather[i/4-8] }
     static func detail(_ i:Int) -> String { i<32 ? poses[i%4] : "\(moods[i%4]) · \(15*(1+i%4))분" }
     static func key(_ kind:Int,_ i:Int) -> String { "\(kind)-\(i)" }
+    /// How a photo not found yet is found (Windows: Hint).
+    static func hint(_ i:Int) -> String {
+        if i<32 { return "\(places[i/4]) 소풍을 떠나 공부 60분이면 받아요.\n같은 곳의 사진은 \(poses[0])부터 차례로 찍혀요." }
+        let names=Feelings.all.filter { (1...12).contains($0.id) && column[$0.id-1]==i%4 }.map(\.title).joined(separator:" · ")
+        return "창유리를 눌러 창밖을 '\(weather[i/4-8])'(으)로 두고,\n\(names) 중 한 기분으로\n오늘 \(15*(1+i%4))분 공부하면 받아요."
+    }
+    /// The photo big; saving it is a button of its own (Windows: Zoom).
+    static func zoom(_ a:Animal,_ i:Int) {
+        let alert=PixelAlert();alert.messageText="\(a.fullTitle)  ·  \(title(i))  ·  \(detail(i))"
+        let photo=NSImageView(frame:NSRect(x:0,y:0,width:480,height:320))
+        photo.image=NSImage(size:NSSize(width:480,height:320),flipped:true){ r in draw(r,a,i); return true }
+        alert.accessoryView=photo
+        alert.addButton(withTitle:"PNG 저장");alert.addButton(withTitle:"닫기")
+        if alert.runModal() == .alertFirstButtonReturn { save(a,i) }
+    }
     static func pending() -> (kind:Int,design:Int,photo:Int,due:Int)? {
         let f=Extras.get("tour").split(separator:":",omittingEmptySubsequences:false).map { Int($0) ?? -1 }
         guard f.count==4, AnimalArt.kinds.indices.contains(f[0]), AnimalArt.kinds[f[0]].designs.indices.contains(f[1]),
-              (0..<32).contains(f[2]), f[3]>=0 else { return nil }
+              (0..<32).contains(f[2]), f[3]>=0, Extras.map(Extras.get("album"))[key(f[0],f[2])] == nil else { return nil }
         return (f[0],f[1],f[2],f[3])
     }
     static func missing(_ album:[String:Int],_ kind:Int,_ place:Int) -> Int? {
@@ -38,9 +55,9 @@ enum PetTrips {
         }
         let completed = !labels.isEmpty
         let w=Int(Extras.get("windowWeather")) ?? 0
-        let mood=Feelings.current-1
+        let mood=(1...12).contains(Feelings.current) ? column[Feelings.current-1] : -1
         let index=32+4*(weather.indices.contains(w) ? w : 0)+mood
-        if moods.indices.contains(mood), today>=15*(mood+1), album[key(a.kind,index)] == nil {
+        if mood>=0, today>=15*(mood+1), album[key(a.kind,index)] == nil {
             album[key(a.kind,index)]=a.design+1
             labels.append(title(index)+" 특별")
         }

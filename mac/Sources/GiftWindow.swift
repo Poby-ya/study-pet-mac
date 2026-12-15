@@ -5,6 +5,8 @@ final class GiftWindow: NSWindow {
     private let deliver: @MainActor ([String]) async -> String
     private let recipient: String
     private let shop=NSScrollView(),scroll=NSScrollView(),label=PixelTheme.label("")
+    /// The friend as they are, with what is in the box put on (Windows: the same card).
+    private let model=LookCell(frame:NSRect(x:535,y:110,width:220,height:130))
     private let confirm=ClosureButton("선물 보내기",kind:.primary) {}
     private var packed=[GiftBox.Item](), slot="top", sent=Set<String>()
     private var look:Look, pet:Animal?
@@ -24,7 +26,8 @@ final class GiftWindow: NSWindow {
             b.frame=NSRect(x:2,y:i*35,width:115,height:31);left.addSubview(b);chips[key]=b
         }
         cats.documentView=left
-        shop.frame=NSRect(x:155,y:80,width:370,height:380);scroll.frame=NSRect(x:535,y:110,width:220,height:345)
+        shop.frame=NSRect(x:155,y:80,width:370,height:380);scroll.frame=NSRect(x:535,y:246,width:220,height:210)
+        model.caption=friend.name+"에게 입혀 보면";page.addSubview(model)
         for sc in [cats,shop,scroll]{sc.hasVerticalScroller=true;sc.autohidesScrollers=true;sc.drawsBackground=false;page.addSubview(sc)}
         let heading=PixelTheme.label("선물 상자");heading.frame=NSRect(x:550,y:80,width:200,height:28);page.addSubview(heading)
         label.frame=NSRect(x:155,y:465,width:370,height:40);page.addSubview(label)
@@ -106,7 +109,14 @@ final class GiftWindow: NSWindow {
         }
         label.attributedStringValue=PetText.starred("내 별 ★ \(balance())  ·  \(packed.count)개 ★ \(total)",font:PixelTheme.font(),color:PixelTheme.ink)
         confirm.isEnabled = !busy && total>0 && total<=balance()
-        let list=PixelPage(frame:NSRect(x:0,y:0,width:195,height:max(220,packed.count*36)))
+        let c=look.customization?.copy() ?? Customization.legacy(look)
+        for x in packed where Customization.categories.contains(where:{$0.key==x.slot && $0.group=="character"}) {
+            c.slots[x.slot]=Customization.Choice(enabled:true,value:x.value); if x.slot=="top" { c.slots["fabric"]?.enabled=false }
+        }
+        let shown=look.withCustomization(c)
+        model.image=NSImage(size:NSSize(width:200,height:96),flipped:true){ r in AppearanceWindow.drawPortrait(r,shown,""); return true }
+        model.note=packed.isEmpty ? "지금 모습" : "담은 것 \(packed.count)개"
+        let list=PixelPage(frame:NSRect(x:0,y:0,width:195,height:max(206,packed.count*36)))
         for (i,it) in packed.enumerated() {
             let b=ClosureButton("× "+it.caption){[weak self] in self?.packed.remove(at:i);self?.refreshBox()}
             b.frame=NSRect(x:0,y:i*36,width:194,height:32);b.isEnabled = !busy;list.addSubview(b)

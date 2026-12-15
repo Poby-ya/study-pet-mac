@@ -511,7 +511,7 @@ enum AnimalShop {
         return (raw,betPot(pot,raw))
     }
 
-    static func betChange(_ credit: Int, _ debit: Int, start: Bool = false) throws {
+    static func betChange(_ credit: Int, _ debit: Int, start: Bool = false, fee: Int = 0) throws {
         if unlimited { return }
         let p = play()
         let rows = Settings.get("animalBets").split(separator: "|").map(String.init)
@@ -520,8 +520,12 @@ enum AnimalShop {
         func n(_ i: Int) -> Int { values.count == 5 ? Int(values[i]) ?? 0 : 0 }
         let row = "\(p.day):\(n(1) + (start ? 1 : 0)):\(n(2) + credit):\(n(3) + debit):\(max(n(4), credit))"
         let history = ("animalBets", ([row] + rows.filter { $0 != today }.prefix(6)).joined(separator: "|"))
-        try Settings.setMany(history, extraWith(credit, debit))
-        Extras.log("betwin", credit); Extras.log("betloss", debit)
+        let id = Extras.device()
+        var ledger = Extras.map(Settings.get("ledger"))
+        for (kind,delta) in [("betwin",credit),("betstake",debit-fee),("betcard",fee)] where delta > 0 {
+            ledger[id+"-"+kind,default:0] += delta
+        }
+        try Settings.setMany(history, extraWith(credit, debit), ("ledger",Extras.pack(ledger)),("shopDevice",id))
     }
 
     static let boxPrice = 200

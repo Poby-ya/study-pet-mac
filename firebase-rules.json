@@ -73,6 +73,13 @@
             "style": {
               ".validate": "newData.isString() && newData.val().matches(/^[bg][0-9]{6}$/)"
             },
+            "paid": {
+              ".validate": "newData.hasChildren(['kind','device','total']) && newData.parent().parent().parent().parent().parent().child('giftBoxes').child(newData.parent().child('from').val()).child('deliveries').child(newData.child('device').val()).val() == newData.child('total').val() && root.child('giftBoxes').child(newData.parent().child('from').val()).child('deliveries').child(newData.child('device').val()).val() != newData.child('total').val()",
+              "kind": { ".validate": "newData.isString() && newData.val().matches(/^(c[123]|f[1234])$/)" },
+              "device": { ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{16}$/)" },
+              "total": { ".validate": "newData.isNumber() && newData.val() > 0" },
+              "$other": { ".validate": false }
+            },
             "message": {
               ".validate": "newData.isString() && newData.val().length <= 20"
             },
@@ -861,6 +868,12 @@
     "giftBoxes": {
       "$uid": {
         ".read": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid",
+        "deliveries": {
+          "$device": {
+            ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid && newData.exists()",
+            ".validate": "$device.matches(/^[a-f0-9]{16}$/) && newData.isNumber() && newData.val() > 0 && newData.val() <= 100000000 && newData.val() % 10 == 0 && (!data.exists() ? newData.val() <= 1000 : newData.val() > data.val() && newData.val() <= data.val() + 1000)"
+          }
+        },
         "owned": {
           "$item": {
             ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid",

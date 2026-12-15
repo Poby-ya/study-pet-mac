@@ -75,6 +75,8 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private let classroom: PetWindow
     private let minutes: Int
     private var group = "character", part = 0, display = 0, closet = 0, detail = "hair"
+    /// A friend's outfit to look through; the scenery shown in the room preview; the whole look (character, room, desk) at once.
+    private var friend: Look?, previewView: Int?, combined = false, browsing = false
     private var wishes = Set(Settings.get("wishes").split(separator: ",").map(String.init))
     private static let collections: [String: Int] = {
         var result = [String: Int]()
@@ -84,12 +86,35 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         for (i, set) in [12, 4, 5, 8, 13, 2, 14, 11].enumerated() { result["view\(11 + i)"] = set }
         return result
     }()
+    /// Seasonal picks next to the themes (Windows: Seasonal): sold all year, only shown first in their months.
+    private static let seasonal: [(name: String, items: Set<String>, months: [Int])] = (Customization.root["seasonal"] as? [[String:Any]] ?? []).map {
+        ($0["title"] as? String ?? "", Set(($0["items"] as? String ?? "").split(separator: " ").map(String.init)), ($0["months"] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.intValue })
+    }
+    private static func inSet(_ k: String?, _ set: Int) -> Bool {
+        guard let k else { return false }
+        return set <= Extras.themes.count ? collections[k] == set : seasonal[set - Extras.themes.count - 1].items.contains(k)
+    }
+    private static func productGroup(_ slot: String) -> String {
+        slot == "view" ? "classroom" : slot == "bg" ? "desk" : Customization.categories.first { $0.key == slot }?.group ?? "character"
+    }
+    /// The room's decorations that come with the theme worn now; what follows the theme is free (Windows: ThemeParts, Included).
+    private func themeParts() -> [String: Int] {
+        var out = [String: Int]()
+        for (key, value) in custom.worn("theme")?["defaults"] as? [String: Any] ?? [:] { if let n = (value as? NSNumber)?.intValue { out[key] = n } }
+        return out
+    }
+    private func included() -> [String] {
+        themeParts().filter { custom.slots[$0.key]?.locked != true && (!custom.on($0.key) || custom.value($0.key) == 0) }.map { $0.key + String($0.value) }.sorted()
+    }
+    private func followTheme(_ slot: String) {
+        custom.slots[slot] = Customization.Choice(enabled: !(Customization.categories.first { $0.key == slot }?.optional ?? false), value: 0)
+    }
 
     private let width: CGFloat = 800, height: CGFloat
     private let page: PixelPage, preview = NSImageView(), tools = FlippedView(), pinned = FlippedView(), body = FlippedView(), scroll = NSScrollView()
     private let search = PixelField(), filter = PixelPopUp(), theme = PixelPopUp(), status = PixelTheme.label("", wraps: true)
     private var tabs: [(key: String, button: ClosureButton)] = []
-    private var ownedOnly: ClosureButton!, wallet: ClosureButton!
+    private var ownedOnly: ClosureButton!, wallet: ClosureButton!, global: ClosureButton!
     private var cartButton: ClosureButton!, resetButton: ClosureButton!, rentButton: ClosureButton!, applyButton: ClosureButton!, cancelButton: ClosureButton!
     private var cards: [(cell: LookCell, option: Option, section: Option)] = []
     /// The list on screen: when a change leaves it as it was, only its cards are refreshed.
@@ -119,15 +144,18 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
 
         tools.frame = NSRect(x: 0, y: preview.frame.maxY + 4, width: width, height: 34); page.addSubview(tools)
         let find = PixelTheme.label("검색"); find.setFrameOrigin(NSPoint(x: 12, y: 7)); tools.addSubview(find)
-        search.frame = NSRect(x: find.frame.maxX + 6, y: 1, width: 132, height: 30); search.delegate = self; search.setAccessibilityLabel("상품 이름 검색")
-        filter.frame = NSRect(x: search.frame.maxX + 6, y: 1, width: 112, height: 30); filter.addItems(withTitles: ["전체", "신상품", "미보유", "살 수 있음", "♥ 찜"]); filter.setAccessibilityLabel("조건")
-        theme.frame = NSRect(x: filter.frame.maxX + 6, y: 1, width: 152, height: 30); theme.addItems(withTitles: ["전체 테마"] + Extras.themes); theme.setAccessibilityLabel("테마")
+        search.frame = NSRect(x: find.frame.maxX + 6, y: 1, width: 104, height: 30); search.delegate = self; search.setAccessibilityLabel("상품 이름 검색")
+        global = ClosureButton("전체 검색", checkbox: true) { [weak self] in self?.rebuild() }; global.state = .on
+        global.setFrameOrigin(NSPoint(x: search.frame.maxX + 6, y: 3)); global.toolTip = "끄면 지금 탭에서만 찾아요"
+        filter.frame = NSRect(x: global.frame.maxX + 6, y: 1, width: 100, height: 30); filter.addItems(withTitles: ["전체", "신상품", "미보유", "살 수 있음", "♥ 찜"]); filter.setAccessibilityLabel("조건")
+        theme.frame = NSRect(x: filter.frame.maxX + 6, y: 1, width: 124, height: 30); theme.addItems(withTitles: ["전체 테마"] + Extras.themes + Self.seasonal.map { $0.name }); theme.setAccessibilityLabel("테마")
         for picker in [filter, theme] { picker.target = self; picker.action = #selector(picked) }
-        let month = Calendar.current.component(.month, from: Date()), season = (3...5).contains(month) ? 1 : (6...8).contains(month) ? 2 : (9...11).contains(month) ? 13 : 10
         let set = ClosureButton("세트 입기") { [weak self] in if let self { self.trySet(self.theme.indexOfSelectedItem) } }
-        let now = ClosureButton("제철 · " + Extras.themes[season - 1]) { [weak self] in self?.theme.selectItem(at: season); self?.theme.needsDisplay = true; self?.trySet(season) }
-        set.setFrameOrigin(NSPoint(x: theme.frame.maxX + 6, y: 0)); now.setFrameOrigin(NSPoint(x: set.frame.maxX + 6, y: 0))
-        for view in [search, filter, theme, set, now] as [NSView] { tools.addSubview(view) }
+        let now = ClosureButton("제철 ▾") { }
+        now.runFromButton { [weak self] b in self?.recommend(b) }
+        let clear = ClosureButton("초기화") { [weak self] in self?.clearFilter() }
+        set.setFrameOrigin(NSPoint(x: theme.frame.maxX + 6, y: 0)); now.setFrameOrigin(NSPoint(x: set.frame.maxX + 6, y: 0)); clear.setFrameOrigin(NSPoint(x: now.frame.maxX + 6, y: 0))
+        for view in [search, global, filter, theme, set, now, clear] as [NSView] { tools.addSubview(view) }
 
         ownedOnly = ClosureButton("보유만 보기", checkbox: true) { [weak self] in self?.rebuild() }
         ownedOnly.setAccessibilityLabel("보유만 보기")
@@ -140,7 +168,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         rentButton = ClosureButton("대여") { [weak self] in self?.rent() }
         cartButton = ClosureButton("장바구니 0") { [weak self] in self?.openCart() }
         for b in [cancelButton!, applyButton!, rentButton!, resetButton!, cartButton!, status] as [NSView] { page.addSubview(b) }
-        if let friend { wear(friend) }
+        if let friend { self.friend = friend; group = "friend" }
         rebuild(); center()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -151,20 +179,47 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     private static func slot(_ key: String?) -> String { String((key ?? "").prefix { !$0.isNumber }) }
     private func open(_ key: String) {
-        group = key; part = 0; detail = "hair"; rebuild()
+        group = key; part = 0; detail = "hair"; combined = false; rebuild()
+    }
+    private func clearFilter() {
+        search.stringValue = ""; filter.selectItem(at: 0); theme.selectItem(at: 0); ownedOnly.state = .off
+        for p in [filter, theme] { p.needsDisplay = true }
+        rebuild()
+    }
+    /// This month's themes and seasonal picks (Windows: Recommend).
+    private func recommend(_ button: NSView) {
+        let month = Calendar.current.component(.month, from: Date()), menu = NSMenu()
+        let sets: [Int] = [1, 2].contains(month) ? [11] : (3...5).contains(month) ? [1] : (6...8).contains(month) ? [2, 3] : month == 12 ? [10] : []
+        let available = sets + Self.seasonal.indices.filter { Self.seasonal[$0].months.contains(month) }.map { $0 + Extras.themes.count + 1 }
+        for id in available {
+            menu.addItem(ClosureMenuItem(theme.itemTitle(at: id)) { [weak self] in
+                guard let self else { return }
+                self.search.stringValue = ""; self.filter.selectItem(at: 0); self.ownedOnly.state = .off; self.theme.selectItem(at: id); self.global.state = .on
+                for p in [self.filter, self.theme] { p.needsDisplay = true }
+                self.rebuild()
+            })
+        }
+        if available.isEmpty { menu.addItem(ClosureMenuItem("이번 달 추천이 없어요") { }) }
+        PixelTheme.showMenu(menu, below: button)
     }
     @objc private func picked() { rebuild() }
     func controlTextDidChange(_ notification: Notification) { rebuild() }
     private func reset() {
-        custom = original.copy(); values = originalValues; ribbon = originalRibbon; views = originalViews; rebuild()
+        custom = original.copy(); values = originalValues; ribbon = originalRibbon; views = originalViews; previewView = nil; combined = false; rebuild()
     }
 
     /// The chips: a few groups (user, 2026-12-10: twelve part buttons were too many), each showing its parts one under another.
-    private func parts() -> [(title: String, sections: [Part])] {
+    private func parts(_ scope: String? = nil) -> [(title: String, sections: [Part])] {
         func slot(_ key: String) -> Part {
             let s = Customization.categories.first { $0.key == key }!
             var p = Part(title: s.title, options: [])
-            if s.optional { p.options.append(Option(key: nil, title: ["cup": "기본 음료", "bagShape": "기본 가방", "bottomDye": "원래 색", "shoes": "기본 신발"][key] ?? "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false }, worn: { [unowned self] in !custom.on(key) })) }
+            // A room's decoration either follows the theme (free) or is chosen, and a choice, "없음" too, outlasts a change of theme.
+            let decor = s.group == "classroom" && key != "theme"
+            if decor && themeParts()[key] != nil {
+                p.options.append(Option(key: nil, title: "테마 기본", apply: { [unowned self] in followTheme(key) },
+                                        worn: { [unowned self] in custom.slots[key]?.locked != true && (!custom.on(key) || custom.value(key) == 0) }))
+            }
+            if s.optional { p.options.append(Option(key: nil, title: ["cup": "기본 음료", "bagShape": "기본 가방", "bottomDye": "원래 색", "shoes": "기본 신발"][key] ?? "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false; if decor { custom.slots[key]!.locked = true } }, worn: { [unowned self] in !custom.on(key) && (!decor || custom.slots[key]?.locked == true || themeParts()[key] == nil) })) }
             for value in s.values.dropFirst(s.optional ? 1 : 0) {
                 if key == "hair" && value < Look.hairStyles {
                     let shared = Customization.baseTitle(key,value,girl:true) == Customization.baseTitle(key,value,girl:false) // the same drawing for everyone: one card
@@ -177,8 +232,8 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 }
                 let name = s.art.first { ($0["id"] as? Int) == value }?["title"] as? String ?? Customization.baseTitle(key,value,girl:values[13] == 1)
                 p.options.append(Option(key: key + String(value), title: name,
-                                        apply: { [unowned self] in custom.slots[key]!.enabled = true; custom.slots[key]!.value = value },
-                                        worn: { [unowned self] in custom.on(key) && custom.value(key) == value }))
+                                        apply: { [unowned self] in custom.slots[key]!.enabled = true; custom.slots[key]!.value = value; if decor { custom.slots[key]!.locked = true } },
+                                        worn: { [unowned self] in custom.on(key) && custom.value(key) == value && (value != 0 || !decor || custom.slots[key]?.locked == true || themeParts()[key] == nil) }))
             }
             return p
         }
@@ -208,11 +263,14 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         }
         func scenery() -> Part {
             Part(title: "창밖 · 여러 개 선택 가능", options: Extras.views.enumerated().map { i, title in
-                Option(key: "view\(i)", title: title, apply: { [unowned self] in if !views.contains(i) { views.insert(i) } else if views.count > 1 { views.remove(i) } },
+                Option(key: "view\(i)", title: title, apply: { [unowned self] in
+                    if !views.contains(i) { views.insert(i) } else if views.count > 1 { views.remove(i) }
+                    previewView = views.contains(i) ? i : views.min()
+                },
                        worn: { [unowned self] in views.contains(i) })
             })
         }
-        switch group {
+        switch scope ?? (group == "friend" ? "character" : group) {
         case "character": return [("머리",[slot("hair"),base("hc"),slot("dye")]),("옷",[base("tc"),slot("top"),base("sl")]),("하의",[slot("bottomDye"),base("bt")]),("겉옷",[slot("outer")]),("신발",[slot("shoes")]),
                                   ("모자",[slot("hat")]),("장식",[slot("glasses"),slot("head"),base("rb"),slot("ear"),slot("neck"),slot("badge")]),
                                   ("표시",[slot("aura"),slot("bubble"),slot("plate")]),("기본",[basic("skin","피부색",7,["복숭아","우윳빛","구릿빛","밤색"]),basic("hand","쓰는 손",10,["오른손","왼손"])])]
@@ -247,20 +305,31 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         for (key, tab) in tabs { tab.state = key == group ? .on : .off }
         let balance = AnimalShop.balance(minutes), inCloset = group == "closet"
         wallet.title = "★ " + PetText.grouped(balance); wallet.sizeToFit(); wallet.setFrameOrigin(NSPoint(x: width - 12 - wallet.frame.width, y: 8))
-        tools.isHidden = inCloset
+        tools.isHidden = inCloset || group == "friend"
         let all = inCloset ? [] : parts(); part = min(part, max(0, all.count - 1))
         var sections: [Part] = []
-        if !inCloset {
-            let searching = !search.stringValue.trimmingCharacters(in: .whitespaces).isEmpty || theme.indexOfSelectedItem > 0 || filter.indexOfSelectedItem == 4
-            sections = searching ? all.flatMap { $0.sections } : all[part].title == "표시" ? [all[part].sections[display]] : all[part].sections
+        browsing = !inCloset && group != "friend" && (!search.stringValue.trimmingCharacters(in: .whitespaces).isEmpty || theme.indexOfSelectedItem > 0 || filter.indexOfSelectedItem > 0)
+        if browsing {
+            sections = (global.state == .on ? ["character", "desk", "classroom"].flatMap { parts($0) } : all).flatMap { $0.sections }
+        } else if group == "friend", let peer = friend {
+            // What the friend wears, card by card: owned or its price, tried on one at a time.
+            let pc = peer.customization ?? Customization.legacy(peer), keys = Set(LookShop.worn(pc, peer))
+            sections = all.flatMap { $0.sections }.map { p in
+                Part(title: p.title, options: p.options.filter { o in
+                    guard let k = o.key, keys.contains(k) else { return false }
+                    return !k.hasPrefix("hair") || pc.value("hair") >= Look.hairStyles || o.title == Customization.baseTitle("hair", peer.hair, girl: peer.girl)
+                })
+            }.filter { !$0.options.isEmpty }
+        } else if !inCloset {
+            sections = all[part].title == "표시" ? [all[part].sections[display]] : all[part].sections
         }
         let owned = LookShop.owned().union(Wardrobe.active)
         var lists: [(part: Part, options: [Option])] = []
         for section in sections {
-            let options = section.options.filter { matches($0, owned, balance) }
+            let options = section.options.filter { group == "friend" || matches($0, owned, balance) }
             if !options.isEmpty { lists.append((section, options)) }
         }
-        var layout = "\(group)/\(part)/\(display)/"
+        var layout = "\(group)/\(part)/\(display)/\(custom.value("theme"))/"
         for list in lists { layout += list.part.title + ":" + list.options.map { ($0.key ?? "") + $0.title }.joined(separator: "/") + "|" }
         if inCloset || layout != shown {
             shown = layout; cards = []
@@ -272,13 +341,18 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             scroll.contentView.scroll(to: NSPoint(x: 0, y: min(offset, max(0, body.frame.height - scroll.contentSize.height))))
             scroll.reflectScrolledClipView(scroll.contentView)
         }
-        let bought = Wardrobe.sale
-        for (cell, o, section) in cards { refresh(cell, o, balance, owned, bought); if keep != "*" && keep != Self.slot(section.key) { cell.image = nil } }
+        let bought = Wardrobe.sale, free = Set(included())
+        for (cell, o, section) in cards {
+            refresh(cell, o, balance, owned, bought)
+            if let k = o.key, free.contains(k) { cell.note = "테마에 포함" }
+            if group == "friend" { let price = o.key.map(LookShop.price) ?? 0; cell.note = (cell.worn ? "✓ " : "") + (price == 0 ? "무료" : owned.contains(o.key!) ? "보유" : "★ \(price)") }
+            if keep != "*" && keep != Self.slot(section.key) { cell.image = nil }
+        }
         drawPreview()
         // The "cart": how many tried-on things are not bought yet, or what is missing, over my stars (Windows: status).
         let need = unowned(), cost = need.reduce(0) { $0 + LookShop.price($1) }, short = cost > balance
         rentButton.isHidden = !need.contains { Wardrobe.costume($0) }
-        cartButton.title = "장바구니 \(need.count)"; cartButton.isEnabled = !need.isEmpty
+        cartButton.title = "장바구니 \(need.count)"; cartButton.isEnabled = !need.isEmpty || !free.isEmpty
         applyButton.title = cost == 0 ? "적용" : "\(AnimalShop.star)\(cost.formatted())에 사서 적용"
         applyButton.isEnabled = !short; applyButton.keyEquivalent = short ? "" : "\r"
         var x = width - 12
@@ -324,6 +398,10 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         }
         if group == "closet" {
             for (i, title) in ["저장한 코디", "대여 중", "되팔기"].enumerated() { chip(title, i == closet) { [weak self] in self?.closet = i; self?.rebuild() } }
+        } else if group == "friend" {
+            pinned.subviews.forEach { $0.removeFromSuperview() }; x = 12
+            chip("친구 착장 · 모두 입기", false) { [weak self] in if let self, let peer = self.friend { self.wear(peer); self.rebuild(keep: "") } }
+            let hint = PixelTheme.label("상품을 누르면 하나씩 입어 볼 수 있어요."); hint.setFrameOrigin(NSPoint(x: x + 6, y: y + 6)); pinned.addSubview(hint)
         } else {
             ownedOnly.setFrameOrigin(NSPoint(x: width - 12 - ownedOnly.frame.width, y: 4)); pinned.addSubview(ownedOnly)
             if all[part].title == "표시" { // its three kinds on a line of their own, under the parts
@@ -334,17 +412,18 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 }
             }
         }
-        pinned.frame = NSRect(x: 0, y: group == "closet" ? preview.frame.maxY + 4 : tools.frame.maxY, width: width, height: y + 34)
+        pinned.frame = NSRect(x: 0, y: group == "closet" || group == "friend" ? preview.frame.maxY + 4 : tools.frame.maxY, width: width, height: y + 34)
         scroll.frame = NSRect(x: 0, y: pinned.frame.maxY, width: width, height: max(1, height - 52 - pinned.frame.maxY))
     }
     private func buildCards(_ lists: [(part: Part, options: [Option])], headed: Bool) -> CGFloat {
-        let wide = group != "character", available = scroll.contentSize.width - 24
+        let available = scroll.contentSize.width - 24
         var y: CGFloat = 4
         func head(_ text: String) {
             let l = PixelTheme.label(text); l.setFrameOrigin(NSPoint(x: 16, y: y + 4)); body.addSubview(l); y += 28
         }
+        if lists.isEmpty && group != "closet" { head("조건에 맞는 상품이 없어요. 검색 조건을 초기화해 보세요.") }
         for (part, options) in lists {
-            let section = part.options.last!, kind = Self.slot(section.key), compact = kind == "fabric" || kind == "bottomDye"
+            let section = part.options.last!, kind = Self.slot(section.key), compact = kind == "fabric" || kind == "bottomDye", wide = Self.productGroup(kind) != "character"
             if kind == "cup" { head("과목을 바꾸면 기본·보유 음료가 랜덤으로 나와요.") }
             if headed { head(part.title) }
             let least: CGFloat = compact ? 78 : wide ? 122 : 100, columns = max(1, Int((available + 6) / (least + 6)))
@@ -353,7 +432,14 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % columns) * (size.width + 6), y: y + CGFloat(i / columns) * (size.height + 6), width: size.width, height: size.height))
                 cell.wide = wide; cell.compact = compact; cell.caption = o.title
                 cell.make = { [weak self] in self?.thumb(o, section) ?? NSImage() }
-                cell.run = { [weak self] in self?.detail = Self.slot(o.key ?? section.key); o.apply(); self?.rebuild(keep: kind) }
+                cell.run = { [weak self] in
+                    guard let self else { return }
+                    if let k = o.key, self.included().contains(k), !LookShop.owned().contains(k),
+                       PixelAlert.ask(o.title, "현재 테마에서는 무료로 사용할 수 있어요. 다른 테마에서도 쓰도록 개별 상품을 담을까요?", ["★ \(LookShop.price(k))에 담기", "취소"]) != 0 { return }
+                    self.detail = Self.slot(o.key ?? section.key)
+                    if self.browsing && self.global.state == .on { self.combined = true }
+                    o.apply(); self.rebuild(keep: kind)
+                }
                 body.addSubview(cell); cards.append((cell, o, section))
             }
             y += CGFloat((options.count + columns - 1) / columns) * (size.height + 6) + 4
@@ -364,11 +450,16 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     // ---- Trying on: a theme, a friend's clothes, the cart, renting and selling (Windows: Wardrobe.cs) ----
     private func trySet(_ set: Int) {
         guard set > 0 else { PixelAlert.tell("먼저 테마를 골라 주세요."); return }
-        for c in Customization.categories {
-            let ids = c.art.compactMap { $0["id"] as? Int }.sorted()
-            if let id = ids.first(where: { Self.collections[c.key + String($0)] == set }) { custom.slots[c.key] = Customization.Choice(enabled: true, value: id) }
+        // A theme owns the room's default decorations: they are not put in the cart again (Windows: TrySet).
+        func wanted(_ c: Customization.Category) -> Int { c.values.first { $0 > 0 && Self.inSet(c.key + String($0), set) } ?? 0 }
+        if let c = Customization.categories.first(where: { $0.key == "theme" }), wanted(c) > 0 { custom.slots["theme"] = Customization.Choice(enabled: true, value: wanted(c)) }
+        let defaults = themeParts()
+        for c in Customization.categories where c.key != "theme" {
+            let id = wanted(c)
+            if id == 0 || c.group == "classroom" && (defaults[c.key] != nil || custom.slots[c.key]?.locked == true || custom.on(c.key) && custom.value(c.key) > 0) { continue }
+            custom.slots[c.key] = Customization.Choice(enabled: true, value: id)
         }
-        group = "classroom"; part = 0; rebuild()
+        group = "classroom"; part = 0; detail = "theme"; combined = true; global.state = .on; rebuild()
     }
     private func wear(_ look: Look) {
         let c = look.customization ?? Customization.legacy(look), theirs = Self.numbers(look)
@@ -393,18 +484,24 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let dialog = CartWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 405), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         dialog.title = "장바구니"; dialog.isReleasedWhenClosed = false; dialog.delegate = dialog; dialog.dressPixel()
         let page = PixelPage(frame: NSRect(x: 0, y: 0, width: 470, height: 405)); dialog.contentView = page
-        let label = PixelTheme.label(""), list = NSScrollView(frame: NSRect(x: 0, y: 46, width: 470, height: 305))
+        let label = PixelTheme.label("", wraps: true), list = NSScrollView(frame: NSRect(x: 0, y: 46, width: 470, height: 305))
         list.hasVerticalScroller = true; list.drawsBackground = false
-        label.frame = NSRect(x: 8, y: 14, width: 454, height: 22); page.addSubview(label); page.addSubview(list)
+        label.frame = NSRect(x: 8, y: 4, width: 454, height: 40); page.addSubview(label); page.addSubview(list)
         let done = ClosureButton("선택 완료", kind: .primary) { NSApp.stopModal() }
         done.keyEquivalent = "\r"; done.frame = NSRect(x: 12, y: 361, width: 446, height: 34); page.addSubview(done)
         func fill() {
-            let keys = unowned(), sum = keys.reduce(0) { $0 + LookShop.price($1) }, stars = AnimalShop.balance(minutes), look = read()
-            var words = keys.isEmpty ? "담은 물건이 없어요." : "누르면 빠져요  ·  \(keys.count)개 · 합계 ★ \(sum.formatted())  /  보유 ★ \(stars.formatted())"
-            if sum > stars { words += "  ·  ★ \((sum - stars).formatted()) 부족" }
+            let keys = unowned(), sum = keys.reduce(0) { $0 + LookShop.price($1) }, stars = AnimalShop.balance(minutes), look = read(), free = included()
+            let words = "\(keys.count)개 · 합계 ★ \(sum.formatted())\n보유 ★ \(stars.formatted())  →  " + (sum > stars ? "★ \((sum - stars).formatted()) 부족" : "구매 후 ★ \((stars - sum).formatted())")
             label.attributedStringValue = PetText.starred(words, font: PixelTheme.font(), color: PixelTheme.ink, align: .center)
-            let cells = PixelPage(frame: NSRect(x: 0, y: 0, width: list.contentSize.width, height: max(list.contentSize.height, CGFloat((keys.count + 2) / 3) * 114 + 8)))
-            for (i, k) in keys.enumerated() {
+            let cells = PixelPage(frame: NSRect(x: 0, y: 0, width: list.contentSize.width, height: max(list.contentSize.height, CGFloat((free.count + keys.count + 2) / 3) * 114 + 8)))
+            for (i, k) in free.enumerated() { // free with the theme, shown so the total is clear
+                let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % 3) * 146, y: 4 + CGFloat(i / 3) * 114, width: 140, height: 108))
+                cell.caption = Wardrobe.title(k); cell.note = "테마에 포함"; cell.worn = true
+                if let item = GiftBox.items[k] { cell.image = GiftWindow.picture(item, look) }
+                cells.addSubview(cell)
+            }
+            for (j, k) in keys.enumerated() {
+                let i = j + free.count
                 let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % 3) * 146, y: 4 + CGFloat(i / 3) * 114, width: 140, height: 108))
                 cell.caption = Wardrobe.title(k); cell.note = AnimalShop.star + LookShop.price(k).formatted(); cell.cross = true
                 if let item = GiftBox.items[k] { cell.image = GiftWindow.picture(item, look) }
@@ -479,12 +576,17 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 let fields = outfit.components(separatedBy: ":").last!.components(separatedBy: ",")
                 let filled = fields.count >= 15 && fields.prefix(15).allSatisfy { Int($0) != nil }
                 let title = filled ? outfit.components(separatedBy: ":")[0] : nil
-                let cell = LookCell(frame: NSRect(x: 12, y: y, width: 118, height: 108)); cell.caption = title ?? "빈 칸"; cell.note = filled ? "입어 보기" : "새 코디 저장"
+                let cell = LookCell(frame: NSRect(x: 12, y: y, width: 164, height: 166)); cell.caption = title ?? "빈 칸"; cell.note = filled ? "입어 보기" : "새 코디 저장"
                 let wearIt: () -> Void = { [weak self] in self?.load(fields); self?.rebuild(keep: "") }
                 let save: () -> Void = { [weak self] in self?.saveOutfit(i, title, rename: false) }
                 if filled {
-                    let keep = (custom.copy(), values, ribbon); load(fields); let look = read(); (custom, values, ribbon) = keep
-                    cell.image = NSImage(size: LookCell.picture, flipped: true) { r in Self.drawPortrait(r, look, ""); return true }
+                    let keep = (custom.copy(), values, ribbon); load(fields); let look = read()
+                    // The outfit I have on now says so (Windows: the same check).
+                    let wearing = keep.1 == values && keep.2 == ribbon && Customization.categories.filter { $0.group == "character" }.allSatisfy { c in
+                        keep.0.on(c.key) == custom.on(c.key) && (!custom.on(c.key) || keep.0.value(c.key) == custom.value(c.key)) }
+                    (custom, values, ribbon) = keep
+                    cell.image = NSImage(size: NSSize(width: 142, height: 112), flipped: true) { r in Self.drawPortrait(r, look, ""); return true }
+                    cell.worn = wearing; if wearing { cell.note = "✓ 착용 중" }
                 }
                 cell.run = filled ? wearIt : save; body.addSubview(cell)
                 var buttons: [ClosureButton] = []
@@ -494,8 +596,8 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 }
                 buttons.append(ClosureButton(filled ? "덮어쓰기" : "현재 코디 저장", save))
                 var x = cell.frame.maxX + 12
-                for b in buttons { b.setFrameOrigin(NSPoint(x: x, y: y + 38)); body.addSubview(b); x += b.frame.width + 8 }
-                y += 116
+                for b in buttons { b.setFrameOrigin(NSPoint(x: x, y: y + 66)); body.addSubview(b); x += b.frame.width + 8 }
+                y += 176
             }
             let more = ClosureButton("+ 한 칸 추가  ★500") { [weak self] in
                 guard let self, PixelAlert.ask("내 옷장", "★ 500에 옷장 한 칸을 추가할까요?", ["구매", "취소"]) == 0 else { return }
@@ -536,10 +638,10 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
 
     /// One desk with its sitter (columns 0..59, rows 0..40 of the drawing, a tall hat included), or the room.
     private func scene(_ size: NSSize, _ look: Look, scale: CGFloat, room: Bool, seated: Bool = false, back: NSColor = AppearanceWindow.paper) -> NSImage {
-        let c = look.customization ?? Customization.legacy(look), laptop = Settings.get("laptop") == "1", classroom = self.classroom
+        let c = look.customization ?? Customization.legacy(look), laptop = Settings.get("laptop") == "1", classroom = self.classroom, view = previewView
         return NSImage(size: size, flipped: true) { rect in
             back.setFill(); rect.fill()
-            if room { classroom.drawClassroomPreview(look, in: rect.insetBy(dx: 4, dy: 4)); return true }
+            if room { classroom.drawClassroomPreview(look, in: rect.insetBy(dx: 4, dy: 4), view: view); return true }
             let x = ((size.width - 60 * scale) / 2).rounded(.down), y = ((size.height - 41 * scale) / 2).rounded(.down)
             if c.on("lamp") { Sprites.drawLampGlow(left: x, top: y, scale: scale, lamp: c.value("lamp")) }
             if seated { Sprites.draw(.writeA,look,left:x,top:y,scale:scale,decor:Sprites.Decor(drink:.mug,laptop:laptop,seed:7,lit:true,clock:Sprites.sheetClock,still:true)) }
@@ -550,7 +652,19 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     private func drawPreview() {
         let size = preview.frame.size
-        guard group == "character" || group == "closet" else {
+        if combined && group != "closet" && group != "friend" { // a set: the character, the room and the desk at once
+            let look = read(), quarter = (size.width / 4).rounded(.down), classroom = self.classroom, view = previewView
+            let seated = scene(NSSize(width: quarter, height: size.height), look, scale: max(1, min(quarter / 60, size.height / 41).rounded(.down)), room: false, seated: true)
+            preview.image = NSImage(size: size, flipped: true) { rect in
+                Self.paper.setFill(); rect.fill()
+                Self.drawPortrait(NSRect(x: 0, y: 0, width: quarter, height: size.height), look, "")
+                classroom.drawClassroomPreview(look, in: NSRect(x: quarter, y: 2, width: quarter * 2, height: size.height - 4), view: view, seated: true)
+                seated.draw(in: NSRect(x: quarter * 3, y: 0, width: quarter, height: size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+                return true
+            }
+            return
+        }
+        guard group == "character" || group == "closet" || group == "friend" else {
             let scale = max(2, min(((size.width - 16) / 60).rounded(.down), ((size.height - 8) / 41).rounded(.down)))
             preview.image = scene(size, read(), scale: scale, room: group == "classroom"); return
         }
@@ -644,7 +758,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     /// The choice tried on in a small picture: the character's head and body, the desk, or the room.
     private func thumb(_ o: Option, _ section: Option) -> NSImage {
-        let wide = group == "desk" || group == "classroom", size = wide ? LookCell.widePicture : LookCell.picture
+        let made = Self.productGroup(Self.slot(o.key ?? section.key)), wide = made != "character", size = wide ? LookCell.widePicture : LookCell.picture
         if let key = o.key, key.hasPrefix("view"), let view = Int(key.dropFirst(4)) {
             return NSImage(size: size, flipped: true) { _ in Sprites.drawWindow(Int(size.width), Int(size.height), sky: 2, season: 1, left: 0, top: 0, scale: 1, scene: view); return true }
         }
@@ -668,8 +782,8 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 return true
             }
         }
-        if group == "classroom" { return roomPart(size, slot) }
-        if group == "desk" { return scene(size, look, scale: 1, room: false, back: .clear) }
+        if made == "classroom" { return roomPart(size, slot) }
+        if made == "desk" { return scene(size, look, scale: 1, room: false, back: .clear) }
         let bare = previewLook(slot)
         return NSImage(size: size, flipped: true) { rect in Self.drawPortrait(rect, bare, slot == "aura" ? "hair" : slot, faceOnly: slot == "skin"); return true }
     }
@@ -700,6 +814,10 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     func testApplyNow() { apply() }
     func testOwned(_ on: Bool) { ownedOnly.state = on ? .on : .off; rebuild() }
     func testTheme(_ set: Int) { trySet(set) }
+    var testUnowned: [String] { self.unowned() }
+    var testIncluded: [String] { included() }
+    func testWearFriend() { if let peer = friend { wear(peer); rebuild() } }
+    func testCart() -> NSWindow { cartWindow() }
     static func choose(_ classroom: PetWindow, minutes: Int = 0, friend: Look? = nil) -> Look? {
         let window = AppearanceWindow(classroom.look, classroom: classroom, minutes: minutes, friend: friend)
         NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: window); window.orderOut(nil)

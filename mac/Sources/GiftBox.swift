@@ -74,12 +74,13 @@ final class GiftBox {
             return name + "  ·  " + group.compactMap { Self.items[$0]?.title }.joined(separator:", ")
         }
         let have = Self.have(), added = keys.filter { !have.contains($0) }
-        let paid = max(Self.paid,Self.total(sent)), refresh = paid != Self.paid || !added.isEmpty
+        let paid = max(Self.paid,Self.total(sent))
+        var refresh = paid != Self.paid || !added.isEmpty
         let own = LookShop.merge(Settings.get("lookOwn"),added.filter(Self.lookGift).map { "~"+$0 }.joined(separator:","))
         var pets=Set(Settings.get("petGifts").split(separator:",").map(String.init)), tickets=Set(Settings.get("tickets").split(separator:",").map(String.init))
         var passes=Extras.map(Settings.get("passes"))
         for k in added { if k.hasPrefix("pet_") {pets.insert(String(k.dropFirst(4)))} else if k.hasPrefix("fx"){tickets.insert(k)} else if k=="garden1"{passes["terrace"]=0} }
-        do { try Settings.setMany(("giftSpent",String(paid)),("lookOwn",own),("petGifts",pets.sorted().joined(separator:",")),("tickets",tickets.sorted().joined(separator:",")),("passes",Extras.pack(passes))) }
+        do { if try Delivery.recover(tree["deliveries"] as? [String:Any] ?? [:]) { refresh = true }; try Settings.setMany(("giftSpent",String(paid)),("lookOwn",own),("petGifts",pets.sorted().joined(separator:",")),("tickets",tickets.sorted().joined(separator:",")),("passes",Extras.pack(passes))) }
         catch { ready = false; return }
         if !pending.isEmpty && sent.values.contains(where:{ $0.values.contains(pending) }) { Self.held = 0 }
         let award = tree["play1213"] as? String ?? "", newAward = award != playAward

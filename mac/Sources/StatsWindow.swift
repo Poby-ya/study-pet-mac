@@ -62,7 +62,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         let prior = calendar.date(byAdding:.day,value:-7,to:week)!
         let sameDay = calendar.date(byAdding:.day,value:-7,to:until)!
         let delta = Int((Records.minutes(daily,from:week,to:until) - Records.minutes(daily,from:prior,to:sameDay)).rounded())
-        header.comparison = delta == 0 ? "지난주와 같음" : "지난주보다 " + (delta > 0 ? "+" : "−") + Records.duration(Double(abs(delta)))
+        header.comparison = delta == 0 ? "지난주 같은 요일까지 ±0분" : "지난주 같은 요일까지 " + (delta > 0 ? "+" : "−") + Records.duration(Double(abs(delta)))
         header.frame = NSRect(x: 12, y: 10, width: size.width - 24, height: 70)
         header.autoresizingMask = [.width, .maxYMargin]
         content.addSubview(header)
@@ -327,7 +327,7 @@ private final class Board: NSView {
             let x = CGFloat(i) * cell
             drawLine(name, font: PixelTheme.font(), color: StatsWindow.chalkFaint, in: NSRect(x: x, y: 10, width: cell, height: 18))
             drawLine(value, font: PixelTheme.font(18), color: StatsWindow.chalk, in: NSRect(x: x, y: i == 1 ? 24 : 32, width: cell, height: 26))
-            if i == 1 { drawLine(comparison,font:PixelTheme.smallFont(),color:StatsWindow.chalkFaint,in:NSRect(x:x,y:49,width:cell,height:16)) }
+            if i == 1 { drawLine(comparison,font:PixelTheme.font(11),color:StatsWindow.chalkFaint,in:NSRect(x:x-cell*0.3,y:49,width:cell*1.6,height:16)) } // wider than its cell (Windows: the same)
             if value.hasSuffix("일째") { // a pixel flame beside the streak
                 let left = (x + cell / 2 + textWidth(value, PixelTheme.font(18)) / 2 + 4).rounded()
                 for (r, row) in ["..o...", "..oo..", ".oyo..", ".oyyo.", "oyyyo.", "oyyyo.", ".ooo.."].enumerated() {

@@ -15,9 +15,20 @@ enum Extras {
     /// One profile value from two devices: receipts and prints keep the larger count, lists keep every entry, the rest is the newer one.
     static func join(_ field:String,_ old:String,_ now:String) -> String {
         if ["passes","expenses","costs","petCosts","album","ledger"].contains(field) { return merge(old,now) }
+        // The later picnic and the longer-lasting scent or aura win; a finished picnic stays in the album, so an old one never comes back.
+        func last(_ s:String,_ n:Int) -> Int64 { let f=s.split(separator:":",omittingEmptySubsequences:false); return f.count==n ? Int64(f[n-1]) ?? -1 : -1 }
+        if field == "tour" { return last(old,4)>last(now,4) ? old : now }
+        if field == "scent" || field == "aura" { return last(old,2)>last(now,2) ? old : now }
+        if field == "arcadeStats" { return old.isEmpty ? now : now.isEmpty ? old : stats(old,now) }
         guard ["tickets","usedTickets","petGifts"].contains(field) else { return now }
         var seen=Set<String>()
         return (old.split(separator:",")+now.split(separator:",")).map(String.init).filter { seen.insert($0).inserted }.joined(separator:",")
+    }
+    /// Game records from two devices: today's counts from the later day, the best level of each game, every stamp on the map.
+    static func stats(_ a:String,_ b:String) -> String {
+        func ints(_ s:String) -> [Int] { var r=[Int](repeating:0,count:20); for (i,f) in s.split(separator:",",omittingEmptySubsequences:false).prefix(20).enumerated() { r[i]=Int(f) ?? 0 }; return r }
+        let x=ints(a), y=ints(b), day=x[0]>y[0] ? x : y
+        return (0..<20).map { i in String(i==0 ? day[0] : i<4 ? (x[0]==y[0] ? max(x[i],y[i]) : day[i]) : i<12 ? max(x[i],y[i]) : x[i]|y[i]) }.joined(separator:",")
     }
     /// What each kind of trade came to, for the star book alone (the balance never reads it): "device-kind:stars".
     static func log(_ kind:String,_ stars:Int) {
@@ -26,7 +37,7 @@ enum Extras {
         try? Settings.setMany(("ledger",pack(m)),("shopDevice",id))
     }
     static func logged(_ kind:String) -> Int { map(get("ledger")).filter { $0.key.hasSuffix("-"+kind) }.values.reduce(0,+) }
-    private static func device() -> String {
+    static func device() -> String {
         let id=get("shopDevice")
         return id.isEmpty ? String(UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased().prefix(16)) : id
     }

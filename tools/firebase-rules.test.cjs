@@ -212,6 +212,16 @@ test('multi-room access, shared presence, private approvals and owner boundaries
     await assertFails(set(ref(guest, `rooms/${first}/members/guest`), { ...status, desk: 1 }));
     const poke = { from: 'guest', name: '친구', look: 'girl', message: '같이 공부하자 !', at: serverTimestamp() };
     await assertSucceeds(set(ref(guest, `rooms/${second}/pokes/host`), poke));
+    const device = 'deaf001234567890', receipt = `giftBoxes/guest/deliveries/${device}`, target = `rooms/${second}/pokes/host`;
+    const delivery = (kind,total) => ({...poke,paid:{kind,device,total}});
+    await assertFails(set(ref(guest,target),delivery('c1',50)));
+    await assertSucceeds(update(ref(guest),{[target]:delivery('c1',50),[receipt]:50}));
+    await assertFails(update(ref(guest),{[target]:delivery('c1',50),[receipt]:50}));
+    await assertFails(update(ref(guest),{[target]:delivery('f5',60),[receipt]:60}));
+    await assertFails(update(ref(guest),{[`rooms/${second}/pokes/outsider`]:delivery('f3',60),[receipt]:60}));
+    assert.equal((await get(ref(guest,receipt))).val(),50);
+    await assertSucceeds(update(ref(guest),{[target]:delivery('f4',60),[receipt]:60}));
+    await assertFails(set(ref(host,receipt),70));
     await assertFails(set(ref(guest, `rooms/${second}/pokes/outsider`), poke));
     await assertFails(set(ref(guest, `rooms/${second}/pokes/host`), null));
     await assertSucceeds(set(ref(host, `rooms/${second}/pokes/host`), null));

@@ -36,25 +36,6 @@ jobs:
         run: |
           arch -x86_64 /usr/bin/true || softwareupdate --install-rosetta --agree-to-license
           arch -x86_64 mac/build/StudyPet.app/Contents/MacOS/StudyPet --selftest "$PWD/selftest-intel"
-      - name: Compare CPU with the last release
-        continue-on-error: true # a measurement, not a check
-        run: |
-          git fetch -q --depth 1 origin b4230924cd4f4ac929c0906a59d6e0b24b786588 # v0.18.1
-          mkdir -p bench/old bench/new
-          git archive FETCH_HEAD mac/Sources Shared | tar -x -C bench/old
-          cp -R mac Shared bench/new/
-          for v in old new; do
-            [ $v = new ] && flag="-D LAYERED" || flag=""
-            cp mac/bench.swift bench/$v/mac/Sources/Bench.swift
-            sed -i '' 's/^let arguments = CommandLine.arguments$/&; if arguments.count > 1 \&\& arguments[1] == "--bench" { exit(Bench.run()) }/' bench/$v/mac/Sources/main.swift
-            cp -R mac/build/StudyPet.app bench/$v/
-            cp bench/$v/Shared/customization.json bench/$v/StudyPet.app/Contents/Resources/
-            swiftc $flag -j 3 -O -swift-version 5 -target arm64-apple-macos13.0 -o bench/$v/StudyPet.app/Contents/MacOS/StudyPet bench/$v/mac/Sources/*.swift
-            codesign --force --sign - bench/$v/StudyPet.app
-          done
-          for v in old new old new; do echo "== $v"; bench/$v/StudyPet.app/Contents/MacOS/StudyPet --bench "$PWD/selftest/bench-$v.png"; done | tee selftest/bench.txt
-          for v in old new old new; do echo "== live $v"; bench/$v/StudyPet.app/Contents/MacOS/StudyPet --bench "$PWD/selftest/live-$v.png" --live; done | tee -a selftest/bench.txt
-          bench/new/StudyPet.app/Contents/MacOS/StudyPet --bench > /dev/null & sleep 2; sample $! 8 -file selftest/sample.txt > /dev/null; wait
       - name: Install and update the local build
         run: |
           python3 -m http.server 18798 --bind 127.0.0.1 --directory mac/build > install-http.log 2>&1 &

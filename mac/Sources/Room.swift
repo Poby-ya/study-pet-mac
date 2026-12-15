@@ -34,6 +34,7 @@ struct Poke {
     var extra = ""
     var style = ""
     var at: Int64 = 0
+    var delivery = "", receipt = ""
     var missed = false // it was waiting when we connected: sent while the app was off
     var look: Look { Look.parse(style, girl: girl).withExtras(extra) }
 }
@@ -697,7 +698,8 @@ final class Room: @unchecked Sendable {
         return toPoke(p)
     }
     private static func toPoke(_ p: [String: Any]) -> Poke {
-        Poke(from: str(p, "from"), name: str(p, "name"), message: str(p, "message"), girl: str(p, "look") == "girl", style: str(p, "style"), at: num(p, "at"))
+        let paid = p["paid"] as? [String:Any] ?? [:]
+        return Poke(from: str(p, "from"), name: str(p, "name"), message: str(p, "message"), girl: str(p, "look") == "girl", style: str(p, "style"), at: num(p, "at"), delivery: str(paid,"kind"), receipt: str(paid,"device")+"-"+String(num(paid,"total")))
     }
 
     // Other people's data: nothing read back is trusted to have the right type or size.

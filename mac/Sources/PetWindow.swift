@@ -108,7 +108,7 @@ final class PetWindow: NSPanel {
     private var fading = false
     private var visitTick = -1.0 // four units per second, with fractional travel
     private var visitLook = Look(girl: false, 0, 0, 0, 0, 0, 0)
-    private var visitText = ""
+    private var visitText = "", visitFood = ""
     private var onArrival: (() -> Void)? // what happens once the visitor reaches the desk
     private var visitRetort = "", outgoingRetort = "" // the answer to a cheer from someone not studying
     private var visitSeat = -1 // the desk (cell) they come from; -1 from outside
@@ -427,7 +427,7 @@ final class PetWindow: NSPanel {
     /// A friend comes round behind my desk and taps my pet on the shoulder, saying `text`.
     /// If my pet isn't out, the friend turns up at my empty desk, waves, and leaves again.
     /// `seat` is the cell of the desk they come from, -1 from outside.
-    func visit(_ friend: Look, text: String, seat: Int, arrived: (() -> Void)? = nil, retort: String = "", thrown: Bool = false) {
+    func visit(_ friend: Look, text: String, seat: Int, arrived: (() -> Void)? = nil, retort: String = "", thrown: Bool = false, food: String = "") {
         visitThrown = thrown
         returnAt = -1 // a new visit comes first
         if minimized { arrived?(); return }
@@ -436,7 +436,7 @@ final class PetWindow: NSPanel {
         onArrival = arrived
         arrivalTick = -1 // a visit comes first
         visitLook = friend
-        visitText = text
+        visitText = text; visitFood = food
         visitRetort = retort
         visitSeat = seat
         visitTick = 0
@@ -479,7 +479,7 @@ final class PetWindow: NSPanel {
     }
 
     /// A visitor has reached my desk: a snack gets eaten.
-    private func visitorArrived() { if FriendInteractions.isSnack(visitText) && mood == .studying { play("munch") } }
+    private func visitorArrived() { if (!visitFood.isEmpty || FriendInteractions.isSnack(visitText)) && mood == .studying { play("munch") } }
     /// My pet has reached a seatmate's desk with a snack: they eat it.
     private func arrivedAtFriend() {
         guard outgoingSeat >= 0 else { return }
@@ -497,7 +497,7 @@ final class PetWindow: NSPanel {
     }
 
     /// `seat`: the cell of their desk, -1 when they aren't at one on screen (my pet walks off the edge).
-    func goVisit(_ name: String, message: String, seat: Int, retort: String = "", thrown: Bool = false) {
+    func goVisit(_ name: String, message: String, seat: Int, retort: String = "", thrown: Bool = false, food: String = "") {
         outgoingThrown = thrown
         returnAt = -1
         if minimized { return }
@@ -523,7 +523,7 @@ final class PetWindow: NSPanel {
         if atMood == .leaving {departureLook=look;departureLaptop=laptop}
         visitTick = atVisitTick
         visitLook = friend
-        visitText = friendText
+        visitText = friendText; visitFood = ""
         visitSeat = incomingDirection
         outgoingTick = atOutgoingTick; outgoingSeat = outgoingDirection; outgoingText = "민지에게\n화이팅 !"
         fitDesks()
@@ -771,7 +771,7 @@ final class PetWindow: NSPanel {
             let inRow = (0..<Self.maxCells).filter { seatNow[$0] != nil && cellRow[$0] == row }
             // Whoever walks along this row goes behind its desks.
             if mine && visiting && !passingIn { drawVisitor(visitLook, pose: walking ? .walk : cheering && !FriendInteractions.noFlames(visitText) ? .cheer : tapping ? .reach : .wave, x: visitorX,
-                                     hop: hop(visitTick, fromSeat: visitSeat >= 0), mirror: visitRight != (visitTick > Travel.leave), carried: visitTick < Travel.arrive || visitTick > Travel.leave || FriendInteractions.wakeLevel(visitText) >= 2 ? FriendInteractions.carriedArt(visitText, back: visitTick > Travel.leave) : "", held: !walking && FriendInteractions.wakeLevel(visitText) >= 2) }
+                                     hop: hop(visitTick, fromSeat: visitSeat >= 0), mirror: visitRight != (visitTick > Travel.leave), carried: !visitFood.isEmpty && visitTick < Travel.arrive ? visitFood : visitTick < Travel.arrive || visitTick > Travel.leave || FriendInteractions.wakeLevel(visitText) >= 2 ? FriendInteractions.carriedArt(visitText, back: visitTick > Travel.leave) : "", held: !walking && FriendInteractions.wakeLevel(visitText) >= 2) }
             // Wave with the far hand: the near one would be behind the friend I'm visiting.
             if row == outRow && outgoing && !passingOut { drawVisitor(look, pose: Travel.walking(outgoingTick) ? .walk : patting ? .reach : outgoingText.contains("일어나") || outgoingText.contains("같이 공부") || FriendInteractions.noFlames(outgoingText) ? .wave : .cheer, x: outX,
                                      hop: hop(outgoingTick, fromSeat: true), mirror: (destination < myX) != (outgoingTick > Travel.leave), leftHand: true, carried: outgoingTick < Travel.arrive || outgoingTick > Travel.leave || FriendInteractions.wakeLevel(outgoingText) >= 2 ? FriendInteractions.carriedArt(outgoingText, back: outgoingTick > Travel.leave) : "", held: !Travel.walking(outgoingTick) && FriendInteractions.wakeLevel(outgoingText) >= 2) }
@@ -1510,16 +1510,16 @@ final class PetWindow: NSPanel {
 
     /// The classroom behind the desks: a wall with a chalkboard (one line per person, so it
     /// grows), wainscoting and a wooden floor, all on one rounded card.
-    func drawClassroomPreview(_ wearing: Look, in bounds: NSRect) {
+    func drawClassroomPreview(_ wearing: Look, in bounds: NSRect, view: Int? = nil, seated: Bool = false) {
         let (title, lines) = board() ?? ("공부 친구", [])
         let now = clock()
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         drawClassroom(title, lines, withClock: true, sky: Self.skyAt(now), season: Self.seasonNow(now),
-                      scene: windowScene, drift: Int(now.timeIntervalSince1970 / 6) % 100000, wearing: wearing, into: bounds)
+                      scene: view ?? windowScene, drift: Int(now.timeIntervalSince1970 / 6) % 100000, wearing: wearing, into: bounds, seated: seated)
     }
 
-    private func drawClassroom(_ title: String, _ lines: [String], withClock: Bool, sky: Int, season: Int, scene: Int, drift: Int, wearing: Look? = nil, into bounds: NSRect? = nil) {
+    private func drawClassroom(_ title: String, _ lines: [String], withClock: Bool, sky: Int, season: Int, scene: Int, drift: Int, wearing: Look? = nil, into bounds: NSRect? = nil, seated: Bool = false) {
         var look = wearing ?? self.look
         if let source = look.customization, let defaults = source.worn("theme")?["defaults"] as? [String:Int] {
             let copy = source.copy()
@@ -1550,6 +1550,29 @@ final class PetWindow: NSPanel {
         cardPath.addClip()
         // Wainscoting under a lit rail, its panels marked off every twelve pixels.
         let railTop = floorY + 20 * scale
+        let theme = look.customization?.worn("theme")
+        if let motif = theme?["motif"] as? Int {
+            (themed("shade") ?? PetWindow.wainscotShade).withAlphaComponent(0.17).setFill()
+            var y=boardSpace
+            while y<railTop {
+                var x=card.minX
+                while x<card.maxX {
+                    func mark(_ dx:CGFloat,_ dy:CGFloat,_ w:CGFloat,_ h:CGFloat) {
+                        NSRect(x:x+dx*scale,y:y+dy*scale,width:w*scale,height:h*scale).fill(using:.sourceOver)
+                    }
+                    switch motif {
+                    case 1: mark(0,0,1,12);mark(0,0,12,1)
+                    case 2: mark(0,0,12,1);mark(0,6,12,1);mark(3,0,1,6);mark(9,6,1,6)
+                    case 3: mark(2,3,5,1);mark(4,1,1,5);mark(10,9,1,1)
+                    case 4: mark(2,2,2,2);mark(8,8,2,2)
+                    case 5: mark(4,0,1,12);mark(6,0,1,12)
+                    default: mark(1,4,5,1);mark(6,5,6,1);mark(0,5,1,1)
+                    }
+                    x += 12*scale
+                }
+                y += 12*scale
+            }
+        }
         (themed("wainscot") ?? PetWindow.wainscot).setFill()
         NSRect(x: card.minX, y: railTop, width: card.width, height: card.height).fill()
         (themed("rail") ?? PetWindow.wainscotRail).setFill()
@@ -1564,13 +1587,23 @@ final class PetWindow: NSPanel {
         Sprites.color([0x181c3a,0xffd092,0xffffe1,0xff8a5d][sky]).withAlphaComponent([0.376,0.165,0.047,0.224][sky]).setFill()
         card.fill(using: .sourceOver)
         Sprites.color(0xfff7d8).withAlphaComponent(sky == 0 ? 0.047 : 0.11).setFill()
-        for i in 0..<3 {
-            let x = card.minX + card.width * (0.25 + CGFloat(i) * 0.16)
-            NSRect(x:x, y:railTop, width:card.width * 0.105, height:card.maxY - railTop).fill()
+        let count = theme?["beams"] as? Int ?? 3
+        for i in 0..<count {
+            let x = card.minX + card.width * (0.23 + CGFloat(i) * 0.54 / CGFloat(count))
+            let w = card.width * 0.35 / CGFloat(count)
+            let skew = card.width * (sky == 1 ? 0.08 : sky == 3 ? -0.08 : 0)
+            let ray=NSBezierPath()
+            ray.move(to:NSPoint(x:x,y:railTop));ray.line(to:NSPoint(x:x+w,y:railTop))
+            ray.line(to:NSPoint(x:x+w+skew,y:card.maxY));ray.line(to:NSPoint(x:x+skew,y:card.maxY))
+            ray.close();ray.fill()
         }
         let leftBottom = drawWindow(sky: sky, season: season, scene: scene, drift: drift, look: look)
         if bounds == nil { liveLeftHangingBottom = leftBottom }
         if withClock { drawWallClock(clock(), look, leftBottom:leftBottom) }
+        if seated {
+            let decor=Sprites.Decor(drink:.mug,laptop:Settings.get("laptop")=="1",seed:7,lit:true,clock:Sprites.sheetClock,still:true)
+            Sprites.draw(.writeA,look,left:card.midX-30*scale,top:floorY,scale:scale,decor:decor)
+        }
         NSGraphicsContext.restoreGraphicsState()
         cardPath.lineWidth = 1
         Sprites.color(0xC9B89A).setStroke()
@@ -1661,7 +1694,7 @@ final class PetWindow: NSPanel {
     }
     private func drawWindow(sky: Int, season: Int, scene: Int, drift: Int, look: Look) -> CGFloat {
         guard let glass = windowRect() else { return 0 }
-        Sprites.drawWindow(Int(glass.width / scale), Int(glass.height / scale), sky: sky, season: season, left: glass.minX, top: glass.minY, scale: scale, scene: scene, drift: drift, frame: windowFrame)
+        Sprites.drawWindow(Int(glass.width / scale), Int(glass.height / scale), sky: sky, season: season, left: glass.minX, top: glass.minY, scale: scale, scene: scene, drift: drift, frame: frameFor(look,scene))
         if weatherIndex == 1 && scene != 9 { Sprites.color(0xb8cde2).withAlphaComponent(0.19).setFill(); glass.insetBy(dx: 2*scale,dy: 2*scale).fill() }
         Sprites.drawMonthDecor(Int(glass.width / scale), sky: sky, season: season, month: Calendar.current.component(.month, from: clock()), left: glass.minX, top: glass.minY, scale: scale)
         return look.customization?.drawWindowDecor(look, glass, pixel: scale) ?? 0
@@ -1685,7 +1718,8 @@ final class PetWindow: NSPanel {
         }
         return sceneIndex
     }
-    var windowFrame: Int { windowScene % Sprites.windowFrames }
+    private func frameFor(_ wearing:Look,_ view:Int) -> Int { wearing.customization?.worn("theme")?["frame"] as? Int ?? view % Sprites.windowFrames }
+    var windowFrame: Int { frameFor(look,windowScene) }
 
     // ---- Mouse ----------------------------------------------------------------------
 

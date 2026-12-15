@@ -82,18 +82,45 @@ enum StarBook {
         let spent = Extras.map(Extras.get("expenses"))
         func used(_ kind: String) -> Int { spent.filter { $0.key.hasSuffix("-" + kind) }.values.reduce(0, +) }
         let pets = max(0, AnimalShop.spent(Array(AnimalShop.owned()), AnimalShop.treats()) - AnimalShop.start().spentBefore) - AnimalShop.petAdjustment()
-        let gains = l("game") + l("homework") + l("draw") + l("betwin") + l("rentback"), losses = l("betloss") + l("rent") + l("outfit") + l("sell")
+        let gains = l("game") + l("homework") + l("draw") + l("betwin") + l("rentback"), losses = l("betloss") + l("betstake") + l("betcard") + l("rent") + l("outfit") + l("sell")
         var out: [(title: String, stars: Int)] = [("공부", Extras.minutes), ("게임", l("game")), ("숙제", l("homework")), ("오늘의 뽑기", l("draw"))]
         out += [("가위바위보로 받은 별", l("betwin")), ("대여료 공제", l("rentback")), ("이전 놀이·환급", e.plus - gains)]
         out += [("캐릭터", -(looks["character"] ?? 0)), ("책상", -(looks["desk"] ?? 0)), ("교실", -(looks["classroom"] ?? 0)), ("펫·간식", -pets), ("친구 선물", -GiftBox.spent)]
-        out += [("음료·향·교실 연출", -used("drink") - used("scent") - used("aura")), ("펫 소풍", -used("outing")), ("한턱·특급 응원", -used("cheer"))]
-        out += [("필름·카드·게임 스킨·테라스", -Extras.map(Extras.get("passes")).values.reduce(0, +)), ("가위바위보에 건 별", -l("betloss")), ("의상 대여", -l("rent"))]
+        let temporary = ["drink":"특별 음료 · 이번 공부","scent":"책상 분위기 · 24시간","aura":"교실 연출 · 공부 60분","outing":"펫 소풍","cheer":"한턱·특급 응원"]
+        var rest = spent.values.reduce(0,+)
+        for key in temporary.keys.sorted() {
+            let amount = used(key)
+            out.append((temporary[key]!, -amount))
+            rest -= amount
+        }
+        out.append(("기타 일회 이용",-rest))
+        let passes = Extras.map(Extras.get("passes"))
+        rest = passes.values.reduce(0,+)
+        for (prefix,title) in [("film","필름"),("receipt","기록 카드"),("run","점프 스킨"),("map","펫 택배 특별판"),("terrace","펫 방 테라스")] {
+            let value = passes.filter { $0.key.hasPrefix(prefix) }.values.reduce(0,+)
+            out.append((title+" · 영구",-value))
+            rest -= value
+        }
+        out += [("기타 영구 소장",-rest),("가위바위보에 건 별",-l("betstake")),("가위바위보 카드값",-l("betcard"))]
+        out += [("이전 판돈·카드값",-l("betloss")),("의상 대여",-l("rent"))]
         out += [("되팔기 (구매가와의 차이)", -l("sell")), ("옷장 칸", -l("outfit")), ("이전 놀이·기타 차감", -(e.minus - losses))]
         return out
     }
+    static func recentNet(_ today: Date) -> Int {
+        let format = DateFormatter()
+        format.locale = Locale(identifier:"en_US_POSIX")
+        format.dateFormat = "yyyyMMdd"
+        let keys = Set((0..<7).compactMap { Calendar.current.date(byAdding:.day,value:-$0,to:today) }.map { format.string(from:$0) })
+        var net = 0
+        for row in Settings.get("animalBets").split(separator:"|") {
+            let fields = row.split(separator:":")
+            if fields.count == 5, keys.contains(String(fields[0])), let paid = Int(fields[2]), let cost = Int(fields[3]) { net += paid - cost }
+        }
+        return net
+    }
     static func window() -> NSWindow {
         let rows = Self.rows().filter { $0.stars != 0 }
-        let width: CGFloat = 392, content = 44 + 64 + 12 + CGFloat(rows.count) * 24, height = min(700, content + 72)
+        let width: CGFloat = 392, content = 44 + 64 + 12 + 56 + CGFloat(rows.count) * 24, height = min(700, content + 72)
         let window = StarBookWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "별 통장 · 공부 친구"; window.isReleasedWhenClosed = false; window.delegate = window; window.dressPixel()
         let page = PixelPage(frame: NSRect(x: 0, y: 0, width: width, height: height)); window.contentView = page
@@ -103,7 +130,11 @@ enum StarBook {
         place("현재 잔액  ★ \(PetText.grouped(AnimalShop.balance(Extras.minutes)))", NSRect(x: 0, y: 13, width: width, height: 22), PixelTheme.font(), PixelTheme.ink, .center, in: page)
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 44, width: width, height: height - 44 - 72)); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false
         let list = PixelPage(frame: NSRect(x: 0, y: 0, width: width, height: max(scroll.frame.height, content - 44))); scroll.documentView = list; page.addSubview(scroll)
-        var y: CGFloat = 0
+        let net = recentNet(Date()), netSign = net == 0 ? "" : net > 0 ? "+" : "−"
+        place("가위바위보 순손익", NSRect(x:18,y:9,width:200,height:20), PixelTheme.font(),PixelTheme.ink,.left,in:list)
+        place("★ \(netSign)\(PetText.grouped(abs(net)))", NSRect(x:200,y:9,width:width-218,height:20),PixelTheme.font(),Sprites.color(net < 0 ? 0xB0463A : 0x2F6E4C),.right,in:list)
+        place("오늘 포함 7일 · 이 기기",NSRect(x:18,y:35,width:300,height:18),PixelTheme.smallFont(15),PixelTheme.ink,.left,in:list)
+        var y: CGFloat = 56
         for plus in [true, false] {
             let side = rows.filter { ($0.stars > 0) == plus }, color = Sprites.color(plus ? 0x2F6E4C : 0xB0463A), sign = plus ? "+" : "−"
             place(plus ? "들어온 별" : "나간 별", NSRect(x: 18, y: y + 9, width: 200, height: 20), PixelTheme.font(), PixelTheme.ink, .left, in: list)

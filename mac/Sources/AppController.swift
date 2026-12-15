@@ -512,6 +512,7 @@ final class AppController: NSObject, NSMenuDelegate {
         publish()
         remindCompany()
         updateProps()
+        tripNotice()
         // Once, the first time the egg is there to see: what it is.
         if pet.eggShown && pet.isVisible && !pet.minimized && state == .studying && Settings.get("animalIntro") != "1" {
             safely("펫 안내 저장") { try Settings.set("animalIntro", "1") }
@@ -521,6 +522,16 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// My desk prop, kept on this device only: the timer's minutes, a plant that grows with all the hours
     /// recorded here (under 10, under 50, more), and a book for each subject studied today.
+    /// A picnic ends by itself once its hour is studied, and a special photo comes when it is earned, with a small note on a
+    /// desk already showing; nothing opens or pops up (Windows: TripNotice).
+    private func tripNotice() {
+        guard let a = AnimalShop.mine() else { return }
+        safely("소풍 사진 저장") {
+            let news = try PetTrips.collect(a, studiedMinutes, todayMinutes)
+            if !news.isEmpty && pet.isVisible && !pet.minimized { pet.showFeedback(news + "\n펫 방 ▸ 소풍·도감") }
+        }
+    }
+
     private func updateProps() {
         let all = (try? Records.load()) ?? []
         // Only the stretch still running: a pause already wrote the earlier ones to the file. Windows: UpdateProps.
@@ -1394,8 +1405,7 @@ final class AppController: NSObject, NSMenuDelegate {
     /// the face or the peek answers. For an hour after "1시간 동안 알림 끄기" on the peek, nothing pops up
     /// (I may be sharing my screen): only the red dot, and a visit to a desk already on screen.
     private func receivePoke(_ poke: Poke) {
-        if quitting { return }
-        takeCheer(poke)
+        if quitting || !Delivery.accept(poke) { return }
         if poke.message == FriendInteractions.updateNotice { updater.check() }
         let side = pet.cellOf(poke.from) // their desk, -1 when they aren't at one
         // The caller as they look in the room, hat and all; a name-only entry (never published) has no look of its own.
@@ -1424,7 +1434,7 @@ final class AppController: NSObject, NSMenuDelegate {
         var arrived: (() -> Void)?
         if FriendInteractions.isTreat(poke.message) && state != .off { arrived = { [weak self] in self?.pet.drink = FriendInteractions.treatDrink(poke.message); self?.publish() } }
         // Minimized it only hands over a treat; closed, the peek below calls me.
-        if pet.isVisible || pet.minimized { pet.visit(friendLook, text: text + late, seat: side, arrived: arrived, retort: retort(to: poke)) }
+        if pet.isVisible || pet.minimized { pet.visit(friendLook, text: text + late, seat: side, arrived: arrived, retort: retort(to: poke), food: Delivery.food(poke.delivery)) }
         if FriendInteractions.thankable(poke.message) {
             // Clicking the visitor, or the bubble left over my desk for ten seconds after, says thank you.
             thankable = poke; thankUntil = Date().addingTimeInterval(16)
@@ -1471,7 +1481,6 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func answerPoke() {
         guard let poke = waitingPoke, !quitting, !invitePromptOpen else { return }
         clearWaitingPoke()
-        takeCheer(poke)
         if poke.message == FriendInteractions.updateNotice { DispatchQueue.main.async { [weak self] in self?.showSettings() }; return }
         if FriendInteractions.isSeatInvite(poke.message) { DispatchQueue.main.async { [weak self] in self?.acceptSeat(poke) }; return }
         invitePromptOpen = true
@@ -2061,9 +2070,6 @@ extension AppController {
     /// What a paid cheer leaves on the friend's desk for an hour, told apart by its message alone (20 letters at most).
     private static let cheers = ["꽃다발을 보냈어요!", "합격 부적을 보냈어요!", "특별 간식 상자를 보냈어요!"]
     private static let feasts = ["붕어빵", "귤", "쿠키", "샌드위치"]
-    private func takeCheer(_ poke: Poke) {
-        if let i = Self.cheers.firstIndex(of: poke.message) { try? Settings.set("cheer", "\(i + 1):\(Wardrobe.now + 3600)") }
-    }
     @objc private func starLedger() { Self.showLedger() }
     static func showLedger() {
         let book = StarBook.window()
@@ -2089,22 +2095,27 @@ extension AppController {
         guard choices.indices.contains(pick) else { return }
         guard AnimalShop.balance(studiedMinutes) >= total else { PixelAlert.tell("별이 부족해요."); return }
         let message = id == nil ? choices[pick] + " 한턱 쏠게요!" : Self.cheers[pick]
+        let device = Extras.device(), counter = Delivery.next(device,total)
+        let paid:[String:Any] = ["kind":(id == nil ? "f":"c")+String(pick+1),"device":device,"total":counter]
         var patch = [String: Any](), channel: Room?
+        patch["giftBoxes/\(myId)/deliveries/\(device)"] = counter
         for m in targets {
             guard let c = room.channel(of: m.id) else { PixelAlert.tell("방 연결을 확인해 주세요."); return }
             channel = c
-            let sent: [String: Any] = ["from": myId, "name": nickname, "look": pet.look.girl ? "girl" : "boy", "style": pet.look.code, "message": message, "at": Room.serverTime]
+            let sent: [String: Any] = ["from": myId, "name": nickname, "look": pet.look.girl ? "girl" : "boy", "style": pet.look.code, "message": message, "paid":paid, "at": Room.serverTime]
             patch["rooms/\(c.channelId)/pokes/\(m.id)"] = sent
         }
         guard let channel else { return }
         Extras.held = total
         Task { @MainActor in
-            defer { Extras.held = 0 }
+            defer { Extras.held = 0; Delivery.pending = "" }
             do {
+                try Settings.set("shopDevice",device)
+                Delivery.pending = device+"-"+String(counter)
                 try await channel.patchTree(patch)
                 Extras.held = 0
-                if try Extras.spend("cheer", total) { self.pet.showFeedback("\(targets.count)명에게 보냈어요!") }
-                else { PixelAlert.tell("전송했지만 잔액이 바뀌어 결제하지 못했어요.") }
+                if try Delivery.recover([device:counter]) { Extras.changed?() }
+                self.pet.showFeedback("\(targets.count)명에게 보냈어요!")
             } catch { PixelAlert.tell("전송 또는 결제를 확인하지 못했어요.\n" + error.localizedDescription) }
         }
     }

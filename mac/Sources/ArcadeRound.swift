@@ -42,29 +42,33 @@ final class ArcadeStats {
     }
 }
 
-/// The things on the shelves in 이상한 교실 찾기: the desk's and the room's own designs, one kind to a place (Windows: SpotShelf).
-enum SpotShelf {
-    private static let places = ["wallLeft","board","wall","hangingPlant","lamp","bagShape","prop","cup","prop"]
+/// The fixtures in 이상한 교실 찾기: the desk's and the room's own designs, one kind to a place (Windows: SpotRoom).
+enum SpotRoom {
+    private static let places = ["wallLeft","board","wall","hangingPlant","lamp","bagShape","prop","cup","clock"]
     private static let arts: [[(id: Int, grid: [String])]] = places.map { key in
         Customization.categories.first { $0.key == key }!.art.compactMap { art in
             let grid = Customization.grid(art)
-            guard let id = art["id"] as? Int, let top = grid.first, grid.count <= 30, top.count <= 32 else { return nil }
+            guard let id = art["id"] as? Int, let top = grid.first, !top.isEmpty else { return nil }
             return (id,grid)
         }.sorted { $0.id < $1.id }
     }
     static func size(_ place: Int) -> Int { arts[place].count }
     /// What I have put up myself, -1 where there is nothing of mine.
+    static func slot(_ place: Int) -> String { places[place] }
+    static func id(_ place: Int,_ design: Int) -> Int { arts[place][design % arts[place].count].id }
     static func mine(_ c: Customization?) -> [Int] {
-        places.enumerated().map { i,key in
-            guard let c, c.worn(key) != nil, i != 8 else { return -1 }
-            return arts[i].firstIndex { $0.id == c.value(key) } ?? -1
+        let defaults = c?.worn("theme")?["defaults"] as? [String:Int]
+        return places.enumerated().map { i,key in
+            let id = c?.worn(key) != nil ? c!.value(key) : defaults?[key] ?? 0
+            return arts[i].firstIndex { $0.id == id } ?? -1
         }
     }
     /// A code is the design, plus 100 for its main colour changed or 200 for a small part's.
     static func grid(_ place: Int,_ code: Int) -> [String] {
         var grid = arts[place][code % 100].grid
         if places[place] == "bagShape" { grid = grid.map { $0.replacingOccurrences(of:"M",with:"z").replacingOccurrences(of:"H",with:"i") } }
-        if code < 100 { return grid }
+        if places[place] == "clock" { grid = grid.map { $0.replacingOccurrences(of:"h",with:"e") } }
+        if code < 100 || code >= 300 { return grid }
         var counts = [UInt8:Int]()
         for row in grid { for c in row.utf8 where c != 46 && c != 107 { counts[c,default:0] += 1 } } // all but "." and the outline "k"
         let inks = counts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
@@ -88,9 +92,16 @@ final class ArcadeRound {
     var oneWay = [Int](repeating:0,count:25), direction = [Int](repeating:0,count:25)
     var trail = Set<Int>(), stops = Set<Int>(), found = Set<Int>()
     var before = [Int](repeating:0,count:9), after = [Int](repeating:0,count:9)
-    var order = [Int]()
+    var order = [Int](), route = [Int]()
+    let group: Int
+    var servedAt = -10.0, deliveryAt = -1.0, shown = 0 // shown: orders the view has seen served, to time the hand-over
+    static let serveTime = 0.34, transit = 1.35
+    /// How long the pet takes to walk a finished road to the mailbox.
+    var walk: Double { min(2.4, 0.5 + 0.12 * Double(route.count)) }
     let menu = [1,12,5,6,8,9,10,11]
     var count = 0, moves = 0, served = 0
+    /// 이상한 교실 찾기: my classroom twice, and where each change shows (ArcadeView.swift).
+    var spotLeft: NSImage?, spotRight: NSImage?, spotMarks = [NSRect](repeating: .zero, count: 9)
     var error = ""
     private let offset = [-5,1,5,-1]
     private var state: UInt32
@@ -100,6 +111,7 @@ final class ArcadeRound {
     }
     init(_ kind: String,_ seed: UInt64,_ level: Int,_ region: Int,_ mine: [Int]? = nil) {
         self.kind = kind
+        group = level >= 5 ? 4 : level >= 2 ? 3 : 2
         state = region >= 0 ? UInt32(8003 + 71 * region + 1009 * level) : UInt32(truncatingIfNeeded:seed)
         seconds = kind == "delivery" ? 0 : max(10,28 - 2 * level)
         count = min(6,2+level)
@@ -107,19 +119,21 @@ final class ArcadeRound {
             for _ in 0..<count {
                 order.append(roll(2) == 0 ? 6 : 12)
                 order.append([1,5,8,9,10,11][roll(6)])
-                if level >= 2 { order.append(menu[roll(menu.count)]) }
+                for _ in 2..<group { order.append(menu[roll(menu.count)]) }
             }
         } else if kind == "spot" {
             // Another design at first, then the same one in another colour, then only a small part of it.
             for i in 0..<9 {
-                let n = roll(SpotShelf.size(i))
+                let n = roll(SpotRoom.size(i))
                 before[i] = mine.map { $0[i] >= 0 ? $0[i] : n } ?? n; after[i] = before[i]
             }
-            for _ in 0..<count {
+            for i in 0..<count {
                 var n = roll(9)
                 while before[n] != after[n] { n = roll(9) }
-                let size = SpotShelf.size(n), other = (before[n] + 1 + roll(size-1)) % size
-                after[n] = level < 2 ? other : before[n] + (level < 4 ? 100 : 200)
+                let size = SpotRoom.size(n), other = (before[n] + 1 + roll(size-1)) % size
+                let same = SpotRoom.grid(n,before[n]) == SpotRoom.grid(n,other)
+                after[n] = level < 2 ? (same || i == 1 ? -1 : other)
+                    : before[n] + (i%3 == 1 ? 300 : level < 4 ? 100 : 200)
             }
         } else {
             // From the fourth round the road crosses itself once or more: walk until one that does arrives.
@@ -180,14 +194,14 @@ final class ArcadeRound {
         cells[i] = rotate(cells[i]); oneWay[i] = rotate(oneWay[i])
     }
     private func trace() -> Bool {
-        trail.removeAll()
+        trail.removeAll(); route.removeAll()
         var next = 0, entry = 3
         // A crossroads is passed once each way, so its two roads count apart.
         var passed = Set<Int>()
         while next >= 0 && next < 25 && passed.insert(cells[next] == 15 ? 25+next+25*(entry%2) : next).inserted {
             let exit = cells[next] == 15 ? 1<<((entry+2)%4) : cells[next] ^ (1<<entry)
             if (cells[next] & (1<<entry)) == 0 || oneWay[next] != 0 && oneWay[next] != exit { break }
-            trail.insert(next)
+            trail.insert(next); route.append(next)
             if next == 24 { return exit == 2 && stops.isSubset(of:trail) }
             guard let d = [1,2,4,8].firstIndex(of:exit) else { break }
             if d == 1 && next%5 == 4 || d == 3 && next%5 == 0 { break }
