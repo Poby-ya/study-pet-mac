@@ -411,11 +411,12 @@ enum SelfTest {
             step += 1
             let menu = NSApp.windows.filter { $0.isVisible && $0.level == .popUpMenu }
             switch step {
-            case 1: if let chip = find(window.contentView, "기본") { trail += "chip "; click(chip) }
-            case 2: if let card = find(window.contentView, "밤색, ") { trail += "card "; click(card) }
-            case 3: if let picker = find(window.contentView, "조건") { trail += "button "; click(picker) }
-            case 4: for panel in menu { if let row = find(panel.contentView, "신상품") { trail += "row "; click(row) } }
-            case 5:
+            case 1: if let tab = find(window.contentView, "캐릭터") { trail += "tab "; click(tab) } // 2.1.0 opens on 테마 first
+            case 2: if let chip = find(window.contentView, "기본") { trail += "chip "; click(chip) }
+            case 3: if let card = find(window.contentView, "밤색, ") { trail += "card "; click(card) }
+            case 4: if let picker = find(window.contentView, "조건") { trail += "button "; click(picker) }
+            case 5: for panel in menu { if let row = find(panel.contentView, "신상품") { trail += "row "; click(row) } }
+            case 6:
                 filter = (find(window.contentView, "조건") as? NSPopUpButton)?.titleOfSelectedItem
                 trail += menu.isEmpty ? "closed" : "still open"; print("skin menu: \(trail)"); click(window.testApply)
             default: NSApp.stopModal()
