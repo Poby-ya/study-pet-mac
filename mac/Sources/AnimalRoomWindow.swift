@@ -1060,7 +1060,8 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     @objc private func nameEntered(_ sender: NSTextField) { finishName(keep: true) }
     func windowWillClose(_ notification: Notification) { finishName(keep: true); betWindow?.close(); endGame() }
-    func windowDidResignKey(_ notification: Notification) { finishName(keep: true) }
+    // Also lets go of 쪽지 소나기's held arrows: their key-up goes to whichever window is in front.
+    func windowDidResignKey(_ notification: Notification) { finishName(keep: true); game?.releaseArrows() }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         guard control === nameField, selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
         finishName(keep: false); return true
@@ -1448,7 +1449,6 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         newRow(8)
     }
     var testRound: ArcadeRound? { game?.testRound }
-    func windowDidResignKey(_ notification: Notification) { game?.releaseArrows() }
     var testGame: AnimalGame? { game }
     func startGame(_ kind: String, seed: UInt64 = 0, region: Int = -1, level: Int = 0) {
         guard game == nil else { return }
