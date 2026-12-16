@@ -1781,6 +1781,17 @@ enum SelfTest {
         check(playRoom.stage.isHidden && gameCards.count == 11 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 4
               && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: eleven enabled game cards in four rows")
         for part in ["themes", "draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
+        // A linked account syncs every 10 s and reloads the room: the play shelf stays put unless what it shows moved (user, 2026-12-16).
+        for part in ["games", "draw"] {
+            playRoom.show(section: part)
+            let playBuilds = playRoom.builds, shown = buttons(playRoom.contentView!).first
+            for _ in 0..<3 { playRoom.reload(); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            check(playRoom.builds == playBuilds && shown?.superview != nil, "play: a sync with nothing changed leaves the \(part) shelf alone (\(playRoom.builds - playBuilds))")
+        }
+        let keptPlay = Settings.get("animalPlay"); try? Settings.set("animalPlay", "\(AnimalShop.play().day):7:0:0")
+        let builtBefore = playRoom.builds; playRoom.reload(); RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        check(playRoom.builds == builtBefore + 1, "play: a sync that changed the play record rebuilds it once")
+        try? Settings.set("animalPlay", keptPlay); playRoom.show(section: "games")
         if let betting = AnimalShop.mine() {
             try? Settings.set("animalPlay", ""); try? Settings.set("animalBets", "")
             for award in ["notice", "grant400", "reset2000"] {
@@ -1865,6 +1876,32 @@ enum SelfTest {
                 if n == 99 { late = shower.launched }
             }
             check(reachable && late > early && NoteRain(123,0).step(3) == -1,"rain: every level has a playable way out and idle pets are hit")
+            do { // 틀린 그림 찾기 (user, 2026-12-16): a new room each round, five real changes anywhere, smaller higher up (Windows: AnimalSelfTest).
+                let actor = Look.parse("",girl:false); var fair = true, centres = Set<Int>(), rooms = Set<Int>(), easy = 0, hard = 0
+                for step in [0,9] { for s in 1...8 {
+                    let spot = DeskSpot(wins:step,seed:s,look:actor), l = spot.sides[0], r = spot.sides[1]
+                    var hit = [Int](repeating:0,count:spot.count)
+                    for i in 0..<l.count where l[i] != r[i] {
+                        let u = (Double(i%168)+0.5)/2, v = (Double(i/168)+0.5)/2
+                        if let k = spot.changes.firstIndex(where:{ (u-$0.x)*(u-$0.x)+(v-$0.y)*(v-$0.y) <= $0.r*$0.r }) { hit[k] += 1 } else { fair = false }
+                    }
+                    if spot.count != DeskSpot.differences || hit.contains(0) { fair = false }
+                    if s <= 2 { for shown in ["puzzle","answers"] {
+                        if shown == "answers" { spot.tick(999) }
+                        save(render(NSSize(width:900,height:600)) { _ = spot.draw(NSSize(width:900,height:600),999) },out,"spot-step\(step+1)-\(s)-\(shown).png")
+                    } }
+                    if step == 0 {
+                        for c in spot.changes { centres.insert(Int(c.x)*1000+Int(c.y)) }
+                        var h = 0; for (i,p) in l.enumerated() { h = h &* 31 &+ Int(p) &+ i }; rooms.insert(h)
+                        easy += spot.changes.reduce(0) { $0+$1.pixels }
+                    } else { hard += spot.changes.reduce(0) { $0+$1.pixels } }
+                } }
+                check(fair && centres.count >= 30 && rooms.count >= 7 && hard < easy,"spot: five marked changes anywhere, a new room each round, smaller at step 10 (\(centres.count) places, \(rooms.count) rooms, \(easy)→\(hard) px)")
+            }
+            // The sitting cat's left ear tip is pixel (3, 0) of its 17 x 12 box, and (0, 0) is empty (user, 2026-12-16; Windows: AnimalSelfTest).
+            let cat = NoteRain(1,0); func off(_ cells: Double) -> Double { cells*NoteRain.cell }
+            check(cat.touches(off(3.5-8.5),off(0.5-6),0.001) && !cat.touches(off(0.5-8.5),off(0.5-6),0.001) && !cat.touches(off(-8.5),off(-6)-0.035,0.034),
+                  "rain: a note on any pet pixel counts, one beside it does not")
             let old = "20261215,1,2,3,4,5,6,7,8,9,10,11,1,2,4,8,16,32,64,128"
             let fresh = "20261216,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,2,3,4,8"
             check(Extras.join("arcadeStats",old+",7,1,5,1",fresh) == "20261216,0,0,0,4,5,6,7,8,9,10,11,3,2,4,8,16,32,64,128,2,3,5,8" && Extras.join("arcadeStats",old,fresh).hasSuffix(",128,2,3,4,8"),"arcade: keep maps, lunch and new games independent")

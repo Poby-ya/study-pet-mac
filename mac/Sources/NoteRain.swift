@@ -2,8 +2,11 @@ import AppKit
 
 /// Geometry and deterministic generator match NoteRain.cs. All coordinates use a
 /// 1.4 by 1 tabletop. Input and the witness path use fractions of the full view.
+/// The pet is the desk's pixel pet, and a note on any of its pixels ends the round (user, 2026-12-16).
 final class NoteRain {
-    private static let w = 1.4, speed = 0.72, radius = 0.019, warning = 0.6, duration = 20.0, freeze = 0.42
+    private static let w = 1.4, speed = 0.72, warning = 0.6, duration = 20.0, freeze = 0.42
+    /// One pet pixel on the 1.4 × 1 board: the 17 × 12 box is a little wider than a note.
+    static let cell = 0.0055
     private struct V {
         let x: Double, y: Double
         init(_ x: Double,_ y: Double) { self.x = x; self.y = y }
@@ -18,7 +21,7 @@ final class NoteRain {
     private final class Shot {
         let origin: V, velocity: V, start: Double, end: Double
         let eraser: Bool, aimed: Bool
-        var counted = false
+        var close = false, counted = false
         init(_ origin: V,_ velocity: V,_ start: Double,_ end: Double,_ eraser: Bool,_ aimed: Bool) {
             self.origin = origin; self.velocity = velocity; self.start = start
             self.end = end; self.eraser = eraser; self.aimed = aimed
@@ -29,10 +32,13 @@ final class NoteRain {
 
     private var shots = [Shot](), route = [V]()
     private let wins: Int, difficulty: Double
+    private let pet: Animal
+    private var body = 0.0 // the farthest pet pixel from the pet's centre
+    private var masks = [String: [(y: Int, from: Int, to: Int)]]()
     private var firstSide = 0, state: UInt32
-    private var wave = 0, previous = 0.0, warnAt = 0.0, hitAt = -1.0
+    private var wave = 0, previous = 0.0, warnAt = 0.0, hitAt = -1.0, movedAt = -9.0
     private var pos = V(0.7,0.5), target = V(0.7,0.5), keys = V(0,0), contact = V(0,0)
-    private var keyboard = false
+    private var keyboard = false, faceLeft = false
     private var x0 = 0.04, y0 = 0.2, xSpan = 0.92, ySpan = 0.74
     private(set) var nearMisses = 0
     var launched: Int { shots.count }
@@ -42,11 +48,18 @@ final class NoteRain {
         return Double(state >> 8)/16777216
     }
 
-    init(_ seed: UInt64,_ wins: Int) {
+    init(_ seed: UInt64,_ wins: Int,_ pet: Animal = Animal()) {
+        // The desk outfit without its cushion, as it walks in a friend's classroom.
+        self.pet = pet.atDesk.with("bed",0)
         state = UInt32(truncatingIfNeeded:seed)
         self.wins = min(99,max(0,wins))
         // Steep early, gentle late: most players stop within 30 wins, where a straight line barely moved.
         difficulty = (Double(self.wins)/99).squareRoot()
+        let cx = Double(AnimalArt.width)/2, cy = Double(AnimalArt.height)/2
+        body = ["sit","walkA","walkB"].flatMap { mask($0,false) }.map { r in
+            let dx = max(abs(Double(r.from)-cx),abs(Double(r.to)-cx)), dy = max(abs(Double(r.y)-cy),abs(Double(r.y+1)-cy))
+            return (dx*dx+dy*dy).squareRoot()
+        }.max()! * Self.cell
         let horizontal = roll() < 0.5
         let sx = roll() < 0.5 ? -1.0 : 1, sy = roll() < 0.5 ? -1.0 : 1
         firstSide = horizontal ? (sx > 0 ? 2 : 0) : (sy > 0 ? 3 : 1)
@@ -74,7 +87,7 @@ final class NoteRain {
         min(span,max(0,-d.dot(v)/max(1e-12,v.dot(v))))
     }
     private func clear(_ shot: Shot) -> Bool {
-        let room = Self.radius+shot.size+0.043-0.017*difficulty
+        let room = body+shot.size+0.043-0.017*difficulty
         var i = Int(shot.start*4)
         while i < 80 && Double(i)*0.25 < shot.end {
             let a = max(Double(i)*0.25,shot.start), b = min(Double(i+1)*0.25,shot.end)
@@ -136,28 +149,71 @@ final class NoteRain {
         }
     }
 
-    // Continuous relative motion avoids tunnelling when frames are delayed.
-    private func advance(_ end: Double,_ velocity: V) {
-        var earliest = Double.infinity
-        for shot in shots {
-            let a = max(shot.start,previous), b = min(shot.end,end)
-            if a > b { continue }
-            let d = shot.at(a)-(pos+velocity*(a-previous)), v = shot.velocity-velocity
-            let t = closest(d,v,b-a)
-            let gap = (d+v*t).length-Self.radius-shot.size
-            if gap <= 0 {
-                let k = v.dot(v), f = d.dot(v)
-                let radius = Self.radius+shot.size, h = d.dot(d)-radius*radius
-                let root = h <= 0 || k < 1e-12 ? 0 : (-f-sqrt(max(0,f*f-k*h)))/k
-                let hit = a+min(b-a,max(0,root))
-                if hit < earliest { earliest = hit; contact = shot.at(hit) }
-            } else if !shot.counted && gap < 0.027 && t < b-a {
-                shot.counted = true; nearMisses += 1
+    /// The pet's opaque pixels as runs of a row, in its 17 × 12 box (a hat may reach above it).
+    private func mask(_ frame: String,_ facingLeft: Bool) -> [(y: Int, from: Int, to: Int)] {
+        let key = frame+(facingLeft ? "<" : ">")
+        if let done = masks[key] { return done }
+        var rows = [Int: Set<Int>]()
+        for layer in AnimalArt.layers(pet,frame,left:facingLeft) {
+            for (r,line) in layer.grid.enumerated() {
+                for (c,ch) in line.enumerated() where ch != "." { rows[layer.y+r,default:[]].insert(layer.x+c) }
             }
         }
-        if earliest <= end { hitAt = earliest }
-        let stop = min(earliest,end)
-        pos = (pos+velocity*(stop-previous)).bounded
+        var runs = [(y: Int, from: Int, to: Int)]()
+        for y in rows.keys.sorted() {
+            let xs = rows[y]!.sorted(); var i = 0
+            while i < xs.count {
+                var j = i; while j+1 < xs.count && xs[j+1] == xs[j]+1 { j += 1 }
+                runs.append((y: y, from: xs[i], to: xs[j]+1)); i = j+1
+            }
+        }
+        masks[key] = runs
+        return runs
+    }
+    /// Walking (and a moment after) or sitting: the frame drawn is the frame that can be hit.
+    private func frame(_ t: Double,_ walking: Bool) -> String {
+        walking || t-movedAt < 0.1 ? (Int(floor(t*8)) % 2 == 0 ? "walkA" : "walkB") : "sit"
+    }
+    /// How far the note is from the nearest pet pixel, in board units; zero or less is a touch.
+    private func gap(_ note: V,_ size: Double,_ t: Double,_ p: V,_ walking: Bool) -> Double {
+        let d = note-p
+        if d.length-size > body+0.05 { return d.length-size-body }
+        let f = frame(t,walking)
+        let lx = d.x/Self.cell+Double(AnimalArt.width)/2, ly = d.y/Self.cell+Double(AnimalArt.height)/2
+        var best = Double.infinity
+        for r in mask(f,faceLeft && f != "sit") {
+            let dx = max(max(Double(r.from)-lx,0),lx-Double(r.to)), dy = max(max(Double(r.y)-ly,0),ly-Double(r.y+1))
+            best = min(best,dx*dx+dy*dy)
+        }
+        return best.squareRoot()*Self.cell-size
+    }
+    /// For the self-test: does a note of this size, this far from the sitting pet's centre, touch it?
+    func touches(_ dx: Double,_ dy: Double,_ size: Double) -> Bool { gap(pos+V(dx,dy),size,0,pos,false) <= 0 }
+    // Sampled every 1/240 s (under a pet pixel and a half of relative motion), then the first touch is bisected.
+    private func advance(_ end: Double,_ velocity: V) {
+        let walking = velocity.dot(velocity) > 1e-18
+        if velocity.x < -1e-9 { faceLeft = true } else if velocity.x > 1e-9 { faceLeft = false }
+        let from = previous, start = pos
+        func at(_ t: Double) -> V { start+velocity*(t-from) }
+        var clear = from, stop = end
+        let n = max(1,Int(ceil((end-from)*240)))
+        var k = 1
+        while k <= n && hitAt < 0 {
+            let t = from+(end-from)*Double(k)/Double(n)
+            for s in shots where t >= s.start && t <= s.end {
+                let g = gap(s.at(t),s.size,t,at(t),walking)
+                if g <= 0 {
+                    var lo = clear, hi = t
+                    for _ in 0..<14 { let mid = (lo+hi)/2; if mid >= s.start && gap(s.at(mid),s.size,mid,at(mid),walking) <= 0 { hi = mid } else { lo = mid } }
+                    if hitAt < 0 || hi < hitAt { hitAt = hi; contact = s.at(hi) }
+                } else if g < 0.027 { s.close = true }
+                else if s.close && !s.counted { s.counted = true; nearMisses += 1 }
+            }
+            clear = t; k += 1
+        }
+        if hitAt >= 0 { stop = hitAt }
+        if walking { movedAt = stop }
+        pos = at(stop).bounded
         previous = stop
     }
     @discardableResult func step(_ t: Double) -> Int {
@@ -180,7 +236,7 @@ final class NoteRain {
         "..kkkkkkkk...",".kcccccccck..","kcrrrrrrrrmk.","kcrrrrrrrrmk.","kbbbbbbbbbxk.","ki66666666Ik.",
         "ki6wwww666Ik.","ki66666666Ik.","kbbbbbbbbbxk.","krrrrrrrrrmk.","kmmmmmmmmmmk.",".kkkkkkkkkk.."])
 
-    func draw(_ size: NSSize,_ pet: Animal,_ t: Double) -> String {
+    func draw(_ size: NSSize,_ t: Double) -> String {
         let now = hitAt >= 0 ? hitAt : min(Self.duration,t)
         guard size.width >= 2 && size.height >= 2 else { return "" }
         let header = min(size.height*0.3,50)
@@ -224,11 +280,12 @@ final class NoteRain {
         let track = max(3,floor(scale*0.016))
         rect(0x533F3B,left,top-2*track,w,track)
         rect(0x21816B,left,top-2*track,w*CGFloat(now/Self.duration),track)
-        let p = at(pos), side = scale*0.174, r = scale*CGFloat(Self.radius)
+        let p = at(pos), cell = scale*CGFloat(Self.cell)
         NSColor.black.withAlphaComponent(0.24).setFill()
-        NSBezierPath(ovalIn:NSRect(x:p.x-side*0.39,y:p.y-r,width:side*0.78,height:r*2.6)).fill()
-        let box = NSRect(x:p.x-side/2,y:p.y-side*0.93,width:side,height:side)
-        AnimalPortrait.draw(pet,mood:hitAt >= 0 ? "sad" : now >= Self.duration ? "happy" : "idle",t:now,since:99,box:box,bowlOut:false,twinkle:false)
+        NSBezierPath(ovalIn:NSRect(x:p.x-6.5*cell,y:p.y+4.7*cell,width:13*cell,height:2.6*cell)).fill()
+        let shown = hitAt < 0 && now >= Self.duration ? "happy" : frame(now,false)
+        AnimalArt.drawDesk(pet,shown,left:(p.x-CGFloat(AnimalArt.width)*cell/2).rounded(),top:(p.y-CGFloat(AnimalArt.height)*cell/2).rounded(),
+                           scale:cell,facingLeft:faceLeft && shown.hasPrefix("walk"),backdrop:false)
         if let cg = NSGraphicsContext.current?.cgContext {
             for s in shots {
                 if now < s.start-Self.warning || now > s.end { continue }
@@ -255,11 +312,8 @@ final class NoteRain {
                 cg.restoreGState()
             }
         }
-        disc(.white,p,r+2)
-        disc(Sprites.color(hitAt >= 0 ? 0xFF0000 : 0x00FF7F),p,r)
-        disc(Sprites.color(0x213D42),p,r,max(1,r*0.28))
         if hitAt >= 0 {
-            disc(Sprites.color(0xDD382A),at(contact),r*3.3,max(2,r*0.42))
+            disc(Sprites.color(0xDD382A),at(contact),scale*0.063,max(2,scale*0.008))
             return String(format:"닿았어요 · %.1f초",hitAt)
         }
         return now >= Self.duration ? "20초 성공!" : String(format:"남은 시간 %.1f초  ·  아슬아슬 %d회",Self.duration-now,nearMisses)

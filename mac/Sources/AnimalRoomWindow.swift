@@ -848,7 +848,24 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     func reload() {
         // A minute of study updates the shelf, but must not detach a live game from the window.
-        if !savingName && !(page == "play" && game != nil) { rebuild() }
+        if savingName || (page == "play" && game != nil) { return }
+        // A linked account reloads every 10 s (user, 2026-12-16: 놀이 화면이 깜빡거려; Windows: Reload).
+        if page == "play" && playShown == builtPlay { status.attributedStringValue = playStatus; return }
+        rebuild()
+    }
+    private(set) var builds = 0
+    private var builtPlay = ""
+    private var playStatus: NSAttributedString {
+        PetText.starred("내 별  \(AnimalShop.star) \(PetText.grouped(balance))       오늘 놀이로 받은 별  \(AnimalShop.play().earned)   ·   내기 제외", font: PixelTheme.font(), color: status.textColor ?? PixelTheme.ink)
+    }
+    /// What the play shelf shows besides the status line: a reload rebuilds it only when one of these moved.
+    private var playShown: String {
+        let studied = today(), balance = self.balance
+        let numbers = section == "draw" ? "\(min(studied, AnimalShop.drawAfter)):\(max(0, AnimalShop.boxPrice - balance))"
+            : section == "homework" ? "\(min(studied, AnimalShop.homeworkStudy))"
+            : "\(studied >= AnimalShop.drawAfter):\(studied >= AnimalShop.homeworkStudy)"
+        let saved = ["animal", "animalOwn", "animalTreats", "animalExtra", "animalPlay", "animalRoom", "animal2", "animalLocks", "animalOff", "passes", "tour", "album", "arcadeStats", "jumpSkin"].map { Settings.get($0) }
+        return ([section, numbers] + saved).joined(separator: "|")
     }
     func playTreat(_ id: Int) {
         guard let t = AnimalArt.treat(id) else { return }
@@ -950,6 +967,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     func build() {
+        builds += 1; builtPlay = page == "play" ? playShown : ""
         let a = self.current
         if a == nil && page != "play" { endGame(); page = "pets" }
         title = page == "play" ? "놀이 · 공부 친구" : "펫 방 · 공부 친구"
@@ -1521,7 +1539,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             place(item)
         }
         newRow(14)
-        status.attributedStringValue = PetText.starred("내 별  \(AnimalShop.star) \(PetText.grouped(balance))       오늘 놀이로 받은 별  \(state.earned)   ·   내기 제외", font: PixelTheme.font(), color: status.textColor ?? PixelTheme.ink)
+        status.attributedStringValue = playStatus
         if section == "games" {
             let games = [("catch", "간식 받아먹기", "9개부터 \(AnimalShop.star)3~12"),
                          ("shell", "박스 야바위", "찾으면 \(AnimalShop.star)\(AnimalShop.shellStars)"),
@@ -2184,7 +2202,7 @@ final class AnimalGame: NSView {
         return ["rain":"쪽지 소나기","spot":"틀린 그림 찾기","delivery":"펫 택배","lunch":"급식실 균형 잡기","cafe":"펫 카페","catch":"간식 받아먹기", "shell":"박스 야바위", "memory":"순서 기억하기", "jump":"장애물 점프"][kind] ?? "짝 맞추기" }
     var help: String {
         let level = wins > 0 ? "\(wins+1)단계 · " : ""
-        if kind == "rain" { return level + "방향키나 마우스로 발밑 원을 20초 동안 지켜요." }
+        if kind == "rain" { return level + "방향키나 마우스로 20초 동안 피해요. 몸에 닿으면 끝!" }
         if kind == "spot" { return level + DeskSpot.help }
         if kind == "jump" && wins >= 8 { return level + "클릭·스페이스로 점프! ↓ 감속  ↑ 가속" }
         if kind == "delivery" { return level + "60초 안에 노란 점과 화살표를 지나 우체통까지 이어요." }
@@ -2433,7 +2451,7 @@ final class AnimalGame: NSView {
         self.region = region
         previousBest = max(wins,ArcadeStats().best(kind))
         if ["delivery","cafe"].contains(kind) { round = ArcadeRound(kind,dice.next(),wins,region) }
-        if kind == "rain" { rain = NoteRain(dice.next(),wins) }
+        if kind == "rain" { rain = NoteRain(dice.next(),wins,animal) }
         if kind == "spot" {
             let actor = Look.parse(Settings.get("style"),girl:Settings.get("look") == "girl").withExtras(Settings.get("lookExtras"))
             let dressed = actor.withCustomization(Customization.parse(Settings.get("customization"),actor))
@@ -2623,7 +2641,7 @@ final class AnimalGame: NSView {
         let w = bounds.width, h = bounds.height, now = t
         if lunch == nil && rain == nil && spot == nil && kind != "jump" { AnimalStage.paintRoom(w: w, h: h, floorY: h * 0.74, wall: AnimalArt.item("wall", animal.room[0]), ground: AnimalArt.item("floor", animal.room[1])) }
         var hud = ""
-        if let rain { hud = rain.draw(bounds.size,animal,over ? overAt : now) }
+        if let rain { hud = rain.draw(bounds.size,over ? overAt : now) }
         else if let spot { hud = spot.draw(bounds.size,over ? overAt : now) }
         else if let lunch { hud = lunch.draw(bounds.size,animal,over ? overAt : now) }
         else if let round { hud = round.draw(bounds.size,animal,now,wins,region) }

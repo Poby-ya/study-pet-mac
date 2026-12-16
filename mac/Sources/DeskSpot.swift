@@ -1,42 +1,41 @@
 import AppKit
 
-/// One student and one desk, frozen at the beginning of the round. Identical
-/// design coordinates, clue order, hit boxes and timing to Sources/DeskSpot.cs.
+/// Two frozen copies of one student's classroom, an 84×96 design painted at 2×. Every round shuffles the room
+/// (theme, view, laptop, prop variants) and hides five small changes anywhere in the finished picture: a speck gone
+/// from one side or a patch in a near colour, smaller and closer in colour at higher steps (user, 2026-12-16;
+/// the same rules as Sources/DeskSpot.cs).
 final class DeskSpot {
-    static let help = "양쪽 중 다른 곳을 눌러요. 오답은 3초 차감!"
-    private static let positions: [(x:Int,y:Int,rx:Int,ry:Int)] = [
-        (11,12,6,6), (29,12,5,5), (51,12,5,5), (73,18,5,4), (10,34,6,6), (27,33,5,5), (57,33,5,5), (74,35,6,5), (7,59,5,6), (77,57,5,5), (59,68,5,5), (42,76,5,4), (66,77,4,4), (11,84,6,5), (76,86,5,5), (38,21,4,2), (24,76,4,3), (54,89,4,3)
-    ]
-    private let places:[Int],seconds:Int
+    static let help = "양쪽 그림에서 다른 곳 5개를 찾아요. 오답은 3초 차감!"
+    static let differences = 5
+    /// One change in design pixels: the centre, the radius that counts as a hit, and the painted pixels it touched.
+    struct Change { let x: Double, y: Double, r: Double, pixels: Int, erased: Bool }
+    let changes: [Change]
+    /// Both sides as 0xRRGGBB, 168 × 192, for the self-test.
+    let sides: [[UInt32]]
+    private let seconds:Int
     private var hits:[Bool]
     private var lastMiss = -1.0, missX = 0.0, missY = 0.0, elapsed = 0.0
     private var penalty = 0
     private var panelW=284.0/600,panelH=338.0/400
     private let panels:[NSImage]
     private(set) var found = 0
-    var count:Int { places.count }
+    var count:Int { changes.count }
     var left:Double { max(0,Double(seconds)-elapsed) }
     var success:Bool { found==count }
     var failed:Bool { !success && left<=0 }
 
     init(wins:Int,seed:Int,look:Look) {
         let level=min(9,max(0,wins))
-        seconds=38-level*2
+        seconds=60-level*2
         var state=UInt32(truncatingIfNeeded:seed)
         func roll(_ n:Int) -> Int {
             state = state &* 1664525 &+ 1013904223
             return Int((state>>8)%UInt32(n))
         }
-        var pool=Array(0..<(level<2 ? 15 : Self.positions.count))
-        var selected=[Int]()
-        for i in 0..<(4+level/2) {
-            let j = i==0 ? 10+roll(3) : i==1 ? roll(8) : roll(pool.count)
-            selected.append(pool.remove(at:j))
-        }
-        places=selected
-        hits=Array(repeating:false,count:selected.count)
         let flip=roll(1<<18)
         let custom=(look.customization ?? Customization.legacy(look)).copy()
+        let themes=Customization.categories.first { $0.key == "theme" }!.values
+        custom.slots["theme"]=Customization.Choice(enabled:true,value:themes[roll(themes.count)])
         if let defaults=custom.worn("theme")?["defaults"] as? [String:Int] {
             for (key,value) in defaults {
                 if let item=custom.slots[key], !item.locked, !item.enabled || item.value==0 {
@@ -44,20 +43,98 @@ final class DeskSpot {
                 }
             }
         }
-        let view=Int(Settings.get("windowScene")) ?? 0
-        let scene=(0..<Sprites.windowScenes).contains(view) ? view : 0
-        let laptop=Settings.get("laptop")=="1"
-        let frozen=look.withCustomization(custom)
-        panels=[false,true].map { Self.paint(frozen,custom,scene,laptop,flip,selected,$0) }
+        let scene=roll(Sprites.windowScenes)
+        let laptop=roll(2)==1
+        let base=Self.paint(look.withCustomization(custom),custom,scene,laptop,flip)
+        let hidden=Self.hide(base,level,roll)
+        changes=hidden.changes; sides=hidden.sides
+        panels=hidden.sides.map(Self.image)
+        hits=Array(repeating:false,count:changes.count)
+    }
+
+    /// How different two colours look ("redmean" weighting, 0 to about 765; Windows: DeskSpot.Distance).
+    static func distance(_ a:UInt32,_ b:UInt32) -> Double {
+        let r1=Double(a>>16&255),g1=Double(a>>8&255),b1=Double(a&255),r2=Double(b>>16&255),g2=Double(b>>8&255),b2=Double(b&255)
+        let m=(r1+r2)/2,dr=r1-r2,dg=g1-g2,db=b1-b2
+        return ((2+m/256)*dr*dr+4*dg*dg+(2+(255-m)/256)*db*db).squareRoot()
+    }
+    private final class Blob {
+        let color:UInt32; var area=0,minX=Int.max,minY=Int.max,maxX=0,maxY=0,around=0,main:UInt32=0
+        var at=[Int](), next=[UInt32:Int]()
+        init(_ color:UInt32) { self.color=color }
+        var cx:Double { Double(minX+maxX+1)/4 }
+        var cy:Double { Double(minY+maxY+1)/4 }
+        /// The hit radius in design pixels: the blob's half-extent and a margin, never under four.
+        var reach:Double { max(4,Double(max(maxX-minX+1,maxY-minY+1))/4+2) }
+    }
+    /// Finds the same-coloured blobs of the finished picture and changes five of them, apart from each other.
+    private static func hide(_ px:[UInt32],_ level:Int,_ roll:(Int)->Int) -> (sides:[[UInt32]],changes:[Change]) {
+        let w=168,h=192
+        var owner=[Int](repeating:-1,count:px.count), blobs=[Blob](), stack=[Int]()
+        for i in 0..<px.count where owner[i] < 0 {
+            let b=Blob(px[i]); owner[i]=blobs.count; stack.append(i)
+            while let at=stack.popLast() {
+                let x=at%w,y=at/w; b.at.append(at)
+                b.minX=min(b.minX,x);b.maxX=max(b.maxX,x);b.minY=min(b.minY,y);b.maxY=max(b.maxY,y)
+                for (nx,ny) in [(x-1,y),(x+1,y),(x,y-1),(x,y+1)] where nx>=0 && ny>=0 && nx<w && ny<h {
+                    let n=ny*w+nx
+                    if px[n]==b.color { if owner[n]<0 { owner[n]=blobs.count; stack.append(n) } }
+                    else { b.next[px[n],default:0]+=1; b.around+=1 }
+                }
+            }
+            b.area=b.at.count
+            b.main=b.next.max { $0.value != $1.value ? $0.value < $1.value : $0.key > $1.key }?.key ?? b.color
+            blobs.append(b)
+        }
+        let palette=Array(Set(px)).sorted()
+        let f=Double(level)/9
+        var picks=[(b:Blob,to:UInt32,side:Int)]()
+        var order=Array(0..<blobs.count)
+        for i in stride(from:order.count-1,to:0,by:-1) { let j=roll(i+1); order.swapAt(i,j) }
+        // Relax the limits a little at a time if a plain room hides too few.
+        var ease=1.0
+        while picks.count<differences && ease<=4 {
+            for index in order {
+                if picks.count==differences { break }
+                let b=blobs[index]
+                if b.minX<6 || b.minY<6 || b.maxX>=w-6 || b.maxY>=h-6 || picks.contains(where:{ $0.b===b }) { continue }
+                if picks.contains(where:{ hypot(b.cx-$0.b.cx,b.cy-$0.b.cy) < b.reach+$0.b.reach+3 }) { continue }
+                // A speck gone: small, mostly ringed by one colour, and clearly not that colour.
+                let speck=b.area>=4 && Double(b.area)<=(64-52*f)*ease && Double(b.next[b.main] ?? 0)>=0.6*Double(b.around) && distance(b.color,b.main)>=(150-70*f)/ease
+                // A patch in a near colour: one that is in the picture already, and not a neighbour's.
+                let lo=(130-75*f)/ease, hi=(280-170*f)*min(ease,1.5) // no blue lamp turning red, even at step 1
+                let tones=Double(b.area)>=4+12*(1-f) && Double(b.area)<=(160-128*f)*ease
+                    ? palette.filter { b.next[$0]==nil && (lo...hi).contains(distance($0,b.color)) } : []
+                if !speck && tones.isEmpty { continue }
+                let erase=speck && (tones.isEmpty || roll(2)==0)
+                let to=erase ? b.main : tones[roll(tones.count)]
+                picks.append((b:b,to:to,side:roll(2)))
+            }
+            ease*=1.4
+        }
+        var sides=[px,px]
+        for p in picks { for at in p.b.at { sides[p.side][at]=p.to } }
+        return (sides,picks.map { Change(x:$0.b.cx,y:$0.b.cy,r:$0.b.reach,pixels:$0.b.area,erased:$0.to==$0.b.main) })
+    }
+    private static func image(_ px:[UInt32]) -> NSImage {
+        var bytes=[UInt8](repeating:255,count:px.count*4)
+        for (i,c) in px.enumerated() { bytes[i*4]=UInt8(c>>16&255); bytes[i*4+1]=UInt8(c>>8&255); bytes[i*4+2]=UInt8(c&255) }
+        let size=NSSize(width:168,height:192)
+        let made:CGImage? = bytes.withUnsafeMutableBytes { raw in
+            CGContext(data:raw.baseAddress,width:168,height:192,bitsPerComponent:8,bytesPerRow:168*4,
+                      space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
+        }
+        guard let made else { return NSImage(size:size) }
+        return NSImage(cgImage:made,size:size)
     }
 
     func tick(_ now:Double) {
         if !success && !failed { elapsed=max(elapsed,now+Double(penalty)) }
     }
     func target(_ i:Int) -> CGPoint {
-        let p=Self.positions[places[i]]
-        let x = 0.25+(Double(p.x)/84-0.5)*panelW
-        let y = 0.55+(Double(p.y)/96-0.5)*panelH
+        let p=changes[i]
+        let x = 0.25+(p.x/84-0.5)*panelW
+        let y = 0.55+(p.y/96-0.5)*panelH
         return CGPoint(x:x,y:y)
     }
     func input(_ x:Double,_ y:Double,_ now:Double) {
@@ -67,11 +144,9 @@ final class DeskSpot {
         let v=((y-0.55)/panelH+0.5)*96
         guard u>=0,u<84,v>=0,v<96 else { return }
         var nearest:Int?,best=Double.infinity
-        for (i,index) in places.enumerated() {
-            let p=Self.positions[index]
-            let dx=abs(u-Double(p.x)),dy=abs(v-Double(p.y))
-            if dx>Double(p.rx)+1.5 || dy>Double(p.ry)+1.5 { continue }
-            let d=dx*dx+dy*dy
+        for (i,p) in changes.enumerated() {
+            let d=(u-p.x)*(u-p.x)+(v-p.y)*(v-p.y)
+            if d>(p.r+1.5)*(p.r+1.5) { continue }
             if d<best { nearest=i;best=d }
         }
         if let nearest {
@@ -82,10 +157,10 @@ final class DeskSpot {
         lastMiss=now;missX=x;missY=y;penalty+=3;tick(now)
     }
 
-    private static func paint(_ look:Look,_ c:Customization,_ scene:Int,_ laptop:Bool,_ flip:Int,_ places:[Int],_ second:Bool) -> NSImage {
-        let size=NSSize(width:168,height:192)
+    /// The room as 0xRRGGBB pixels, 168 × 192, top row first.
+    private static func paint(_ look:Look,_ c:Customization,_ scene:Int,_ laptop:Bool,_ flip:Int) -> [UInt32] {
         guard let g=CGContext(data:nil,width:168,height:192,bitsPerComponent:8,bytesPerRow:0,
-                              space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return NSImage(size:size) }
+                              space:CGColorSpace(name:CGColorSpace.sRGB)!,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return [UInt32](repeating:0,count:168*192) }
         g.translateBy(x:0,y:192);g.scaleBy(x:1,y:-1)
         g.setShouldAntialias(false)
         NSGraphicsContext.saveGraphicsState()
@@ -106,7 +181,7 @@ final class DeskSpot {
         func Stamp(_ x:Int,_ y:Int,_ art:String) {
             Sprites.drawSwatch(art.components(separatedBy:"/"),left:CGFloat(x*2),top:CGFloat(y*2),scale:2)
         }
-        func Alt(_ i:Int) -> Bool { ((flip & (1<<i)) != 0) != (second && places.contains(i)) }
+        func Alt(_ i:Int) -> Bool { (flip & (1<<i)) != 0 } // which of two variants each prop shows this round
         func Art(_ key:String,_ x:Int,_ y:Int,_ w:Int,_ h:Int) {
             guard c.on(key),c.value(key)>0,let grid=c.layers(key,clock:Sprites.sheetClock).first?.grid,!grid.isEmpty else { return }
             let resized=Customization.resize(grid,w*2,h*2)
@@ -121,17 +196,9 @@ final class DeskSpot {
             Sprites.drawWindow(84,54,sky:2,season:1,left:42,top:50,scale:1,scene:scene,drift:0,frame:frame)
         }
         func Seat(){
-            var worn=look
-            if second && places.contains(10) {
-                let copy=c.copy()
-                copy.slots["cup"]=Customization.Choice(enabled:true,value:c.on("cup") && c.value("cup")==19 ? 6 : 19)
-                worn=look.withCustomization(copy)
-            }
             let decor=Sprites.Decor(drink:.mug,laptop:laptop,seed:7,lit:true,clock:Sprites.sheetClock,studying:false,still:true)
-            Sprites.draw(.writeA,worn,left:24,top:86,scale:2,decor:decor)
+            Sprites.draw(.writeA,look,left:24,top:86,scale:2,decor:decor)
         }
-        // Only the objects with an Alt call are clues. Decorative layers sit behind
-        // them, so even the tallest hat and the widest curtain cannot hide one.
         R(0,0,84,96,wall)
         R(0,0,84,2,rail);R(0,2,84,1,cream)
         R(0,55,84,18,wood);R(0,54,84,1,ink);R(0,55,84,1,cream)
@@ -192,8 +259,13 @@ final class DeskSpot {
         R(10,83,5,2,cream);R(10,86,3,1,ink)
         Stamp(71,82,Alt(14) ? "....kk..../...kwwk.../..kwiwwk../.kwiiwwwk./kwwwwwwwwk/.kkkkkkkk./..kSSSSk../...kkkk..." : "....kk..../...kYYk.../..kYppYk../.kYppppYk./kYYYYYYYYk/.kkkkkkkk./..kBBBBk../...kkkk...")
         R(49,88,10,3,ink);R(50,88,8,2,Alt(17) ? gold : leaf);R(49,88,2,2,rose);R(57,88,1,2,cream);
-        guard let result=g.makeImage() else { return NSImage(size:size) }
-        return NSImage(cgImage:result,size:size)
+        var px=[UInt32](repeating:0,count:168*192)
+        guard let data=g.data?.assumingMemoryBound(to:UInt8.self) else { return px }
+        for y in 0..<192 { for x in 0..<168 {
+            let o=y*g.bytesPerRow+x*4
+            px[y*168+x]=UInt32(data[o])<<16 | UInt32(data[o+1])<<8 | UInt32(data[o+2])
+        } }
+        return px
     }
 
     func draw(_ size:NSSize,_ now:Double) -> String {
@@ -216,10 +288,9 @@ final class DeskSpot {
             NSRect(x:ox-2*sx,y:oy-2*sy,width:w+4*sx,height:h+4*sy).fill()
             let dest=NSRect(x:ox,y:oy,width:w,height:h)
             image.draw(in:dest,from:.zero,operation:.sourceOver,fraction:1,respectFlipped:true,hints:[.interpolation:NSImageInterpolation.none.rawValue])
-            for (i,index) in places.enumerated() where hits[i] || failed {
-                let p=Self.positions[index]
+            for (i,p) in changes.enumerated() where hits[i] || failed {
                 let cx=ox+CGFloat(p.x)*pixel,cy=oy+CGFloat(p.y)*pixel
-                let rx=CGFloat(p.rx+1)*pixel,ry=CGFloat(p.ry+1)*pixel
+                let rx=CGFloat(p.r)*pixel,ry=CGFloat(p.r)*pixel
                 let mark=NSBezierPath(ovalIn:NSRect(x:cx-rx,y:cy-ry,width:2*rx,height:2*ry))
                 NSColor.white.setStroke();mark.lineWidth=max(2,5*sx);mark.stroke()
                 Sprites.color(hits[i] ? 0x087565 : 0xE04940).setStroke()
