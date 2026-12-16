@@ -1778,8 +1778,8 @@ enum SelfTest {
         let playRoom = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
         shoot(playRoom, "pet-room-play.png")
         let gameCards = buttons(playRoom.contentView!).filter { $0.title.contains("\n") }
-        check(playRoom.stage.isHidden && gameCards.count == 9 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 3
-              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: nine enabled game cards in three rows")
+        check(playRoom.stage.isHidden && gameCards.count == 11 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 4
+              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: eleven enabled game cards in four rows")
         for part in ["themes", "draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
         if let betting = AnimalShop.mine() {
             try? Settings.set("animalPlay", ""); try? Settings.set("animalBets", "")
@@ -1836,15 +1836,39 @@ enum SelfTest {
             check(AnimalShop.resolve(2,3,0,1).0 == 2 && AnimalShop.itemPrice(101) == 21 && AnimalShop.resolve(2,3,0,100).1 == 50 && AnimalShop.resolve(0,4,0,100).1 == 150, "bet: price and settlements")
         } else { check(false, "play: my pet is there to bet with") }
         var jumpRandom = Dice(11), clearable = true
-        for run in 0..<10000 {
-            var last = 0.0
-            for box in JumpObstacle.course(run%10,&jumpRandom) {
-                let air = 0.60*box.travel, edge = 0.5-box.overlap/air
-                if box.at-last <= air+0.1 || edge <= 0 || 4*0.39*edge*(1-edge) <= box.height { clearable = false }
+        for run in 0..<100000 {
+            let n = run%100, air = JumpObstacle.travelAt(run%100)*0.6
+            var last = 0.0, fast = false, slow = false
+            for box in JumpObstacle.course(n,&jumpRandom) {
+                let tolerance = air*sqrt(1-box.contactHeight/0.39)-2*box.overlap
+                if box.at-last < air+0.1 || tolerance < 0.115 || abs(box.x(box.at)-0.22)>1e-7 { clearable = false }
+                if box.switchX > 0 {
+                    if box.slow { slow = true } else { fast = true }
+                    if abs(box.x(box.switchAt-1e-7)-box.switchX)>1e-6 || box.at-box.switchAt <= air/2+0.24 { clearable = false }
+                }
                 last = box.at
             }
+            if slow != (n >= 8) || fast != (n >= 12) { clearable = false }
         }
-        check(clearable,"jump: all overlaps clearable with 100ms to re-launch")
+        check(clearable,"jump: 100 stages, continuous motion, 115ms window and 100ms to re-launch")
+        do {
+            var reachable = true, early = 0, late = 0
+            for n in 0..<100 {
+                let shower = NoteRain(123,n)
+                var result = 0
+                for j in 1...600 {
+                    let now = Double(j)/30, p = shower.safe(Double(j)/30)
+                    shower.aim(p.x,p.y); result = shower.step(now)
+                }
+                if result != 1 { reachable = false }
+                if n == 0 { early = shower.launched }
+                if n == 99 { late = shower.launched }
+            }
+            check(reachable && late > early && NoteRain(123,0).step(3) == -1,"rain: every level has a playable way out and idle pets are hit")
+            let old = "20261215,1,2,3,4,5,6,7,8,9,10,11,1,2,4,8,16,32,64,128"
+            let fresh = "20261216,0,0,0,0,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,2,3,4,8"
+            check(Extras.join("arcadeStats",old+",7,1,5,1",fresh) == "20261216,0,0,0,4,5,6,7,8,9,10,11,3,2,4,8,16,32,64,128,2,3,5,8" && Extras.join("arcadeStats",old,fresh).hasSuffix(",128,2,3,4,8"),"arcade: keep maps, lunch and new games independent")
+        }
         for area in 0..<8 { for level in 0..<12 {
             let r = ArcadeRound("delivery",0,level,area)
             var result = 0
@@ -1951,6 +1975,28 @@ enum SelfTest {
         shoot(StarBook.window(),"star-book.png")
         for (key, value) in savedBook { try? Settings.set(key, value) }
         Extras.minutes = keptMinutes
+        for key in ["rain","spot"] {
+            let window = AnimalRoomWindow(minutes:{ 20000 },start:"play")
+            let before = AnimalShop.wins(key)
+            window.startGame(key,seed:7); window.build()
+            guard let board = window.testGame else { check(false,"new game missing"); continue }
+            if let shower = board.rain {
+                for j in 1...601 {
+                    let t = Double(j)/30, p = shower.safe(Double(j)/30)
+                    shower.aim(p.x,p.y); board.skip(t-board.elapsed)
+                    if j == 250 { shoot(window,"pet-room-game-rain.png") }
+                }
+            } else if let puzzle = board.spot {
+                board.skip(1); shoot(window,"pet-room-game-spot.png")
+                for i in 0..<puzzle.count {
+                    let p = puzzle.target(i)
+                    board.press(CGPoint(x:(p.x+CGFloat(i%2)*0.5)*board.bounds.width,y:p.y*board.bounds.height))
+                }
+                check(puzzle.success,"spot: click either side")
+            }
+            board.skip(1); board.skip(1)
+            check(board.over && AnimalShop.wins(key) == before+1 && ArcadeStats().best(key) >= before+1,"new games pay once")
+        }
         for kind in ["memory","jump"] {
             let window = AnimalRoomWindow(minutes: { 20000 }, start: "play")
             let before = AnimalShop.wins(kind)
@@ -1970,6 +2016,17 @@ enum SelfTest {
             board.skip(2); board.skip(2)
             check(board.over && AnimalShop.wins(kind) == before + 1 && buttons(board).first?.title == "다음 단계", "arcade: each game pays once")
             shoot(window, "pet-room-next-\(kind).png")
+        }
+        do {   // Stage 21 just after its first speed change, played perfectly: jump so each obstacle passes under the top of the arc.
+            let hard = AnimalGame("jump", a, seed: 7, wins: 20)
+            hard.setFrameSize(NSSize(width: 640, height: 400)); hard.pause()
+            var won = -1; hard.done = { won = $0 }
+            let turn = (hard.obstacles.first { $0.switchX > 0 }?.switchAt ?? 0) + 0.15
+            func play(_ which: (Double) -> Bool) { for at in hard.crossings.map({ $0 - hard.airTime/2 }) where which(at) { hard.skip(at - hard.elapsed); hard.jump() } }
+            play { $0 < turn }; hard.skip(turn - hard.elapsed)
+            save(capture(hard), out, "pet-room-game-jump-switch.png")
+            play { $0 >= turn }; hard.skip(1); hard.skip(1)
+            check(won == 8 && hard.obstacles.contains { $0.slow } && hard.obstacles.contains { $0.switchX > 0 && !$0.slow }, "jump: stage 21 slows down and speeds up, and a perfect player still clears it")
         }
         try? Settings.set("animalPlay", ""); try? Settings.set("animalExtra", "")
         for kind in ["catch", "shell", "pairs"] {

@@ -26,9 +26,16 @@ enum Extras {
     }
     /// Game records from two devices: today's counts from the later day, the best level of each game, every stamp on the map.
     static func stats(_ a:String,_ b:String) -> String {
-        func ints(_ s:String) -> [Int] { var r=[Int](repeating:0,count:20); for (i,f) in s.split(separator:",",omittingEmptySubsequences:false).prefix(20).enumerated() { r[i]=Int(f) ?? 0 }; return r }
+        let size = a.components(separatedBy:",").count > 20 || b.components(separatedBy:",").count > 20 ? 24 : 20
+        func ints(_ s:String) -> [Int] { var r=[Int](repeating:0,count:size); for (i,f) in s.split(separator:",",omittingEmptySubsequences:false).prefix(size).enumerated() { r[i]=Int(f) ?? 0 }; return r }
         let x=ints(a), y=ints(b), day=x[0]>y[0] ? x : y
-        return (0..<20).map { i in String(i==0 ? day[0] : i<4 ? (x[0]==y[0] ? max(x[i],y[i]) : day[i]) : i<12 ? max(x[i],y[i]) : x[i]|y[i]) }.joined(separator:",")
+        var merged = day
+        for i in 1..<size {
+            if i < 4 || i == 20 || i == 21 { merged[i] = x[0] == y[0] ? max(x[i],y[i]) : day[i] }
+            else if (12..<20).contains(i) { merged[i] = x[i] | y[i] }
+            else { merged[i] = max(x[i],y[i]) }
+        }
+        return merged.map(String.init).joined(separator:",")
     }
     /// What each kind of trade came to, for the star book alone (the balance never reads it): "device-kind:stars".
     static func log(_ kind:String,_ stars:Int) {

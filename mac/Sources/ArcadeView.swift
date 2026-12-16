@@ -180,8 +180,18 @@ extension ArcadeRound {
 }
 
 struct JumpObstacle {
-    let at: Double, shape: Int, travel: Double
-    var width: Double { shape == 2 ? 0.138 : 0.064 }
+    let at: Double, shape: Int, travel: Double, switchX: Double
+    var slow: Bool { shape == 4 }
+    var switchAt: Double { at-(switchX-0.22)*travel/0.8 }
+    func x(_ t: Double) -> Double {
+        if switchX > 0 && t < switchAt { return switchX+(switchAt-t)*(slow ? 1 : 0.8/1.4) }
+        return 0.22+(at-t)*0.8/travel
+    }
+    func cue(_ t: Double) -> String {
+        guard switchX > 0, t >= switchAt-1, t < at-0.16 else { return "" }
+        return slow ? (t < switchAt ? "감속 예고" : "느리게") : (t < switchAt ? "가속 예고" : "빠르게")
+    }
+    var width: Double { shape == 3 ? 0.19 : slow ? 0.085 : shape == 2 ? 0.138 : 0.064 }
     var height: Double { shape == 1 ? 0.245 : 0.18 }
     var contactHeight: Double { height - 0.014 }
     var overlap: Double { travel * (0.064 + width - 0.010) / 1.6 }
@@ -189,18 +199,40 @@ struct JumpObstacle {
     static func course<R: RandomNumberGenerator>(_ n: Int,_ random: inout R) -> [JumpObstacle] {
         let travel = travelAt(n)
         var at = 2.0, result = [JumpObstacle]()
-        let pattern = n < 4 ? 0 : Int.random(in:1...3,using:&random)
-        for i in 0..<min(14,8+2*n) {
-            let shape: Int
+        let count = min(14,8+2*n) + [20,30,55,70].filter { n >= $0 }.count
+        let stage = min(n,99)
+        var burst = 0
+        let changes = n < 8 ? 0 : n < 12 ? 1 : 2+(stage-12)/17+(stage == 99 ? 1 : 0)
+        var brakes = Set<Int>()
+        for k in 0..<changes {
+            let start = 1+(count-3)*k/changes, end = 1+(count-3)*(k+1)/changes
+            brakes.insert(Int.random(in:(start+1)..<max(start+2,end),using:&random))
+        }
+        for i in 0..<count {
+            var shape: Int
             if i < 2 { shape = 0 }
             else if i%4 == 2 { shape = 1 }
             else if n >= 1 && i%4 == 3 { shape = 2 }
             else { shape = Int.random(in:0..<(n >= 2 ? 3 : 1),using:&random) }
-            result.append(JumpObstacle(at:at,shape:shape,travel:travel))
-            var gap = n >= 2 && i%4 == 2 ? 0.13 : 0.28 + Double.random(in:0..<(n >= 2 ? 0.55 : 0.32),using:&random)
-            if pattern > 0 {
-                let quick = pattern == 1 ? [0,1].contains(i%5) : pattern == 2 ? [0,3,4].contains(i%6) : [1,2,5].contains(i%7)
-                gap = quick ? Double.random(in:0.115..<0.160,using:&random) : Double.random(in:0.32..<0.77,using:&random)
+            let slow = brakes.contains(i), fast = n >= 12 && brakes.contains(i-1)
+            if n >= 4 && i < 2 { shape = Int.random(in:0..<3,using:&random) }
+            if n >= 7 && (i == 0 || Double.random(in:0..<1,using:&random) < 0.12+0.004*Double(stage)) { shape = 3 }
+            if slow { shape = 4 }
+            let turn = slow || fast ? Double.random(in:0.71..<0.84,using:&random) : 0
+            result.append(JumpObstacle(at:at,shape:shape,travel:slow ? 1.4 : travel,switchX:turn))
+            var gap: Double
+            if n < 4 {
+                gap = n >= 2 && i%4 == 2 ? 0.13 : 0.28 + Double.random(in:0..<(n >= 2 ? 0.55 : 0.32),using:&random)
+            } else {
+                if i == 0 { burst = Int.random(in:1..<4,using:&random) }
+                if burst > 0 {
+                    gap = 0.115+Double.random(in:0..<(0.17-0.0013*Double(stage)),using:&random)
+                    burst -= 1
+                } else {
+                    gap = 0.32+Double.random(in:0..<(0.48-0.002*Double(stage)),using:&random)
+                    burst = Int.random(in:1..<(4+stage/33),using:&random)
+                }
+                if brakes.contains(i+1) { gap = max(gap,0.30) }
             }
             at += 0.60*travel+gap
         }
@@ -236,13 +268,19 @@ struct JumpObstacle {
         AnimalPortrait.draw(animal,mood:bump ? "sad" : phase < 1 || landing ? "happy" : "idle",t:time,since:99,box:petBox,bowlOut:false,twinkle:false)
         var small = 0
         for (index,o) in obstacles.enumerated() {
-            var key = ["short","tall","wide"][o.shape]+String(skin)
+            var key = ["short","tall","wide","wide","short"][o.shape]+String(skin)
             if o.shape == 0 && skin == 0 { key = ["short0","glue","holder"][small%3]; small += 1 }
-            let center = w*CGFloat(0.22+(o.at-time)*0.8/travel)
-            if center < -w*0.08 || center > w*1.08 { continue }
+            let center = w*CGFloat(o.x(time))
+            if center < -w*0.10 || center > w*1.10 { continue }
             let bw = w*CGFloat(o.width), bh = h*CGFloat(o.height)
             let box = NSRect(x:center-bw/2,y:floor-bh,width:bw,height:bh)
             ArcadeArt.paint(key,box)
+            if o.switchX > 0 && time < o.at-0.16 {
+                let badge = NSRect(x:center-12,y:box.minY-24-u,width:24,height:24)
+                PixelTheme.frame(badge,fill:Sprites.color(o.slow ? 0x87CEFA : 0xF4A460))
+                let label = PetText.starred(o.slow ? "↓" : "↑",font:PixelTheme.font(14),color:PixelTheme.ink)
+                label.draw(at:CGPoint(x:center-label.size().width/2,y:badge.midY-label.size().height/2))
+            }
             if index == impact {
                 let x = min(box.maxX-w*0.005,max(box.minX+w*0.005,w*0.22))
                 let y = floor-CGFloat(lift)*h

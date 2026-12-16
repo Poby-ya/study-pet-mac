@@ -1394,7 +1394,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private static func gave(_ what: String, _ stars: Int) -> String { "\(what)에서 \(AnimalShop.star) \(stars)개를 받았어요!" }
     /// How a round is summed up: each win makes the game harder until tomorrow (user, 2026-12-12; Windows: Ending).
     static func ending(_ what: String, _ stars: Int, _ wins: Int) -> String {
-        stars > 0 ? gave(what, stars) + " 다음 판은 더 어려워요. 내일이면 다시 쉬워져요."
+        stars > 0 ? gave(what, stars) + (wins >= 99 ? " 최고 단계 완주! 같은 단계에 다시 도전할 수 있어요." : " 다음 단계로 넘어가요. 내일이면 다시 쉬워져요.")
             : wins > 0 ? "오늘은 난이도 \(wins + 1)까지 왔어요. 여기까지 온 것도 대단해요! 내일이면 다시 쉬워져요." : "다음 판에 다시 도전해 보세요!"
     }
 
@@ -1448,6 +1448,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         newRow(8)
     }
     var testRound: ArcadeRound? { game?.testRound }
+    func windowDidResignKey(_ notification: Notification) { game?.releaseArrows() }
     var testGame: AnimalGame? { game }
     func startGame(_ kind: String, seed: UInt64 = 0, region: Int = -1, level: Int = 0) {
         guard game == nil else { return }
@@ -1528,7 +1529,8 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                          ("memory", "순서 기억하기", "성공하면 \(AnimalShop.star)8"),
                          ("jump", "장애물 점프", "완주하면 \(AnimalShop.star)8"),
                          ("delivery", "펫 택배", "★5"), ("lunch", "급식실 균형 잡기", "★5"),
-                         ("cafe", "펫 카페", "★5"), ("bet", "가위바위보 내기", "지면 별을 잃어요")]
+                         ("cafe", "펫 카페", "★5"), ("bet", "가위바위보 내기", "지면 별을 잃어요"),
+                         ("rain", "쪽지 소나기", "★5"), ("spot", "틀린 그림 찾기", "★5")]
             for (kind, name, reward) in games {
                 let best = max(ArcadeStats().best(kind),AnimalShop.wins(kind))
                 // A long name moves its step to the second line (Windows: the same rule, user 2026-12-16).
@@ -1540,7 +1542,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 }
                 start.picture = Self.gamePicture(kind)
                 start.setAccessibilityLabel(title + " · " + pays.replacingOccurrences(of: "\n", with: " "))
-                start.setFrameSize(NSSize(width: floor((width - 16) / 3), height: 102)); place(start)
+                start.setFrameSize(NSSize(width: floor(kind == "rain" || kind == "spot" ? (width-8)/2 : (width-16)/3), height: 99)); place(start)
             }
             newRow(12)
             if news.isEmpty { note("별을 받으면 그 게임의 단계가 올라가요. 내일은 다시 1단계예요.") }
@@ -1633,6 +1635,19 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     private static func gamePicture(_ kind: String) -> NSImage {
         let image = NSImage(size: NSSize(width: kind == "pairs" ? 60 : 42, height: 42), flipped: true) { r in
+            if kind == "rain" || kind == "spot" {
+                let rows = kind == "rain" ? ["............",".........###","......###aw#","...###wwwa#.","###wwww#aa#.","#wwww##aba#.",".###aabba#..","...#bb#wa#..","...#b#aaw#..","...##..#w#..","........#...","............"]
+                : ["...####.....","..#aaaa#....",".#awwaaa#...",".#awaaaa#...",".#aaaaaa#...",".#aaaabb#...","..#aabb##...","...#####g#..",".......#gg#.","........#gg#",".........##.","............"]
+                let ink: [Character:NSColor] = ["a":Sprites.color(0x7BC1EC),"b":Sprites.color(0x4172A4),"w":.white,"g":Sprites.color(0xDAA520),"#":PixelTheme.ink]
+                for (y,row) in rows.enumerated() {
+                    for (x,c) in row.enumerated() {
+                        guard let tone = ink[c] else { continue }
+                        tone.setFill()
+                        NSRect(x:CGFloat(3+x*3),y:CGFloat(3+y*3),width:3,height:3).fill()
+                    }
+                }
+                return true
+            }
             if ["delivery","lunch","cafe"].contains(kind) {
                 AnimalPortrait.drawIcon(kind == "delivery" ? "house" : "treat",kind == "cafe" ? 9 : kind == "lunch" ? 6 : 2,box:r)
                 return true
@@ -2149,7 +2164,7 @@ final class BetBoard: NSView {
     }
 }
 
-/// All five free games share one board.
+/// All free games share one board.
 /// (Windows: AnimalGame).
 final class AnimalGame: NSView {
     /// The stars it earned, a moment after it ends.
@@ -2159,13 +2174,19 @@ final class AnimalGame: NSView {
     private var round: ArcadeRound?
     var testRound: ArcadeRound? { round }
     /// 급식실 균형 잡기 (LunchRound.swift), in 이상한 교실 찾기's place since 2.2.
+    private(set) var spot: DeskSpot?
+    private(set) var rain: NoteRain?
+    private var rainKeys = Set<UInt16>()
     private var lunch: LunchRound?
     var testLunch: LunchRound? { lunch }
     var title: String {
         if kind == "delivery", region >= 0 { return "펫 택배 · " + ArcadeStats.regions[region] } // Windows: Title, by kind first
-        return ["delivery":"펫 택배","lunch":"급식실 균형 잡기","cafe":"펫 카페","catch":"간식 받아먹기", "shell":"박스 야바위", "memory":"순서 기억하기", "jump":"장애물 점프"][kind] ?? "짝 맞추기" }
+        return ["rain":"쪽지 소나기","spot":"틀린 그림 찾기","delivery":"펫 택배","lunch":"급식실 균형 잡기","cafe":"펫 카페","catch":"간식 받아먹기", "shell":"박스 야바위", "memory":"순서 기억하기", "jump":"장애물 점프"][kind] ?? "짝 맞추기" }
     var help: String {
         let level = wins > 0 ? "\(wins+1)단계 · " : ""
+        if kind == "rain" { return level + "방향키나 마우스로 발밑 원을 20초 동안 지켜요." }
+        if kind == "spot" { return level + DeskSpot.help }
+        if kind == "jump" && wins >= 8 { return level + "클릭·스페이스로 점프! ↓ 감속  ↑ 가속" }
         if kind == "delivery" { return level + "60초 안에 노란 점과 화살표를 지나 우체통까지 이어요." }
         if kind == "lunch" { return level + LunchRound.help }
         if kind == "cafe" { return level + (wins >= 2 ? "검은 화살표는 반대로! 틀리면 그 주문을 처음부터 해요." : "방향키로 만들고 클릭이나 스페이스로 전달해요. 틀리면 처음부터!") }
@@ -2202,7 +2223,7 @@ final class AnimalGame: NSView {
     private var tappedAt = -9.0, jumpedAt = -9.0
     var airTime: Double { travel * 0.60 }
     var elapsed: Double { t }
-    private var obstacles = [JumpObstacle]()
+    private(set) var obstacles = [JumpObstacle]()
     private var failure = ""
     private var beat: Double { max(0.29, 0.76 - 0.055 * Double(wins)) }
     var recallAt: Double { 0.8 + Double(sequence.count) * beat }
@@ -2284,8 +2305,29 @@ final class AnimalGame: NSView {
         if over { return stars > 0 ? "모두 기억했어요 !" : "여기까지 \(entered)개 성공" }
         return showing ? "순서를 기억해요  \(max(0, Int(phase.rounded(.down)) + 1))/\(sequence.count)" : "순서대로 눌러요  \(entered)/\(sequence.count)"
     }
-    override var acceptsFirstResponder: Bool { kind == "jump" || kind == "cafe" || kind == "lunch" }
+    func releaseArrows() {
+        rainKeys.removeAll()
+        rain?.move(0,0)
+    }
+    private func handleRainArrow(_ code: UInt16, _ down: Bool) -> Bool {
+        guard let rain, !over, (123...126).contains(code) else { return false }
+        step()
+        if down { rainKeys.insert(code) } else { rainKeys.remove(code) }
+        func held(_ c: UInt16) -> Int { rainKeys.contains(c) ? 1 : 0 }
+        rain.move(held(124)-held(123),held(125)-held(126))
+        return true
+    }
+    override func keyUp(with event: NSEvent) {
+        if !handleRainArrow(event.keyCode,false) { super.keyUp(with:event) }
+    }
+    private func rainAim(_ p:NSPoint) {
+        guard let rain, !over, rainKeys.isEmpty, window?.isKeyWindow == true else { return }
+        step()
+        rain.aim(Double(p.x/max(1,bounds.width)),Double(p.y/max(1,bounds.height)))
+    }
+    override var acceptsFirstResponder: Bool { kind == "rain" || kind == "jump" || kind == "cafe" || kind == "lunch" }
     override func keyDown(with event: NSEvent) {
+        if event.modifierFlags.intersection([.command,.control,.option]).isEmpty && handleRainArrow(event.keyCode,true) { return }
         if (kind == "cafe" || kind == "lunch") && !over && event.modifierFlags.intersection([.command,.control,.option]).isEmpty {
             let directions: [UInt16:Int] = [123:0,126:1,125:2,124:3,49:4,36:4,76:4]
             if let d = directions[event.keyCode] {
@@ -2335,7 +2377,8 @@ final class AnimalGame: NSView {
             let fillW = (bar.width - 4) * CGFloat(min(crossings.count, passed)) / CGFloat(crossings.count)
             if fillW > 0 { Sprites.color(0x5DB070).setFill(); NSRect(x: bar.minX + 2, y: bar.minY + 2, width: fillW, height: bar.height - 4).fill() }
         }
-        return over ? (stars > 0 ? "완주했어요 !" : "\(failure) · \(passed)개") : "넘은 장애물  \(passed)/\(crossings.count)"
+        let cue = obstacles.first { !$0.cue(time).isEmpty }?.cue(time) ?? ""
+        return over ? (stars > 0 ? "완주했어요 !" : "\(failure) · \(passed)개") : "넘은 장애물  \(passed)/\(crossings.count)" + (cue.isEmpty ? "" : "  ·  " + cue)
     }
 
     private static let catchSeconds = 20.0
@@ -2390,6 +2433,12 @@ final class AnimalGame: NSView {
         self.region = region
         previousBest = max(wins,ArcadeStats().best(kind))
         if ["delivery","cafe"].contains(kind) { round = ArcadeRound(kind,dice.next(),wins,region) }
+        if kind == "rain" { rain = NoteRain(dice.next(),wins) }
+        if kind == "spot" {
+            let actor = Look.parse(Settings.get("style"),girl:Settings.get("look") == "girl").withExtras(Settings.get("lookExtras"))
+            let dressed = actor.withCustomization(Customization.parse(Settings.get("customization"),actor))
+            spot = DeskSpot(wins:wins,seed:Int(truncatingIfNeeded:dice.next() & 0x7fffffff),look:dressed)
+        }
         if kind == "lunch" { lunch = LunchRound(wins: wins, seed: Int(truncatingIfNeeded: dice.next())) }
         if kind == "catch" { planDrops() }
         if kind == "memory" || kind == "jump" { planArcade() }
@@ -2405,9 +2454,10 @@ final class AnimalGame: NSView {
             self.step()
             guard !self.told else { return }
             let now = self.t
-            let moving = self.round == nil || self.over || self.round?.moving(now) == true
-            if moving || self.wasMoving || self.tickSecond != Int(now) {
-                self.tickSecond = Int(now); self.needsDisplay = true
+            let moving = self.over || (self.spot == nil && (self.round == nil || self.round?.moving(now) == true))
+            let tickNumber = Int(now * (self.spot == nil ? 1 : 10))
+            if moving || self.wasMoving || self.tickSecond != tickNumber {
+                self.tickSecond = tickNumber; self.needsDisplay = true
             }
             self.wasMoving = moving
         }
@@ -2443,6 +2493,16 @@ final class AnimalGame: NSView {
     private func step() {
         let now = t
         if overAt >= 0 { if now - overAt > 0.65 && !told { told = true; timer?.invalidate(); done(stars) }; return }
+        if let rain {
+            let result = rain.step(now)
+            if result != 0 { finish(result > 0 ? 5 : 0) }
+            return
+        }
+        if let spot {
+            spot.tick(now)
+            if spot.success || spot.failed { finish(spot.success ? 5 : 0) }
+            return
+        }
         if let lunch { lunch.tick(now); if lunch.spilled { finish(0) } else if lunch.success { finish(5) }; return }
         if let round {
             if round.deliveryAt < 0 && now + Double(round.penalty) >= Double(round.seconds) { round.error = "시간이 다 됐어요"; finish(0); return }
@@ -2494,6 +2554,7 @@ final class AnimalGame: NSView {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        rainAim(convert(event.locationInWindow, from: nil))
         mouseX = max(0.1, min(0.9, convert(event.locationInWindow, from: nil).x / max(1, bounds.width)))
     }
     override func mouseDragged(with event: NSEvent) { mouseMoved(with:event) }
@@ -2501,6 +2562,15 @@ final class AnimalGame: NSView {
     func press(_ at: NSPoint) {
         let now = t
         if overAt >= 0 { return }
+        if rain != nil { rainAim(at); return }
+        if let spot {
+            step()
+            if !over {
+                spot.input(Double(at.x/max(1,bounds.width)),Double(at.y/max(1,bounds.height)),now)
+                step(); needsDisplay = true
+            }
+            return
+        }
         if lunch != nil { lunchInput(LunchRound.at(Double(at.x/max(1,bounds.width)),Double(at.y/max(1,bounds.height)))); return }
         if let round {
             step()
@@ -2551,9 +2621,11 @@ final class AnimalGame: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let w = bounds.width, h = bounds.height, now = t
-        if lunch == nil { AnimalStage.paintRoom(w: w, h: h, floorY: h * 0.74, wall: AnimalArt.item("wall", animal.room[0]), ground: AnimalArt.item("floor", animal.room[1])) }
+        if lunch == nil && rain == nil && spot == nil && kind != "jump" { AnimalStage.paintRoom(w: w, h: h, floorY: h * 0.74, wall: AnimalArt.item("wall", animal.room[0]), ground: AnimalArt.item("floor", animal.room[1])) }
         var hud = ""
-        if let lunch { hud = lunch.draw(bounds.size,animal,over ? overAt : now) }
+        if let rain { hud = rain.draw(bounds.size,animal,over ? overAt : now) }
+        else if let spot { hud = spot.draw(bounds.size,over ? overAt : now) }
+        else if let lunch { hud = lunch.draw(bounds.size,animal,over ? overAt : now) }
         else if let round { hud = round.draw(bounds.size,animal,now,wins,region) }
         else if kind == "catch" {
             let size = catchSize, x = w * petX, px: CGFloat = 2
