@@ -445,7 +445,7 @@ enum AnimalShop {
     // Two extra 7-bit counters above the original daily flags. Old clients preserve those bits.
     private static func shift(_ game: String) -> Int { game == "memory" ? 11 : game == "jump" ? 18 : 0 }
     static func wins(_ game: String) -> Int {
-        if ["delivery","lunch","cafe","rain","spot"].contains(game) { return ArcadeStats().daily(game) }
+        if ["delivery","lunch","cafe","rain","spot","bake"].contains(game) { return ArcadeStats().daily(game) }
         let bit = shift(game)
         if bit > 0 { return (play().flags >> bit) & 127 }
         return place(game) == 0 ? 0 : play().used / place(game) % 100

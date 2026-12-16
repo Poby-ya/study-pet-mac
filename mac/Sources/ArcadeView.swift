@@ -195,14 +195,14 @@ struct JumpObstacle {
     var height: Double { shape == 1 ? 0.245 : 0.18 }
     var contactHeight: Double { height - 0.014 }
     var overlap: Double { travel * (0.064 + width - 0.010) / 1.6 }
-    static func travelAt(_ n: Int) -> Double { [1.2,1.05,0.9,0.8][min(3,n)] }
+    static func travelAt(_ n: Int) -> Double { [1.0,0.88,0.8,0.8][min(3,n)] }
     static func course<R: RandomNumberGenerator>(_ n: Int,_ random: inout R) -> [JumpObstacle] {
         let travel = travelAt(n)
         var at = 2.0, result = [JumpObstacle]()
-        let count = min(14,8+2*n) + [20,30,55,70].filter { n >= $0 }.count
+        let count = min(14,10+2*n) + [20,30,55,70].filter { n >= $0 }.count
         let stage = min(n,99)
         var burst = 0
-        let changes = n < 8 ? 0 : n < 12 ? 1 : 2+(stage-12)/17+(stage == 99 ? 1 : 0)
+        let changes = n < 2 ? 0 : n < 4 ? 1 : n < 8 ? 2 : n < 15 ? 3 : 4+(stage-15)/22+(stage == 99 ? 1 : 0)
         var brakes = Set<Int>()
         for k in 0..<changes {
             let start = 1+(count-3)*k/changes, end = 1+(count-3)*(k+1)/changes
@@ -214,15 +214,15 @@ struct JumpObstacle {
             else if i%4 == 2 { shape = 1 }
             else if n >= 1 && i%4 == 3 { shape = 2 }
             else { shape = Int.random(in:0..<(n >= 2 ? 3 : 1),using:&random) }
-            let slow = brakes.contains(i), fast = n >= 12 && brakes.contains(i-1)
+            let slow = brakes.contains(i), fast = n >= 3 && brakes.contains(i-1)
             if n >= 4 && i < 2 { shape = Int.random(in:0..<3,using:&random) }
-            if n >= 7 && (i == 0 || Double.random(in:0..<1,using:&random) < 0.12+0.004*Double(stage)) { shape = 3 }
+            if n >= 1 && (i == 0 || Double.random(in:0..<1,using:&random) < 0.12+0.004*Double(stage)) { shape = 3 }
             if slow { shape = 4 }
             let turn = slow || fast ? Double.random(in:0.71..<0.84,using:&random) : 0
             result.append(JumpObstacle(at:at,shape:shape,travel:slow ? 1.4 : travel,switchX:turn))
             var gap: Double
-            if n < 4 {
-                gap = n >= 2 && i%4 == 2 ? 0.13 : 0.28 + Double.random(in:0..<(n >= 2 ? 0.55 : 0.32),using:&random)
+            if n == 0 {
+                gap = i%4 == 2 ? 0.15 : Double.random(in:0.23..<0.58,using:&random)
             } else {
                 if i == 0 { burst = Int.random(in:1..<4,using:&random) }
                 if burst > 0 {

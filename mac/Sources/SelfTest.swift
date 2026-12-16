@@ -1778,8 +1778,8 @@ enum SelfTest {
         let playRoom = AnimalRoomWindow(minutes: { 20000 }, start: "play", today: { 95 })
         shoot(playRoom, "pet-room-play.png")
         let gameCards = buttons(playRoom.contentView!).filter { $0.title.contains("\n") }
-        check(playRoom.stage.isHidden && gameCards.count == 11 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 4
-              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: eleven enabled game cards in four rows")
+        check(playRoom.stage.isHidden && gameCards.count == 12 && gameCards.allSatisfy { $0.isEnabled } && Set(gameCards.map { $0.frame.minY }).count == 4
+              && gameCards.contains { $0.title.hasPrefix("가위바위보 내기") }, "play: twelve enabled game cards in four rows")
         for part in ["themes", "draw", "homework"] { playRoom.show(section: part); shoot(playRoom, "pet-room-play-\(part).png") }
         // A linked account syncs every 10 s and reloads the room: the play shelf stays put unless what it shows moved (user, 2026-12-16).
         for part in ["games", "draw"] {
@@ -1859,7 +1859,7 @@ enum SelfTest {
                 }
                 last = box.at
             }
-            if slow != (n >= 8) || fast != (n >= 12) { clearable = false }
+            if slow != (n >= 2) || fast != (n >= 3) { clearable = false }
         }
         check(clearable,"jump: 100 stages, continuous motion, 115ms window and 100ms to re-launch")
         do {
@@ -2012,6 +2012,27 @@ enum SelfTest {
         shoot(StarBook.window(),"star-book.png")
         for (key, value) in savedBook { try? Settings.set(key, value) }
         Extras.minutes = keptMinutes
+        for n in 0..<100 {
+            let batch = BakeRound(n,17)
+            for i in batch.ready.indices {
+                for tap in 0..<batch.hits[i] { batch.press(batch.lanes[i],batch.ready[i]+0.05+Double(tap)*0.12) }
+            }
+            check(batch.success && batch.misses == 0,"bake: all orders playable")
+        }
+        do {
+            let bakery = AnimalRoomWindow(minutes:{ 20000 },start:"play")
+            bakery.startGame("bake",seed:7); bakery.build()
+            if let board = bakery.testGame, let batch = board.bake {
+                board.skip(1.75); shoot(bakery,"pet-room-game-bake.png")
+                for i in batch.ready.indices {
+                    if i > 0 { board.skip(batch.ready[i]+0.1-board.elapsed) }
+                    let x = (CGFloat(batch.lanes[i])+0.5)*board.bounds.width/3
+                    for _ in 0..<batch.hits[i] { board.press(CGPoint(x:x,y:board.bounds.midY)) }
+                }
+                board.skip(1); board.skip(1)
+                check(batch.success && AnimalShop.wins("bake") == 1,"bake: only one payout")
+            } else { check(false,"bake: no board") }
+        }
         for key in ["rain","spot"] {
             let window = AnimalRoomWindow(minutes:{ 20000 },start:"play")
             let before = AnimalShop.wins(key)

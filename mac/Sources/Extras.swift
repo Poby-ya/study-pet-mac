@@ -26,12 +26,13 @@ enum Extras {
     }
     /// Game records from two devices: today's counts from the later day, the best level of each game, every stamp on the map.
     static func stats(_ a:String,_ b:String) -> String {
-        let size = a.components(separatedBy:",").count > 20 || b.components(separatedBy:",").count > 20 ? 24 : 20
+        let length = max(a.components(separatedBy:",").count,b.components(separatedBy:",").count)
+        let size = length > 24 ? 26 : length > 20 ? 24 : 20
         func ints(_ s:String) -> [Int] { var r=[Int](repeating:0,count:size); for (i,f) in s.split(separator:",",omittingEmptySubsequences:false).prefix(size).enumerated() { r[i]=Int(f) ?? 0 }; return r }
         let x=ints(a), y=ints(b), day=x[0]>y[0] ? x : y
         var merged = day
         for i in 1..<size {
-            if i < 4 || i == 20 || i == 21 { merged[i] = x[0] == y[0] ? max(x[i],y[i]) : day[i] }
+            if i < 4 || i == 20 || i == 21 || i == 24 { merged[i] = x[0] == y[0] ? max(x[i],y[i]) : day[i] }
             else if (12..<20).contains(i) { merged[i] = x[i] | y[i] }
             else { merged[i] = max(x[i],y[i]) }
         }

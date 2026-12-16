@@ -4,20 +4,20 @@ import AppKit
 // records 22–23 keep the original map bits and game history in place.
 final class ArcadeStats {
     // Index 1 was 이상한 교실 찾기 until 2.2 (2026-12-15); 급식실 took its place and its counters.
-    static let games = ["delivery","lunch","cafe","catch","shell","pairs","jump","memory","rain","spot"]
+    static let games = ["delivery","lunch","cafe","catch","shell","pairs","jump","memory","rain","spot","bake"]
     static let regions = ["벚꽃 마을","바다 우체국","달빛 서당","빵집 골목","오로라 해안","우주 항구","숲속 캠프","야간 열차"]
     static let skins = ["나무 책상","벚꽃 산책","은하철도","민트 소다"]
     static var skin: Int {
         guard let n = Int(Settings.get("jumpSkin")), n > 0, n < skins.count, Extras.owns("run\(n)") else { return 0 }
         return n
     }
-    private var data = Array(repeating: 0, count: 24)
+    private var data = Array(repeating: 0, count: 26)
     init() {
-        for (i, bit) in Settings.get("arcadeStats").split(separator: ",", omittingEmptySubsequences: false).prefix(24).enumerated() {
+        for (i, bit) in Settings.get("arcadeStats").split(separator: ",", omittingEmptySubsequences: false).prefix(26).enumerated() {
             data[i] = max(0,Int(bit) ?? 0)
         }
         let today = Int(AnimalShop.play().day) ?? 0
-        if data[0] != today { data[0] = today; data[1] = 0; data[2] = 0; data[3] = 0; data[20] = 0; data[21] = 0 }
+        if data[0] != today { data[0] = today; data[1] = 0; data[2] = 0; data[3] = 0; data[20] = 0; data[21] = 0; data[24] = 0 }
     }
     private var code: String { data.map(String.init).joined(separator:",") }
     func cleared(_ region: Int) -> Int { data[12+region] & 4095 }
@@ -28,17 +28,17 @@ final class ArcadeStats {
     }
     func daily(_ key: String) -> Int {
         guard let i = Self.games.firstIndex(of:key), i < 3 || i >= 8 else { return 0 }
-        return min(99,data[i >= 8 ? i+12 : i+1])
+        return min(99,data[i == 10 ? 24 : i >= 8 ? i+12 : i+1])
     }
     func best(_ key: String) -> Int {
         guard let i = Self.games.firstIndex(of:key) else { return 0 }
-        return min(100,data[i >= 8 ? i+14 : i+4])
+        return min(100,data[i == 10 ? 25 : i >= 8 ? i+14 : i+4])
     }
     func win(_ key: String,_ level: Int) -> (String,String) {
         if let i = Self.games.firstIndex(of:key) {
-            if i >= 8 { data[i+12] = min(99,daily(key)+1) }
+            if i >= 8 { data[i == 10 ? 24 : i+12] = min(99,daily(key)+1) }
             else if i < 3 { data[i+1] = min(99,daily(key)+1) }
-            data[i >= 8 ? i+14 : i+4] = max(level,best(key))
+            data[i == 10 ? 25 : i >= 8 ? i+14 : i+4] = max(level,best(key))
         }
         return ("arcadeStats",code)
     }
