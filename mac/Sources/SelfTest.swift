@@ -837,6 +837,10 @@ enum SelfTest {
             check(DeviceSync.obj(finished,"active").isEmpty && total(finished) == 30*minute,"sync: twenty PC minutes plus ten phone minutes equals thirty")
             let replay = try DeviceSync.transition(finished,late)
             check(total(replay) == total(finished) && DeviceSync.num(replay,"revision") == DeviceSync.num(finished,"revision"),"sync: acknowledged operations are idempotent")
+            var aged = DeviceSync.empty()
+            aged["operations"] = ["legacy": true, "stale": DeviceSync.now - Int64(DeviceSync.operationDays + 1) * 86_400_000, "recent": DeviceSync.now - 3_600_000] as [String: Any]
+            let kept = DeviceSync.obj(try DeviceSync.transition(aged, operation("start","test-prune",1000,"test-pc",aged)), "operations")
+            check(Set(kept.keys) == ["recent","test-prune"],"sync: a write keeps the last days' operation ids and drops older ones")
             let early = try DeviceSync.transition(phone,operation("pause","test-early-pause",1000+15*minute,"test-pc",pc))
             check(total(early) == 15*minute && DeviceSync.str(DeviceSync.obj(early,"active"),"device") == "test-phone","sync: an early offline pause only shortens its old segment")
             let paused = try DeviceSync.transition(pc,operation("pause","test-pause",1000+20*minute,"test-pc",pc))

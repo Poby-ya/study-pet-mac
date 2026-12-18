@@ -168,7 +168,12 @@ final class DeviceSync {
         if ["start","subject"].contains(type) { hidden = hidden.filter { ($0.value as? String) != str(op,"subject") } }
         if !active.isEmpty && str(active,"subject").isEmpty { throw RoomError("과목을 적어 주세요.") }
         state["active"] = active.isEmpty ? nil : active; state["segments"] = segments; state["hidden"] = hidden
-        operations[id] = true; state["operations"] = operations; state["revision"] = num(state,"revision") + 1
+        // Ids are kept for a reply lost on the way: a retried pause or stop finds itself done (and one past this would only end
+        // where it already ended). Kept for good they were half of a 133 KB record that every write and pull moves (2026-12-19).
+        let keep = now - Int64(operationDays) * 86_400_000
+        operations = operations.filter { (($0.value as? NSNumber)?.int64Value ?? 0) >= keep } // an old `true` reads as 1
+        operations[id] = now; state["operations"] = operations; state["revision"] = num(state,"revision") + 1
         return state
     }
+    static let operationDays = 3
 }

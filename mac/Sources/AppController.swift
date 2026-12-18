@@ -96,6 +96,7 @@ final class AppController: NSObject, NSMenuDelegate {
     private var carryOver = false                // an update restarts the app: the shared timer runs on
     private var endingSession = false            // quitting ends the shared timer this Mac runs
     private var syncReady = false
+    private var openHere = false                 // opened by hand before the first pull: the timer comes over once it is in
     private var profileDirty = false
     private var profileEdit = 0
     private var deviceLink: DeviceLinkWindow?
@@ -415,7 +416,19 @@ final class AppController: NSObject, NSMenuDelegate {
     private func restoreView() {
         if quitting { return }
         pet.restoreScene()
+        if takeOver() { return }
         if state == .off { showPlanner() }
+    }
+
+    /// The shared timer runs on my other linked device. Only one is ever in use, so this one keeps its desk
+    /// off the screen, as if closed, until I open the app here (user, 2026-12-19).
+    private var elsewhere: Bool { deviceSync.map { !$0.mine } == true && state != .off }
+
+    /// Opening the app here brings that timer over; the other device's desk leaves at its next pull.
+    @discardableResult private func takeOver() -> Bool {
+        guard elsewhere else { return false }
+        syncChange("takeover")
+        return true
     }
 
     @objc private func toggleMinimized() {
@@ -446,6 +459,8 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     func openPlanner(onlyWhenIdle: Bool = false) {
+        if deviceSync != nil && !syncReady { openHere = true } // not known yet where the timer runs
+        else if takeOver() { return }
         if !onlyWhenIdle || state == .off { showPlanner() }
     }
 
@@ -1512,7 +1527,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let toggleItem = item(pet.minimized ? "다시 보이기" : state == .studying ? "일시정지" : state == .paused ? "다시 시작" : "공부 시작", #selector(toggle))
+        let toggleItem = item(pet.minimized ? "다시 보이기" : elsewhere ? "이 기기에서 이어하기" : state == .studying ? "일시정지" : state == .paused ? "다시 시작" : "공부 시작", #selector(toggle))
         toggleItem.keyEquivalent = "s"
         toggleItem.keyEquivalentModifierMask = [.control, .option]
         let focusItem = item("집중 모드", #selector(toggleFocus)); focusItem.state = pet.focus ? .on : .off
@@ -1779,9 +1794,16 @@ final class AppController: NSObject, NSMenuDelegate {
         let next: State = active.isEmpty ? .off : DeviceSync.str(active,"state") == "paused" ? .paused : .studying
         let changed = state != next; let started = changed && state == .off && syncReady; state = next // not the first pull: already studying when the app opened
         subject = DeviceSync.str(active,"subject"); segmentStart = nil; banked = 0
-        if state != .off { startHeartbeat(); if changed || !pet.isVisible && !pet.minimized { pet.appear(state == .studying ? .studying : .dozing, arrive: started) } else { pet.setMood(state == .studying ? .studying : .dozing) } }
+        if state != .off {
+            startHeartbeat()
+            let mood: PetWindow.Mood = state == .studying ? .studying : .dozing
+            if elsewhere { if pet.isVisible && pet.seated { pet.standUpAndLeave() } } // packs up and stays away, no popping back up
+            else if changed || !pet.isVisible && !pet.minimized { pet.appear(mood, arrive: started) }
+            else { pet.setMood(mood) }
+        }
         else if changed { pet.standUpAndLeave() }
         pet.redraw()
+        if openHere && !changing { openHere = false; takeOver() }
     }
 
     @objc private func showSizes() {

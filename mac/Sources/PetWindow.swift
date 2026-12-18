@@ -186,6 +186,7 @@ final class PetWindow: NSPanel {
 
     private var rowShift: CGFloat = 0 // drawing a row: how far below the back row its floor is
     private(set) var minimized = false
+    var seated: Bool { mood == .studying || mood == .dozing } // my character at the desk, not leaving or away
     var canvasSize: NSSize {
         let count = columnsShown
         // 12 on the left, 20 on the right where the last bag hangs past its desk.

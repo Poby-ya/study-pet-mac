@@ -21,7 +21,7 @@ jobs:
       - name: Firebase rules regression tests
         run: npm ci --prefix tools && npm --prefix tools run test:rules
   build:
-    runs-on: macos-15-intel # Native Intel fallback when Apple silicon runners are unavailable
+    runs-on: macos-latest # Apple silicon; Intel runners are often not handed out (2026-12-15)
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -32,7 +32,7 @@ jobs:
           node tools/mock-firebase.js > mock.log 2>&1 &
           sleep 1
           mac/build/StudyPet.app/Contents/MacOS/StudyPet --selftest "$PWD/selftest" http://127.0.0.1:8790/rooms/selftestroom0000001
-      - name: Self-test of Intel binary (offline)
+      - name: Self-test of Intel binary
         run: |
           arch -x86_64 /usr/bin/true || softwareupdate --install-rosetta --agree-to-license
           arch -x86_64 mac/build/StudyPet.app/Contents/MacOS/StudyPet --selftest "$PWD/selftest-intel"
