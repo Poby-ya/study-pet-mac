@@ -528,6 +528,8 @@ enum SelfTest {
         for count in [0, 1, 8] {
             let page = Planner(ranking: (0..<count).map { _ in Records.Rank(subject: "아주 긴 한글 과목 이름", month: 1234, total: 12345) }, anchor: NSRect(x: 0, y: 0, width: 10, height: 10))
             save(capture(page.contentView!), out, "planner-\(count).png")
+            let list = page.contentView!.subviews.compactMap { $0 as? NSScrollView }.first
+            check(list != nil && list!.documentView!.frame.width <= list!.contentSize.width, "planner: the scroll bar covers no ✕ with \(count) subjects")
         }
         let today = Calendar.current.startOfDay(for: Date())
         func at(_ day: Int, _ hours: Double) -> Date { Calendar.current.date(byAdding: .day, value: day, to: today)!.addingTimeInterval(hours * 3600) }

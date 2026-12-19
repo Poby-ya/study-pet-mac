@@ -1598,9 +1598,9 @@ final class AppController: NSObject, NSMenuDelegate {
         let minimize = item("최소화", #selector(toggleMinimized))
         minimize.isEnabled = pet.isVisible && !pet.minimized
         group("설정", [quietItem, minimize, .separator(), item("닉네임", #selector(askNickname)), item("크기 조정…", #selector(showSizes)), countItem, login, .separator(), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
+        menu.addItem(item("사용 설명서", #selector(showHelp)))
         // A new version is announced at the top level, never inside 설정.
         if updater.available { menu.addItem(item("새 버전 설치하기", #selector(showSettings))) }
-        menu.addItem(item("사용 설명서", #selector(showHelp)))
         // No 종료 (user, 2026-11-15): it read as "stop studying"; 그만하기 does that, and the app keeps waiting in the menu bar for calls.
     }
 

@@ -20,7 +20,8 @@ final class HelpWindow: NSWindow, NSWindowDelegate {
         let wide = (tabs.map(\.frame.width).max() ?? 100) + 12
         for (i, tab) in tabs.enumerated() { tab.frame = NSRect(x: 10, y: 10 + CGFloat(i) * 38, width: wide, height: 32) }
         topics.frame = NSRect(x: 0, y: 0, width: wide + 20, height: 620); page.addSubview(topics)
-        reading.hasVerticalScroller = true; reading.drawsBackground = false; reading.documentView = document; page.addSubview(reading)
+        reading.hasVerticalScroller = true; reading.scrollerStyle = .overlay; reading.drawsBackground = false; // every topic fits: no empty bar beside it
+        reading.documentView = document; page.addSubview(reading)
         arrange(); center()
     }
     override func cancelOperation(_ sender: Any?) { close() }

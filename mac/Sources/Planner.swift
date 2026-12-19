@@ -69,7 +69,10 @@ final class Planner: NSPanel {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
-        let rows = PaperRows(frame: NSRect(x: 0, y: 0, width: scroll.bounds.width, height: max(scroll.bounds.height, CGFloat(max(1, ranking.count)) * rowStep)))
+        // A list that scrolls leaves the bar a strip of its own: it covered half of every ✕.
+        let tall = CGFloat(max(1, ranking.count)) * rowStep
+        let bar = tall > scroll.bounds.height ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        let rows = PaperRows(frame: NSRect(x: 0, y: 0, width: scroll.bounds.width - bar, height: max(scroll.bounds.height, tall)))
         rows.empty = ranking.isEmpty
         scroll.documentView = rows
         page.addSubview(scroll)
