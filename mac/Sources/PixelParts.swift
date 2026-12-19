@@ -214,6 +214,7 @@ private final class PixelFieldCell: NSTextFieldCell {
 final class PixelTable: NSView, NSTableViewDataSource, NSTableViewDelegate {
     let table = NSTableView()
     private let scroll = NSScrollView()
+    private let titled: Bool
     var rows: [[String]] = [] { didSet { table.reloadData() } }
     var marked: (Int) -> Bool = { _ in false } // a long record keeps its pink
     var picked: () -> Void = {}, opened: () -> Void = {}
@@ -221,17 +222,20 @@ final class PixelTable: NSView, NSTableViewDataSource, NSTableViewDelegate {
     override var isFlipped: Bool { true }
 
     init(frame: NSRect, columns: [(title: String, width: CGFloat)]) {
+        titled = columns.contains { !$0.title.isEmpty }
         super.init(frame: frame)
-        scroll.frame = bounds.insetBy(dx: 2, dy: 2); scroll.autoresizingMask = [.width, .height]
+        let top: CGFloat = titled ? 26 : 0
+        scroll.frame = NSRect(x: 2, y: 2 + top, width: frame.width - 4, height: frame.height - 4 - top); scroll.autoresizingMask = [.width, .height]
         scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.borderType = .noBorder; scroll.backgroundColor = PixelTheme.cream; addSubview(scroll)
         for (i, c) in columns.enumerated() {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(String(i))); column.title = c.title; column.width = c.width; table.addTableColumn(column)
         }
-        table.headerView = columns.contains { !$0.title.isEmpty } ? PixelTableHead(frame: NSRect(x: 0, y: 0, width: frame.width, height: 26)) : nil
+        table.headerView = nil // the titles are a strip of our own: macOS 26 paints the whole window behind a native header
         table.style = .fullWidth; table.backgroundColor = PixelTheme.cream; table.intercellSpacing = .zero; table.rowHeight = 28; table.focusRingType = .none
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.dataSource = self; table.delegate = self; table.target = self; table.doubleAction = #selector(open)
         scroll.documentView = table; table.sizeLastColumnToFit()
+        if titled { addSubview(PixelTableHead(table, frame: NSRect(x: 2, y: 2, width: frame.width - 4, height: top))) }
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     override func draw(_ dirtyRect: NSRect) { PixelTheme.frame(bounds) }
@@ -240,7 +244,7 @@ final class PixelTable: NSView, NSTableViewDataSource, NSTableViewDelegate {
     func tableViewSelectionDidChange(_ notification: Notification) { picked() }
     func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let view = PixelTableRow()
-        view.back = marked(row) ? StatsWindow.longRow : row % 2 == 1 && table.headerView != nil ? PixelTheme.stripe : PixelTheme.cream
+        view.back = marked(row) ? StatsWindow.longRow : row % 2 == 1 && titled ? PixelTheme.stripe : PixelTheme.cream
         return view
     }
     func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
@@ -258,11 +262,15 @@ private final class PixelTableRow: NSTableRowView {
     override func drawBackground(in dirtyRect: NSRect) { back.setFill(); bounds.fill() }
     override func drawSelection(in dirtyRect: NSRect) { PixelTheme.picked.setFill(); bounds.fill() }
 }
-private final class PixelTableHead: NSTableHeaderView {
+private final class PixelTableHead: NSView {
+    private let table: NSTableView
+    init(_ table: NSTableView, frame: NSRect) { self.table = table; super.init(frame: frame); autoresizingMask = [.width] }
+    required init?(coder: NSCoder) { fatalError("not used") }
+    override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
         PixelTheme.head.setFill(); bounds.fill()
-        for (i, column) in (tableView?.tableColumns ?? []).enumerated() {
-            let r = headerRect(ofColumn: i)
+        for (i, column) in table.tableColumns.enumerated() {
+            let r = table.rect(ofColumn: i)
             drawLine(column.title, font: PixelTheme.font(), color: PixelTheme.ink, in: NSRect(x: r.minX + 8, y: 0, width: r.width - 12, height: bounds.height - 2), align: .left)
             PixelTheme.ink.setFill(); NSRect(x: r.maxX - 1, y: 3, width: 1, height: bounds.height - 8).fill()
         }

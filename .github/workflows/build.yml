@@ -21,7 +21,7 @@ jobs:
       - name: Firebase rules regression tests
         run: npm ci --prefix tools && npm --prefix tools run test:rules
   build:
-    runs-on: macos-15 # Apple silicon; Intel runners are often not handed out (2026-12-15). Not -latest: macOS 26's SDK blanked the records table (2026-12-18)
+    runs-on: macos-15 # Apple silicon; Intel runners are often not handed out (2026-12-15). Not -latest, which became macOS 26 on 2026-12-18
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -84,3 +84,24 @@ jobs:
             mac/build/StudyPet-mac.zip.sha256
             mac/install-mac.sh
           if-no-files-found: error
+  newest: # the app just built, on the macOS friends may already have (its records page came out blank there, 2026-12-18)
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: StudyPet-mac
+          path: built
+      - name: Self-test on macOS 26
+        run: |
+          ditto -x -k built/build/StudyPet-mac.zip app
+          node tools/mock-firebase.js > mock.log 2>&1 &
+          sleep 1
+          app/StudyPet.app/Contents/MacOS/StudyPet --selftest "$PWD/selftest-newest" http://127.0.0.1:8790/rooms/selftestroom0000002
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: selftest-newest
+          path: selftest-newest
