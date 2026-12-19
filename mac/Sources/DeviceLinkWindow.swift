@@ -15,6 +15,7 @@ final class DeviceLinkWindow: NSWindow {
     private var timer: Timer?
     private var busy = false
     private let finishForLink: () -> Bool
+    private var source: PixelCard?, target: PixelCard?
     init(connected: @escaping () -> Void, finishForLink: @escaping () -> Bool) {
         self.connected = connected; self.finishForLink = finishForLink
         super.init(contentRect:NSRect(x:0,y:0,width:500,height:404),styleMask:[.titled,.closable],backing:.buffered,defer:false)
@@ -29,18 +30,28 @@ final class DeviceLinkWindow: NSWindow {
         let source = section("이 기기의 기록을 새 기기로 연결",y:18,height:172), target = section("다른 기기의 기록을 이 기기로 연결",y:202,height:126)
         let rows = (try? Records.load()) ?? []
         let count = PixelTheme.label("이 기기 기록 \(rows.count)개 · 처음 연결할 때 가져오고 원본은 백업해요.\n새 기기에서 코드를 입력한 뒤 이 기기에서 승인하세요.", wraps: true)
-        count.frame = NSRect(x:16,y:38,width:432,height:40); source.addSubview(count)
+        count.font = PixelTheme.smallFont(); count.frame = NSRect(x:16,y:38,width:432,height:30); source.addSubview(count) // regular, as on Windows
         let create = ClosureButton("연결 코드 만들기", kind: .primary) { [weak self] in self?.createCode() }
-        create.setFrameOrigin(NSPoint(x:16,y:84)); source.addSubview(create)
+        create.setFrameOrigin(NSPoint(x:16,y:74)); source.addSubview(create)
         issued.font = .monospacedSystemFont(ofSize:18,weight:.semibold); issued.textColor = PixelTheme.ink; issued.isSelectable = true
-        issued.frame = NSRect(x:16,y:130,width:148,height:25); source.addSubview(issued)
+        issued.frame = NSRect(x:16,y:120,width:148,height:25); source.addSubview(issued)
         let copy = ClosureButton("복사") { [weak self] in self?.copyCode() }
-        copy.setFrameOrigin(NSPoint(x:170,y:126)); copy.isHidden = true; source.addSubview(copy); copyButton = copy
-        expiry.frame = NSRect(x:250,y:134,width:80,height:18); source.addSubview(expiry)
+        copy.setFrameOrigin(NSPoint(x:170,y:116)); copy.isHidden = true; source.addSubview(copy); copyButton = copy
+        expiry.frame = NSRect(x:250,y:124,width:80,height:18); source.addSubview(expiry)
         code.placeholderString = "받은 코드 10자리"; code.setAccessibilityLabel("다른 기기에서 받은 연결 코드"); target.addSubview(code)
         let use = ClosureButton("연결 요청") { [weak self] in self?.useCode() }
         use.setFrameOrigin(NSPoint(x:16,y:82)); target.addSubview(use)
-        status.frame = NSRect(x:20,y:340,width:460,height:50); page.addSubview(status); center()
+        status.frame = NSRect(x:20,y:340,width:460,height:50); page.addSubview(status)
+        status.stringValue = Settings.get("cloudSync") == "1" ? "연결된 기기예요. 책상은 지금 쓰는 기기 한 대에만 나오고, 다른 기기에서 열면 그쪽으로 옮겨 가요."
+            : "연결하면 기록과 자리를 함께 써요. 책상은 지금 쓰는 기기 한 대에만 나와요."
+        self.source = source; self.target = target; fit(); center()
+    }
+    /// The cards fit what they hold: the code's row only once a code is made (Windows: sections that size themselves).
+    private func fit() {
+        guard let source, let target else { return }
+        source.frame.size.height = issued.stringValue.isEmpty ? 118 : 160
+        target.frame.origin.y = source.frame.maxY + 12
+        status.frame.origin.y = target.frame.maxY + 12
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     private func copyCode() {
@@ -49,7 +60,7 @@ final class DeviceLinkWindow: NSWindow {
         NSPasteboard.general.setString(issued.stringValue,forType:.string)
     }
     private func clearOffer() {
-        offered = ""; issued.stringValue = ""; expiry.stringValue = ""; copyButton?.isHidden = true
+        offered = ""; issued.stringValue = ""; expiry.stringValue = ""; copyButton?.isHidden = true; fit()
         countdown?.invalidate(); countdown = nil
     }
     private func updateExpiry() {
@@ -89,7 +100,7 @@ final class DeviceLinkWindow: NSWindow {
         self.offered = next; self.requested = ""
         self.expiration = DeviceSync.num(response.value,"created") + 600000
         self.issued.stringValue = String(next.prefix(5))+"-"+String(next.suffix(5))
-        self.copyButton?.isHidden = false
+        self.copyButton?.isHidden = false; self.fit()
         self.countdown?.invalidate()
         self.countdown = Timer.scheduledTimer(withTimeInterval:1,repeats:true) { [weak self] _ in self?.updateExpiry() }
         self.updateExpiry()

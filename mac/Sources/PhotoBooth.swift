@@ -115,7 +115,7 @@ final class PhotoBooth: NSWindow {
             guard let self else { return }
             self.selections[self.mode] = Array(self.options.shuffled().prefix(self.poses.count)); self.refreshPrint()
         },408)
-        place(ClosureButton("무료 프레임 순환") { [weak self] in
+        place(ClosureButton("무료 프레임 바꾸기") { [weak self] in
             self?.nextFrame()
         },452)
         saveButton = ClosureButton("사진 저장",kind:.primary) { [weak self] in self?.savePrint() }
@@ -125,14 +125,18 @@ final class PhotoBooth: NSWindow {
             view.frame = NSRect(x:442+w*CGFloat(index),y:16+CGFloat(row)*38.5,width:w-3,height:35)
             page.addSubview(view)
         }
-        put(PixelTheme.label("필름 · 영구 소장"),0)
+        func title(_ text: String,_ row: Int) {
+            let label = PixelTheme.label(text); label.alignment = .center
+            label.frame = NSRect(x:442,y:26+CGFloat(row)*38.5,width:202,height:18); page.addSubview(label)
+        }
+        title("필름 · 영구 소장",0)
         for i in 1...8 {
             let button = ClosureButton("") { [weak self] in
                 guard let self else { return }; self.previewFilm(self.film == i ? 0 : i)
             }
             filmButtons.append(button); put(button,i)
         }
-        put(PixelTheme.label("스티커 선택 후 사진 클릭"),9)
+        title("스티커 골라 사진에 찍기",9)
         for (i,name) in Self.marks.enumerated() {
             let button = ClosureButton(name) { [weak self] in self?.mark = i; self?.updateTools() }
             markButtons.append(button); put(button,10+i/3,3,i%3)
@@ -141,7 +145,7 @@ final class PhotoBooth: NSWindow {
             guard let self else { return }; self.stampSize = (self.stampSize+1)%3; self.updateTools()
         }
         put(sizeButton,12,2,0)
-        put(ClosureButton("하나 취소") { [weak self] in
+        put(ClosureButton("하나 지우기") { [weak self] in
             guard let self, !self.stamps[self.mode].isEmpty else { return }
             self.stamps[self.mode].removeLast(); self.refreshPrint()
         },12,2,1)

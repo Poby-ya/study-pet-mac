@@ -99,7 +99,7 @@ final class PetWindow: NSPanel {
     private var subjectChangedAt = -100.0
     private var animating = true
     private var updateAvailable = false
-    static let updateMessage = "새 버전이 나왔어요\n우클릭 → 업데이트 확인"
+    static let updateMessage = "새 버전이 나왔어요\n우클릭 → 새 버전 설치하기"
     private var mood = Mood.away
     private var frameCount = 0  // always counts, for animations that don't restart with the mood
     private var tick = 0        // restarts with each mood
@@ -778,10 +778,10 @@ final class PetWindow: NSPanel {
                                      hop: hop(outgoingTick, fromSeat: true), mirror: (destination < myX) != (outgoingTick > Travel.leave), leftHand: true, carried: outgoingTick < Travel.arrive || outgoingTick > Travel.leave || FriendInteractions.wakeLevel(outgoingText) >= 2 ? FriendInteractions.carriedArt(outgoingText, back: outgoingTick > Travel.leave) : "", held: !Travel.walking(outgoingTick) && FriendInteractions.wakeLevel(outgoingText) >= 2) }
             for i in inRow {
                 if let departing = seatNow[i], !departing.here && leavingTicks[i] >= 0 { drawDepartureWalker((departingSeats[i] ?? departing).look, origin: cellX(i), tick: leavingTicks[i]) }
-                if let coming = seatNow[i], coming.here && arrivingTicks[i] >= 0 && !(visiting && visitSeat == i) { drawDepartureWalker(coming.look, origin: cellX(i), tick: Departure.arrival(arrivingTicks[i])) }
+                if let coming = seatNow[i], coming.here && arrivingTicks[i] >= 0 && !(visiting && visitSeat == i) { drawDepartureWalker(coming.look, origin: cellX(i), tick: Departure.arrival(arrivingTicks[i]), coming: true) }
             }
             if mine && mood == .leaving { drawDepartureWalker(departureLook ?? look, origin: myX, tick: moodSeconds * 4) }
-            else if mine && arrivalTick >= 0 { drawDepartureWalker(look, origin: myX, tick: Departure.arrival(arrivalTick)) }
+            else if mine && arrivalTick >= 0 { drawDepartureWalker(look, origin: myX, tick: Departure.arrival(arrivalTick), coming: true) }
             // The row's desks and seated pets cover the visitors walking behind them.
             var lamps: [CGFloat] = []
             for i in inRow {
@@ -981,10 +981,10 @@ final class PetWindow: NSPanel {
         }
     }
 
-    private func drawDepartureWalker(_ actor: Look, origin: CGFloat, tick: Double) {
+    private func drawDepartureWalker(_ actor: Look, origin: CGFloat, tick: Double, coming: Bool = false) {
         guard tick>=18 && tick<26 else {return}
         let x=origin-(origin+deskWidth)*CGFloat(Departure.walk(tick))
-        drawVisitor(actor,pose:.walk,x:x,hop:CGFloat(abs(sin(tick * .pi)))*scale,mirror:false) // the bag stays on its hook
+        drawVisitor(actor,pose:.walk,x:x,hop:CGFloat(abs(sin(tick * .pi)))*scale,mirror:false,eyes:coming ? "Right" : "Left") // the bag stays on its hook
     }
     /// `hung`: the bag stays on its hook once packed (the app is on); without it the desk ends bare.
     /// `sign`: arriving has no sign to pick up. Windows: DrawDepartureProps.
@@ -1062,11 +1062,12 @@ final class PetWindow: NSPanel {
                               top: floorY + 20 * scale - CGFloat(t * 1.8) * scale, scale: small)
         }
     }
-    private func drawVisitor(_ actor: Look, pose: Sprites.Visiting, x: CGFloat, hop: CGFloat, mirror: Bool, leftHand: Bool = false, carried: String = "", held: Bool = false) {
+    /// `eyes`: where someone walking looks, the way they go (`mirror` turns them round).
+    private func drawVisitor(_ actor: Look, pose: Sprites.Visiting, x: CGFloat, hop: CGFloat, mirror: Bool, leftHand: Bool = false, carried: String = "", held: Bool = false, eyes: String = "Right") {
         NSGraphicsContext.saveGraphicsState()
         NSRect(x: 0, y: 0, width: canvasSize.width, height: canvasSize.height).clip()
         if mirror { let t = NSAffineTransform(); t.translateX(by: x + 58 * scale, yBy: 0); t.scaleX(by: -1, yBy: 1); t.concat() }
-        Sprites.draw(layers: Sprites.visitor(actor, pose, alt: frameCount % 2 == 0, leftHand: leftHand), actor, left: mirror ? 0 : x, top: floorY - hop, scale: scale)
+        Sprites.draw(layers: Sprites.visitor(actor, pose, alt: frameCount % 2 == 0, leftHand: leftHand, eyes: pose == .walk ? eyes : "Open"), actor, left: mirror ? 0 : x, top: floorY - hop, scale: scale)
         if !carried.isEmpty { Sprites.drawCarried(actor, art: carried, left: mirror ? 0 : x, top: floorY - hop, scale: scale, held: held, shake: held ? frameCount % 2 : 0) }
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -1511,16 +1512,30 @@ final class PetWindow: NSPanel {
 
     /// The classroom behind the desks: a wall with a chalkboard (one line per person, so it
     /// grows), wainscoting and a wooden floor, all on one rounded card.
-    func drawClassroomPreview(_ wearing: Look, in bounds: NSRect, view: Int? = nil, seated: Bool = false) {
+    /// All of the room inside `bounds`; with `fill` a part of it that covers them, where 0...1 says which part from left and top.
+    func drawClassroomPreview(_ wearing: Look, in bounds: NSRect, view: Int? = nil, seated: Bool = false, fill: NSPoint? = nil) {
         let (title, lines) = board() ?? ("공부 친구", [])
         let now = clock()
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
         drawClassroom(title, lines, withClock: true, sky: Self.skyAt(now), season: Self.seasonNow(now),
-                      scene: view ?? windowScene, drift: Int(now.timeIntervalSince1970 / 6) % 100000, wearing: wearing, into: bounds, seated: seated)
+                      scene: view ?? windowScene, drift: Int(now.timeIntervalSince1970 / 6) % 100000, wearing: wearing, into: bounds, seated: seated, fill: fill)
+    }
+    /// The part of the room a choice changes, for its card. A theme shows its wall above its floor (Windows: RoomPicture).
+    func roomPicture(_ size: NSSize, _ wearing: Look, _ slot: String) -> NSImage {
+        NSImage(size: size, flipped: true) { [self] _ in
+            let wall = slot == "theme" ? (size.height * 0.7).rounded(.down) : size.height
+            let x: CGFloat = slot == "wallLeft" ? 0 : ["wall", "theme", "hangingPlant"].contains(slot) ? 1 : 0.5
+            func part(_ top: CGFloat, _ height: CGFloat, _ y: CGFloat) {
+                drawClassroomPreview(wearing, in: NSRect(x: 0, y: top, width: size.width, height: height), fill: NSPoint(x: x, y: y))
+            }
+            part(0, wall, slot == "board" || slot == "corner" ? 0 : slot == "floor" ? 1 : 0.4)
+            if wall < size.height { part(wall, size.height - wall, 1) }
+            return true
+        }
     }
 
-    private func drawClassroom(_ title: String, _ lines: [String], withClock: Bool, sky: Int, season: Int, scene: Int, drift: Int, wearing: Look? = nil, into bounds: NSRect? = nil, seated: Bool = false) {
+    private func drawClassroom(_ title: String, _ lines: [String], withClock: Bool, sky: Int, season: Int, scene: Int, drift: Int, wearing: Look? = nil, into bounds: NSRect? = nil, seated: Bool = false, fill: NSPoint? = nil) {
         var look = wearing ?? self.look
         if let source = look.customization, let defaults = source.worn("theme")?["defaults"] as? [String:Int] {
             let copy = source.copy()
@@ -1539,10 +1554,13 @@ final class PetWindow: NSPanel {
 
         if let bounds, let ctx = NSGraphicsContext.current?.cgContext {
             bounds.clip()
-            let ratio = min(bounds.width / card.width, bounds.height / card.height)
-            ctx.translateBy(x: bounds.midX - card.width * ratio / 2, y: bounds.midY - card.height * ratio / 2)
+            let at = fill ?? NSPoint(x: 0.5, y: 0.5)
+            let seen = fill == nil ? card : card.insetBy(dx: 5, dy: 5) // a filled card keeps clear of the round corners
+            let ratio = fill == nil ? min(bounds.width / seen.width, bounds.height / seen.height)
+                : max(bounds.width / min(seen.width, 316), bounds.height / seen.height) // a wide classroom shows one seat's worth
+            ctx.translateBy(x: bounds.minX + (bounds.width - seen.width * ratio) * at.x, y: bounds.minY + (bounds.height - seen.height * ratio) * at.y)
             ctx.scaleBy(x: ratio, y: ratio)
-            ctx.translateBy(x: -card.minX, y: -card.minY)
+            ctx.translateBy(x: -seen.minX, y: -seen.minY)
         }
         let cardPath = NSBezierPath(roundedRect: card, xRadius: 14, yRadius: 14)
         (themed("wall") ?? PetWindow.wall).setFill()

@@ -236,7 +236,7 @@ private final class PageView: NSView {
         drawLine("오늘은 뭘 공부할까요?", font: PixelTheme.font(24), color: Sprites.color(0xEEF2E6), in: NSRect(x: 18, y: 40, width: bounds.width - 36, height: 32), align: .left)
 
         PixelTheme.ink.setStroke(); let edge = NSBezierPath(rect: bounds.insetBy(dx: 1, dy: 1)); edge.lineWidth = 2; edge.stroke()
-        drawLine("이번 달에 많이 공부한 순서예요", font: PixelTheme.font(), color: Planner.pencil, in: NSRect(x: pad, y: captionTop, width: bounds.width - 2 * pad, height: 18), align: .left)
+        drawLine("이번 달에 많이 공부한 순서예요", font: PixelTheme.smallFont(), color: Planner.pencil, in: NSRect(x: pad, y: captionTop, width: bounds.width - 2 * pad, height: 18), align: .left)
     }
 }
 

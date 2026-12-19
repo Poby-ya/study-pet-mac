@@ -85,7 +85,7 @@ class PixelButton: NSButton {
         let p = NSMutableParagraphStyle(); p.alignment = kind == .check ? .left : .center; p.lineBreakMode = title.contains("\n") ? .byWordWrapping : .byTruncatingTail
         let white = isEnabled && (kind == .danger || kind == .good)
         let color = !isEnabled ? PixelTheme.offText : white ? NSColor.white : PixelTheme.ink
-        let text = NSMutableAttributedString(attributedString:PetText.starred(title,font:face,color:color))
+        let text = NSMutableAttributedString(attributedString:PetText.starred(title,font:face,color:color,star:isEnabled && (kind == .primary || state == .on) ? Sprites.color(0xFFFBE8) : PetText.gold)) // a gold star is lost on yellow
         text.addAttribute(.paragraphStyle,value:p,range:NSRange(location:0,length:text.length))
         return text
     }

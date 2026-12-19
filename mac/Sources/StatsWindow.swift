@@ -62,7 +62,8 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         let prior = calendar.date(byAdding:.day,value:-7,to:week)!
         let sameDay = calendar.date(byAdding:.day,value:-7,to:until)!
         let delta = Int((Records.minutes(daily,from:week,to:until) - Records.minutes(daily,from:prior,to:sameDay)).rounded())
-        header.comparison = delta == 0 ? "지난주 같은 요일까지 ±0분" : "지난주 같은 요일까지 " + (delta > 0 ? "+" : "−") + Records.duration(Double(abs(delta)))
+        let gap = abs(delta) // "지난주보다 +25:57": the long form ran into the next cell
+        header.comparison = "지난주보다 " + (delta == 0 ? "±0분" : (delta > 0 ? "+" : "−") + (gap < 60 ? "\(gap)분" : String(format: "%d:%02d", gap / 60, gap % 60)))
         header.frame = NSRect(x: 12, y: 10, width: size.width - 24, height: 70)
         header.autoresizingMask = [.width, .maxYMargin]
         content.addSubview(header)
@@ -431,24 +432,37 @@ private final class BarChart: NSView {
         PixelTheme.frame(bounds, fill: StatsWindow.card)
         let plot = NSRect(x:76,y:34,width:bounds.width - 96,height:bounds.height - (daily ? 96 : 70))
         if daily {
-            var legend: [(String,NSColor)] = []
+            var legend: [(String,NSColor)] = [], totals: [String:Double] = [:]
             for day in parts {
-                for part in day where !legend.contains(where: { $0.0 == part.0 }) { legend.append((part.0,part.2)) }
+                for part in day {
+                    totals[part.0, default: 0] += part.1
+                    if !legend.contains(where: { $0.0 == part.0 }) { legend.append((part.0,part.2)) }
+                }
             }
-            let across = max(1,Int((bounds.width - 36)/105))
-            for (n,item) in legend.prefix(across).enumerated() {
-                let x = 18 + CGFloat(n) * ((bounds.width - 36)/CGFloat(across))
-                let y = bounds.height - 29
-                let more = n == across-1 && legend.count > across
-                if !more { item.1.setFill(); NSRect(x:x,y:y+3,width:12,height:12).fill() }
-                drawLine(more ? "외 \(legend.count - n)과목" : item.0, font:PixelTheme.smallFont(),color:StatsWindow.ink,
-                         in:NSRect(x:x+16,y:y,width:85,height:18),align:.left)
+            // Most studied first, as on Windows; packed from the left, each name as wide as it is: in even columns they
+            // stood far apart (2026-12-19).
+            legend = legend.enumerated().sorted { totals[$0.element.0]! != totals[$1.element.0]! ? totals[$0.element.0]! > totals[$1.element.0]! : $0.offset < $1.offset }.map { $0.element }
+            let small = PixelTheme.smallFont(), end = bounds.width - 18, ly = bounds.height - 29
+            func wide(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: small]).width }
+            var lx: CGFloat = 18
+            for (n,item) in legend.enumerated() {
+                let more = "외 \(legend.count - n)과목", span = 16 + wide(item.0)
+                if lx + span > (n == legend.count - 1 ? end : end - wide(more) - 16) {
+                    drawLine(more, font:small, color:StatsWindow.pencil, in:NSRect(x:lx,y:ly,width:end - lx,height:18), align:.left); break
+                }
+                item.1.setFill(); NSRect(x:lx,y:ly+3,width:12,height:12).fill()
+                drawLine(item.0, font:small, color:StatsWindow.ink, in:NSRect(x:lx+16,y:ly,width:span,height:18), align:.left)
+                lx += span + 16
             }
         }
-        let most = max(points.map(\.1).max() ?? 0, 30)
+        let longest = points.map(\.1).sorted(by: >)
+        var most = max(longest.first ?? 0, 30)
+        // One very long day flattened every other bar: the axis then stops at 1.5 times the next longest, and that bar is
+        // broken at the top with its real time over it (2026-12-19, Windows: StatsWindow.PaintBars).
+        if longest.count > 1 && longest[1] >= 30 && longest[0] > longest[1] * 2.5 { most = longest[1] * 1.5 }
         let step = [15.0, 30, 60, 120, 180, 240, 300, 600, 1200, 1800, 3000, 6000].first { most / $0 <= 5 } ?? 12000
         let top = (most / step).rounded(.up) * step
-        func y(_ value: Double) -> CGFloat { plot.maxY - CGFloat(value / top) * plot.height }
+        func y(_ value: Double) -> CGFloat { plot.maxY - CGFloat(min(value, top) / top) * plot.height }
         let font = PixelTheme.smallFont(), bold = PixelTheme.font()
 
         var value = 0.0
@@ -473,6 +487,12 @@ private final class BarChart: NSView {
                     base += minutes
                 }
                 StatsWindow.ink.setFill(); NSRect(x:cx - bar / 2,y:y(point.1),width:bar,height:plot.maxY - y(point.1)).frame()
+                if point.1 > top { // broken: it runs past the top of the axis
+                    let cut = NSBezierPath(), by = plot.minY + 14
+                    cut.move(to: NSPoint(x: cx - bar / 2 - 2, y: by + 3)); cut.line(to: NSPoint(x: cx + bar / 2 + 2, y: by - 3))
+                    cut.move(to: NSPoint(x: cx - bar / 2 - 2, y: by + 9)); cut.line(to: NSPoint(x: cx + bar / 2 + 2, y: by + 3))
+                    cut.lineWidth = 3; (point.2 ? StatsWindow.todayColumn : StatsWindow.card).setStroke(); cut.stroke()
+                }
                 // Every bar gets its value, short enough to fit over a day's narrow bar.
                 let m = Int(point.1)
                 let text = daily ? (m < 60 ? "\(m)분" : String(format: "%d:%02d", m / 60, m % 60)) : Records.duration(point.1)

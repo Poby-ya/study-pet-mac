@@ -75,7 +75,7 @@ enum Extras {
         let until=Int(get(key).split(separator:":")[1]) ?? 0
         if key=="aura" { return "공부 \(until-minutes)분 남음" }
         let left=max(1,(until-Wardrobe.now+59)/60)
-        return left>=60 ? "\(left/60)시간 \(left%60)분 남음" : "\(left)분 남음"
+        return left>=60 ? "\(left/60):" + String(format:"%02d",left%60) + " 남음" : "\(left)분 남음" // 1:30 남음: the long form ran into the card's edge
     }
     static func kind(_ i:Int) -> String { i<3 ? "drink" : i<6 ? "scent" : "aura" }
     static func cost(_ i:Int) -> Int { i<3 ? 40 : i<6 ? 80 : 30 }

@@ -53,7 +53,7 @@ final class HelpWindow: NSWindow, NSWindowDelegate {
     /// Lines with room between them; a short line among others reads as a small heading.
     private static func styled(_ text: String) -> NSAttributedString {
         let out = NSMutableAttributedString(), lines = text.components(separatedBy: "\n")
-        let space = NSMutableParagraphStyle(); space.lineSpacing = 6; space.paragraphSpacing = 2
+        let space = NSMutableParagraphStyle(); space.lineSpacing = 6; space.paragraphSpacing = 1
         for (i, line) in lines.enumerated() {
             let head = lines.count > 1 && line.count <= 24 && !line.hasSuffix(".") && !line.contains(":")
             out.append(NSAttributedString(string: line + (i < lines.count - 1 ? "\n" : ""), attributes: [.font: head ? PixelTheme.font() : PixelTheme.smallFont(15), .foregroundColor: PixelTheme.ink, .paragraphStyle: space]))

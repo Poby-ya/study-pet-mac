@@ -141,22 +141,24 @@ enum Sprites {
     private struct Rig {
         var eyes = "Open", mouth = "Small"
         var book: String?, lap: String?, drink: String?, mark: String?, itemArt: String?, itemSide: String?
-        var y = 4, b = 20, x = 0, z = 0, itemX = 0, itemY = 0
-        var front = false, flip = false
+        var y = 4, b = 20, x = 0, n = 0, z = 0, itemX = 0, itemY = 0
+        var front = false, flip = false, lid = false
         var blend = 1.0
         var l: ArmRig?, r: ArmRig?
-        var p: [Int]?
+        var p: [Int]?, q: [Int]?
         init(_ d: [String: Any]) {
             eyes = d["e"] as? String ?? "Open"; mouth = d["m"] as? String ?? "Small"
             book = d["book"] as? String; lap = d["lap"] as? String; drink = d["drink"] as? String; mark = d["mark"] as? String
-            y = d["y"] as? Int ?? 4; b = d["b"] as? Int ?? 20; x = d["x"] as? Int ?? 0; z = d["z"] as? Int ?? 0
-            front = d["front"] != nil; flip = d["flip"] != nil
+            y = d["y"] as? Int ?? 4; b = d["b"] as? Int ?? 20; x = d["x"] as? Int ?? 0; n = d["n"] as? Int ?? 0; z = d["z"] as? Int ?? 0
+            front = d["front"] != nil; flip = d["flip"] != nil; lid = d["lid"] != nil
             blend = d["blend"] as? Double ?? 1
-            l = ArmRig(d["L"]); r = ArmRig(d["R"]); p = d["P"] as? [Int]
+            l = ArmRig(d["L"]); r = ArmRig(d["R"]); p = d["P"] as? [Int]; q = d["Q"] as? [Int]
             if let item = d["item"] as? [Any] { itemArt = item[0] as? String; itemSide = item[1] as? String; itemX = item[2] as? Int ?? 0; itemY = item[3] as? Int ?? 0 }
         }
+        /// For a left-handed pet: arms and pencil swapped, or only the pencil where each hand has its own job.
         var flipped: Rig {
             var copy = self
+            if !flip { copy.p = q ?? p; return copy }
             copy.l = r?.flipped; copy.r = l?.flipped
             if let p { copy.p = [31 - p[0], p[1], 31 - p[2], p[3]] }
             return copy
@@ -165,7 +167,7 @@ enum Sprites {
     private static let rigs: [String: Rig] = (root["rigs"] as! [String: [String: Any]]).mapValues { Rig($0) }
     private static func rigOf(_ pose: Pose, _ look: Look) -> Rig {
         let rig = rigs[pose.rawValue]!
-        return look.leftHanded && rig.flip ? rig.flipped : rig
+        return look.leftHanded ? rig.flipped : rig
     }
     /// How long, in ticks (four a second), this pose takes to settle from the one before.
     static func blendTicks(_ pose: Pose) -> Double { pose == .empty ? 0 : rigs[pose.rawValue]!.blend }
@@ -191,7 +193,7 @@ enum Sprites {
     }
 
     /// Hair hanging behind the face, then the head itself with anything worn on it.
-    private static func headLayers(_ look: Look, _ eyes: String, _ mouth: String, _ x: Int, _ y: Int, lag: Int = 0, marks: [[Any]] = []) -> ([Layer], [Layer]) {
+    private static func headLayers(_ look: Look, _ eyes: String, _ mouth: String, _ x: Int, _ y: Int, lag: Int = 0, marks: [[Any]] = [], chest: Int = 0) -> ([Layer], [Layer]) {
         let custom = look.customization
         let newHair = (custom?.value("hair") ?? 0) >= 8
         let ribbon = look.additions & 1 != 0
@@ -211,13 +213,14 @@ enum Sprites {
         }
         if let custom { front.insert(contentsOf: custom.layers("hair", x, y), at: 1) }
         // A hat pulled down to its `cut` row hides the hair above it, and with it any bun, bow or hairpin.
-        if let pattern = custom?.worn("dye")?["pattern"] as? Int {
+        if let reach = custom?.worn("dye")?["mask"] as? [String] {
+            let mask = reach.map { Array($0) } // the pixels of the hair it colours, from four left of and four above the head
             func dyed(_ layer: Layer) -> Layer {
                 let rows = layer.grid.enumerated().map { j, row -> String in
                     var line = Array(row)
-                    for k in line.indices where line[k] == "h" {
-                        let stripe = (layer.x + k - x) * pattern + layer.y + j - y + 1000
-                        if stripe % 10 < 2 { line[k] = "H" }
+                    for k in line.indices where line[k] == "h" || line[k] == "H" {
+                        let row = max(0, min(mask.count - 1, layer.y + j - y + 4)), column = max(0, min(mask[0].count - 1, layer.x + k - x + 4))
+                        line[k] = mask[row][column] == "#" ? "H" : "h"
                     }
                     return String(line)
                 }
@@ -232,18 +235,21 @@ enum Sprites {
             }
             back = back.map(clipped); front = front.map(clipped)
         }
+        // Without a ribbon the ties in the hair fade into it. What is worn over it (a scarf, a bow tie, a headband) keeps the ribbon's colour.
+        if !ribbon {
+            func plain(_ l: Layer) -> Layer { Layer(l.grid.map { $0.replacingOccurrences(of: "R", with: "h") }, l.x, l.y) }
+            back = back.map(plain); front = front.map(plain)
+        }
         if cut == nil, custom.map({ $0.on("head") && $0.value("head") == 1 }) ?? (look.accessory == 2) { front.append(Layer(art("StarClip"), x + 12, y + 5)) }
         if custom.map({ $0.on("ear") && $0.value("ear") == 1 }) ?? (look.accessory == 3) {
             back.append(Layer(art("EarBand"), x, y + 4))
             front.append(Layer(art("EarPad"), x - 1, y + 9))
             front.append(Layer(art("EarPad"), x + 16, y + 9))
         }
-        if let custom { front += custom.headLayers(x, y) }
+        if let custom { front += custom.headLayers(x, y, chest: chest) }
         if look.additions & 4 != 0 && look.hat == 1 { front.append(Layer(art("Hat1"), x + 1, y + 1)) }
         if look.additions & 4 != 0 && look.hat == 2 { front.append(Layer(art("Hat2"), x - 1, y + 1)) }
-        if ribbon { return (back, front) }
-        func plain(_ l: Layer) -> Layer { Layer(l.grid.map { $0.replacingOccurrences(of: "R", with: "h") }, l.x, l.y) }
-        return (back.map(plain), front.map(plain))
+        return (back, front)
     }
 
     // ---- Bodies ---------------------------------------------------------------------------------
@@ -456,7 +462,8 @@ enum Sprites {
         let t = moving ? max(0, min(1, blend)) : 1
         let now = t >= 0.5 ? to : start
         let sway = lerp(start.x, to.x, t)
-        let lag = t < 1 ? (start.x - to.x).signum() : 0
+        let headX = 7 + sway + lerp(start.n, to.n, t)
+        let lag = t < 1 ? (start.x + start.n - to.x - to.n).signum() : 0
         let headY = lerp(start.y, to.y, t) + (breath && !now.front ? 1 : 0) - lift
         let bodyY = lerp(start.b, to.b, t) - lift
         // How the sitter feels shows on a studying face now and then (Feelings.face), one time with its burst.
@@ -491,7 +498,7 @@ enum Sprites {
         func armsAt(_ layer: Int) -> [Layer] { arms.filter { $0.layer == layer }.map { $0.grid } }
         func shift(_ list: [Layer]) -> [Layer] { list.map { Layer($0.grid, $0.x + dx, $0.y) } }
 
-        let (back, faceLayers) = headLayers(look, eyes, mouth, 7 + sway, headY, lag: lag, marks: felt?.marks ?? [])
+        let (back, faceLayers) = headLayers(look, eyes, mouth, headX, headY, lag: lag, marks: felt?.marks ?? [])
         var person = [Layer(body(look, seated: bodyY >= 19), 6 + sway, bodyY)]
         if !now.front { person += back + armsAt(0) + faceLayers + armsAt(1) }
         layers += shift(person)
@@ -525,7 +532,7 @@ enum Sprites {
         }
         var drawn = now.p
         if let p0 = start.p, let p1 = to.p { drawn = zip(p0, p1).map { lerp($0, $1, t) } }
-        if let p = drawn, !d.packed, !(d.laptop && (now.r?.handY ?? 0) >= 22) {
+        if let p = drawn, !d.packed, !d.laptop || now.lid {
             top.append(pencil(look, (p[0] + sway, p[1] - lift), (p[2] + sway, p[3] - lift)))
         }
         if let name = now.itemArt, !d.packed, !(d.laptop && now.itemSide == nil) {
@@ -570,8 +577,8 @@ enum Sprites {
     }
 
     /// A compact standing pose for the fitting room, with the same head and clothing as at the desk.
-    static func fittingPose(_ look: Look, faceOnly: Bool) -> [Layer] {
-        let (back,head) = headLayers(look,"Open","Smile",7,0)
+    static func fittingPose(_ look: Look, faceOnly: Bool, arms: Bool = true) -> [Layer] {
+        let (back,head) = headLayers(look,"Open","Smile",7,0,chest:2) // the chest is two rows lower here than at the desk
         var layers = back
         if !faceOnly {
             let shirt = body(look), leg = legs(look,lifted:0)
@@ -583,7 +590,7 @@ enum Sprites {
             else if hem > 0 && hem < 5 { standingLegs = Array(leg.prefix(hem)) + Array(repeating:art("BareLegs")[0],count:4) + Array(leg.dropFirst(hem)) }
             else { standingLegs = Array(leg.prefix(2)) + Array(leg.prefix(2)) + leg }
             layers.append(Layer(standingLegs,6,18+torso.count-1))
-            layers.append(arm(look,(10,20),(8,24),(8,27))); layers.append(arm(look,(21,20),(23,24),(23,27)))
+            if arms { layers.append(arm(look,(10,20),(8,24),(8,27))); layers.append(arm(look,(21,20),(23,24),(23,27))) }
             layers.append(Layer(torso,6,18)); layers.append(Layer(["kssssk","kssssk",".kssk."],13,17))
         }
         layers += head
@@ -810,7 +817,11 @@ enum Sprites {
         let glow = sky == 2 ? nil : glows[scene]
         let skyGrid = skies[sky]
         let ox = Int((Double(panoramaWidth - w) / 2).rounded(.down)), oy = panoramaHeight - h
-        func at(_ rows: [[Character]], _ x: Int, _ y: Int) -> Character { rows[y < 0 ? (y % 20 + 20) % 20 : y][max(0, min(panoramaWidth - 1, x))] }
+        // Above the panorama its top six rows go on, each time further along (Windows: Sprites.WindowGrid).
+        func at(_ rows: [[Character]], _ x: Int, _ y: Int) -> Character {
+            let x = max(0, min(panoramaWidth - 1, x))
+            return y < 0 ? rows[(y % 6 + 6) % 6][(x + 61 * ((5 - y) / 6)) % panoramaWidth] : rows[y][x]
+        }
         var grid = (0..<h).map { y in (0..<w).map { x in at(skyGrid, x + ox, y + oy) } }
         func put(_ x: Int, _ y: Int, _ c: Character) { if c != "." && x >= 0 && x < w && y >= 0 && y < h { grid[y][x] = c } }
         for cloud in clouds {

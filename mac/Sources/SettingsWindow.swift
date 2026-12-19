@@ -47,8 +47,9 @@ final class SettingsWindow: NSWindow {
         sample.image = NSImage(size:sample.bounds.size,flipped:true) { rect in
             Sprites.color(0xF6EEDF).setFill(); rect.fill()
             guard let cg = NSGraphicsContext.current?.cgContext else { return false }
-            // A desk grows with the screen: at this share the largest desk and bubble just fit; the empty headroom is cut off.
-            let scale = rect.height/(0.4*(NSScreen.main?.frame.height ?? 1080))
+            // One scale for every choice, or a larger desk would not look larger. Without a board the largest desk and bubble just fit;
+            // with one the whole classroom shows at 100 %, and what grows past the top is cut off (2026-12-19).
+            let scale = (scene.board() == nil ? 3.4 : 2.15)*rect.height/(NSScreen.main?.frame.height ?? 1080)
             let width = size.width*scale, height = size.height*scale
             cg.saveGState()
             cg.translateBy(x:rect.midX-width/2,y:rect.maxY-height-4)

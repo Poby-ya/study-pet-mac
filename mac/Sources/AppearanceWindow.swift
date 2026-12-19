@@ -5,7 +5,7 @@ import AppKit
 /// One choice: its picture, its name, and ✓ worn / 보유 / ★price; tried on but not owned has a pink dashed edge.
 final class LookCell: NSView {
     /// The picture's room above the name; a desk's or a room's card is wider than tall.
-    static let picture = NSSize(width: 88, height: 56), widePicture = NSSize(width: 112, height: 62)
+    static let picture = NSSize(width: 88, height: 56), widePicture = NSSize(width: 112, height: 62), compactPicture = NSSize(width: 66, height: 30)
     /// Drawn when the card is first seen, so a long list opens at once.
     var make: (() -> NSImage)?
     private var drawn: NSImage?
@@ -15,11 +15,13 @@ final class LookCell: NSView {
     var run: () -> Void = {}, heart: (() -> Void)?, sale: (() -> Void)?
     private var hovered = false
     private var tracking: NSTrackingArea?
+    /// A narrow card has room for "✓ 사용 중" or for the heart, not for both.
+    private var showsHeart: Bool { heart != nil && !(compact && (worn || trying)) }
     override var isFlipped: Bool { true }
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         if p.y > bounds.height - 27 { // the bottom line's two corners, clear of the picture
-            if let heart, p.x > bounds.width - 24 { heart(); return }
+            if showsHeart, let heart, p.x > bounds.width - 24 { heart(); return }
             if let sale, p.x < 30 { sale(); return }
         }
         run()
@@ -48,12 +50,12 @@ final class LookCell: NSView {
         }
         // The same two lines as the pet room's cards: the name, then ✓ / 보유 / the price with its star.
         let small = PixelTheme.smallFont(15), pink = Sprites.color(0xE86A8A), brown = Sprites.color(0x825518)
-        if heart != nil {
+        if showsHeart {
             drawLine(cross ? "✕" : favorite ? "♥" : "♡", font: PixelTheme.font(), color: favorite || cross ? pink : Sprites.color(0xA39581), in: NSRect(x: bounds.width - 23, y: bounds.height - 25, width: 21, height: 19))
         }
         if sale != nil { drawLine("판매", font: small, color: brown, in: NSRect(x: 5, y: bounds.height - 24, width: 30, height: 18), align: .left) }
         drawLine(PixelTheme.shorten(caption, small, bounds.width - 8), font: small, color: PixelTheme.ink, in: NSRect(x: 3, y: bounds.height - 43, width: bounds.width - 6, height: 18))
-        let from: CGFloat = sale != nil ? 28 : 0, to = heart != nil && !compact ? bounds.width - 20 : bounds.width
+        let from: CGFloat = sale != nil ? 28 : 0, to = showsHeart ? bounds.width - 20 : bounds.width
         let color = trying ? Sprites.color(0xD14A72) : worn ? PetText.board : note.hasPrefix(AnimalShop.star) ? brown : Sprites.color(0x756859)
         let words = PetText.starred(note, font: small, color: color), size = words.size()
         words.draw(at: NSPoint(x: (from + max(0, (to - from - size.width) / 2)).rounded(), y: (bounds.height - 15 - size.height / 2).rounded()))
@@ -131,7 +133,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         height = min(790, (NSScreen.main?.visibleFrame.height ?? 820) - 40)
         page = PixelPage(frame: NSRect(x: 0, y: 0, width: width, height: height))
         super.init(contentRect: page.frame, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        title = "캐릭터 꾸미기 · 공부 친구"; isReleasedWhenClosed = false; delegate = self; dressPixel(); contentView = page
+        title = "꾸미기 · 공부 친구"; isReleasedWhenClosed = false; delegate = self; dressPixel(); contentView = page
 
         let bar = PixelWoodBar(frame: NSRect(x: 0, y: 0, width: width, height: 48)); page.addSubview(bar)
         var x: CGFloat = 12
@@ -201,7 +203,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 p.options.append(Option(key: nil, title: "테마 기본", apply: { [unowned self] in followTheme(key) },
                                         worn: { [unowned self] in custom.slots[key]?.locked != true && (!custom.on(key) || custom.value(key) == 0) }))
             }
-            if s.optional { p.options.append(Option(key: nil, title: ["cup": "기본 음료", "bagShape": "기본 가방", "bottomDye": "원래 색", "shoes": "기본 신발"][key] ?? "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false; if decor { custom.slots[key]!.locked = true } }, worn: { [unowned self] in !custom.on(key) && (!decor || custom.slots[key]?.locked == true || themeParts()[key] == nil) })) }
+            if s.optional { p.options.append(Option(key: nil, title: ["cup": "기본 음료", "pen": "기본 연필", "bagShape": "기본 가방", "bottomDye": "원래 색", "shoes": "기본 신발", "board": "기본 칠판", "floor": "기본 바닥"][key] ?? "없음", apply: { [unowned self] in custom.slots[key]!.enabled = false; if decor { custom.slots[key]!.locked = true } }, worn: { [unowned self] in !custom.on(key) && (!decor || custom.slots[key]?.locked == true || themeParts()[key] == nil) })) }
             for value in s.values.dropFirst(s.optional ? 1 : 0) {
                 if key == "hair" && value < Look.hairStyles {
                     let shared = Customization.baseTitle(key,value,girl:true) == Customization.baseTitle(key,value,girl:false) // the same drawing for everyone: one card
@@ -342,8 +344,8 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         var x = width - 12
         let buttons: [ClosureButton] = [cancelButton, applyButton, rentButton, resetButton, cartButton]
         for b in buttons where !b.isHidden { b.sizeToFit(); x -= b.frame.width; b.setFrameOrigin(NSPoint(x: x, y: height - 42)); x -= 8 }
-        let cart = short ? "\(AnimalShop.star)\((cost - balance).formatted()) 모자라요\n" : need.isEmpty ? "" : "합계 ★ \(cost.formatted())\n"
-        status.attributedStringValue = PetText.starred(cart + "내 별 \(AnimalShop.star)\(balance.formatted())", font: PixelTheme.font(), color: short ? Sprites.color(0xC03A3A) : PixelTheme.ink)
+        let cart = short ? "★ \((cost - balance).formatted()) 모자라요\n" : need.isEmpty ? "" : "합계 ★ \(cost.formatted())\n"
+        status.attributedStringValue = PetText.starred(cart + "내 별 ★ \(balance.formatted())", font: PixelTheme.font(), color: short ? Sprites.color(0xC03A3A) : PixelTheme.ink)
         let tall = status.sizeThatFits(NSSize(width: x - 16, height: 60)).height
         status.frame = NSRect(x: 16, y: (height - 26 - tall / 2).rounded(), width: x - 16, height: tall)
     }
@@ -559,14 +561,14 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             for (i, k) in free.enumerated() { // free with the theme, shown so the total is clear
                 let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % 3) * 146, y: 4 + CGFloat(i / 3) * 114, width: 140, height: 108))
                 cell.caption = Wardrobe.title(k); cell.note = "테마에 포함"; cell.worn = true
-                if let item = GiftBox.items[k] { cell.image = GiftWindow.picture(item, look) }
+                if let item = GiftBox.items[k] { cell.image = GiftWindow.picture(item, look, nil, classroom) }
                 cells.addSubview(cell)
             }
             for (j, k) in keys.enumerated() {
                 let i = j + free.count
                 let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % 3) * 146, y: 4 + CGFloat(i / 3) * 114, width: 140, height: 108))
                 cell.caption = Wardrobe.title(k); cell.note = AnimalShop.star + LookShop.price(k).formatted(); cell.cross = true
-                if let item = GiftBox.items[k] { cell.image = GiftWindow.picture(item, look) }
+                if let item = GiftBox.items[k] { cell.image = GiftWindow.picture(item, look, nil, classroom) }
                 let drop: () -> Void = { [weak self] in self?.undo(k); self?.rebuild(); fill() }
                 cell.run = drop; cell.heart = drop; cells.addSubview(cell)
             }
@@ -675,7 +677,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         }
         for (i, k) in keys.enumerated() {
             let cell = LookCell(frame: NSRect(x: 12 + CGFloat(i % 7) * 108, y: y + CGFloat(i / 7) * 114, width: 102, height: 108))
-            cell.caption = Wardrobe.title(k); cell.make = { GiftWindow.picture(GiftBox.items[k]!, look) }
+            cell.caption = Wardrobe.title(k); cell.make = { [classroom] in GiftWindow.picture(GiftBox.items[k]!, look, nil, classroom) }
             if closet == 1, let row = Wardrobe.rows.first(where: { $0[0] == k }) {
                 let left = max(1, ((Int(row[1]) ?? 0) - Wardrobe.now) / 60)
                 cell.note = "\(left)분 · ★\(LookShop.price(k) - (Int(row[2]) ?? 0))"; cell.run = { [weak self] in self?.permanent(row) }
@@ -763,20 +765,23 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     static func drawPortrait(_ area: NSRect, _ wearing: Look, _ slot: String, faceOnly asked: Bool = false) {
         let faceOnly = asked && !below(slot) // the close-up is of the legs
         let shoulders = faceOnly && ["neck","top","tc","fabric","badge","sl"].contains(slot)
+        let head = ["hair","dye","hc","hat","glasses","head","ear","rb"].contains(slot), upper = !faceOnly && !slot.isEmpty && !head && !below(slot)
+        // What would hide the thing comes off: a hat over hair, a coat or a scarf over a top.
+        let off = shoulders || slot.isEmpty || slot == "hat" ? [] : faceOnly ? ["neck", "badge"] : head ? ["hat"] : upper ? ["outer", "neck", "badge"] : []
         var look = wearing
-        if faceOnly && !shoulders {
+        if !off.isEmpty {
             let c = (look.customization ?? Customization.legacy(look)).copy()
-            c.slots["neck"]?.enabled = false; c.slots["badge"]?.enabled = false
+            for over in off where over != slot { c.slots[over]?.enabled = false }
             look = c.legacyLook(look)
         }
-        let head = ["hair","dye","hc","hat","glasses","head","ear","rb"].contains(slot)
-        var crop = NSRect(x: 17, y: 13, width: 27, height: 18)
+        var crop = NSRect(x: 21, y: slot == "neck" ? 16 : 17, width: 21, height: 14)
         if faceOnly { crop = NSRect(x: 16, y: -5, width: 30, height: 24) }
         else if slot.isEmpty { crop = NSRect(x: 13, y: -7, width: 36, height: 55) }
         else if head { crop = NSRect(x: 16, y: -7, width: 30, height: 26) }
-        else if slot == "shoes" { crop = NSRect(x: 20, y: 30, width: 21, height: 11) }
-        else if below(slot) { crop = NSRect(x: 19, y: 25, width: 23, height: 19) }
-        var layers = Sprites.fittingPose(look,faceOnly:faceOnly && !shoulders)
+        else if slot == "shoes" { crop = NSRect(x: 22, y: 32, width: 19, height: 10) }
+        else if below(slot) { crop = NSRect(x: 22, y: 27, width: 19, height: 15) }
+        var layers = Sprites.fittingPose(look,faceOnly:faceOnly && !shoulders,arms:!below(slot))
+        if upper { layers = layers.filter { $0.y >= 16 } } // from the neck down: half a face at the edge took a third of the card
         if shoulders { layers = layers.filter{$0.y<24}.map{Sprites.Layer(Array($0.grid.prefix(24-$0.y)),$0.x,$0.y)} }
         if faceOnly || slot.isEmpty {
             var bounds = CGRect.null
@@ -805,26 +810,36 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         NSBezierPath(rect: NSRect(x: left, y: top, width: crop.width * k, height: crop.height * k)).addClip()
         Sprites.draw(layers: Sprites.compose(.writeA, look, decor: Sprites.Decor(seed: 7, still: true)), look, left: left - crop.minX * k, top: top - crop.minY * k, scale: k)
     }
-    /// The part of the room a choice changes, at twice the size of the whole room in a card. A theme shows its wall above its floor.
-    private func roomPart(_ size: NSSize, _ slot: String) -> NSImage {
-        let look = read(), classroom = self.classroom
+    /// A thing by itself, as big as its card allows, in the shop, the cart and a gift alike; nil for what is seen on someone or only in the room (Windows: Thing).
+    static func thing(_ slot: String, _ look: Look, _ size: NSSize) -> NSImage? {
+        if slot == "plate" || slot == "bubble" { return NSImage(size: size, flipped: true) { rect in PetWindow.drawDisplayStyle(slot, look: look, in: rect); return true } }
+        let c = look.customization ?? Customization.legacy(look), worn = c.worn(slot)
+        let time = Calendar.current.date(from: DateComponents(year: 2026, month: 1, day: 1, hour: 10, minute: 10))!
+        let art: [String]?
+        switch slot {
+        case "desk": art = c.layers("desk").first?.grid ?? Sprites.art("Desk") // no book, cup or bag on it
+        case "cup": art = Sprites.drinkArt(look, .mug)
+        case "bg", "bagShape", "charm": art = Sprites.bagArt(look)
+        case "pen": art = worn.map { Customization.grid($0, "icon") } ?? Sprites.art("Pencil") // one pixel wide in the hand
+        case "aura": art = worn.map { Customization.grid($0, "icon") } // one icon of the effect; the whole of it is in the preview
+        case "prop": art = c.layers("prop", clock: time, minutes: 10).first?.grid // a timer with its hand
+        case "clock": art = worn.map { Customization.grid($0) } ?? Sprites.clockGrid(10, 10)
+        default: art = slot == "theme" || productGroup(slot) == "character" ? nil : worn.map { Customization.grid($0) }
+        }
+        guard let grid = art, let top = grid.first, !top.isEmpty else { return nil }
+        let layers = [Sprites.Layer(grid, 0, 0)] + (slot == "charm" ? c.layers("charm") : []) // where it hangs on my bag
+        let w = CGFloat(layers.map { $0.x + $0.grid[0].count }.max()!), h = CGFloat(layers.map { $0.y + $0.grid.count }.max()!)
+        let k = max(1, min(size.width / w, size.height / h).rounded(.down))
+        let x = ((size.width - w * k) / 2).rounded(.down), y = ((size.height - h * k) / 2).rounded(.down)
         return NSImage(size: size, flipped: true) { _ in
-            let tall = (size.width * 7 / 6).rounded(.down), left: CGFloat = ["wallLeft", "clock"].contains(slot) ? 0 : size.width
-            let share: CGFloat = ["board", "corner"].contains(slot) ? 0 : slot == "floor" ? 0.44 : 0.18
-            func copy(_ from: CGFloat, _ to: CGFloat, _ height: CGFloat) {
-                NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
-                NSBezierPath(rect: NSRect(x: 0, y: to, width: size.width, height: height)).addClip()
-                classroom.drawClassroomPreview(look, in: NSRect(x: 4 - left, y: to - from + 4, width: size.width * 2 - 8, height: tall - 8))
-            }
-            let wall = slot == "theme" ? (size.height * 0.7).rounded(.down) : size.height
-            copy((tall * share).rounded(.down), 0, wall)
-            if wall < size.height { copy((tall * 0.81).rounded(.down), wall, size.height - wall) }
+            if slot == "clock" { c.drawClock(look, x, y, k, time) } else { Sprites.draw(layers: layers, look, left: x, top: y, scale: k) }
             return true
         }
     }
     /// The choice tried on in a small picture: the character's head and body, the desk, or the room.
     private func thumb(_ o: Option, _ section: Option) -> NSImage {
-        let made = Self.productGroup(Self.slot(o.key ?? section.key)), wide = made != "character", size = wide ? LookCell.widePicture : LookCell.picture
+        let made = Self.productGroup(Self.slot(o.key ?? section.key)), compact = ["fabric", "bottomDye"].contains(Self.slot(section.key))
+        let size = made != "character" ? LookCell.widePicture : compact ? LookCell.compactPicture : LookCell.picture
         if let key = o.key, key.hasPrefix("view"), let view = Int(key.dropFirst(4)) {
             return NSImage(size: size, flipped: true) { _ in Sprites.drawWindow(Int(size.width), Int(size.height), sky: 2, season: 1, left: 0, top: 0, scale: 1, scene: view); return true }
         }
@@ -833,25 +848,11 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         defer { (custom, values, ribbon) = keep }
         let slot = Self.slot(o.key ?? section.key), look = read()
         if slot == "hand" { return scene(size, look, scale: 1, room: false, seated: true, back: .clear) }
-        if slot == "plate" || slot == "bubble" { return NSImage(size: size, flipped: true) { rect in PetWindow.drawDisplayStyle(slot, look: look, in: rect); return true } }
         // Drawn at the card's own size on its own colour: scaled down they lost rows of pixels, and their ground showed as a box.
-        var art: [String]?
-        if slot == "desk" { art = custom.layers("desk").first?.grid ?? Sprites.art("Desk") } // alone, as big as the card allows: no book, cup or bag on it
-        else if slot == "cup" { art = Sprites.drinkArt(look,.mug) }
-        else if slot == "bg" || slot == "bagShape" { art = Sprites.bagArt(look) }
-        else if slot == "aura" { art = custom.worn(slot).map { Customization.grid($0, "icon") } } // one icon of the effect, big; the whole of it is in the preview
-        else if slot != "theme" && wide { art = custom.worn(slot).map { Customization.grid($0) } }
-        if let grid = art, let top = grid.first, !top.isEmpty {
-            let columns = CGFloat(top.count), rows = CGFloat(grid.count), cell = max(1, min(size.width / columns, size.height / rows).rounded(.down))
-            return NSImage(size: size, flipped: true) { _ in
-                Sprites.draw(layers: [Sprites.Layer(grid, 0, 0)], look, left: ((size.width - columns * cell) / 2).rounded(.down), top: ((size.height - rows * cell) / 2).rounded(.down), scale: cell)
-                return true
-            }
-        }
-        if made == "classroom" { return roomPart(size, slot) }
+        if let thing = Self.thing(slot, look, size) { return thing }
+        if made == "classroom" { return classroom.roomPicture(size, look, slot) }
         if made == "desk" { return scene(size, look, scale: 1, room: false, back: .clear) }
-        let bare = previewLook(slot)
-        return NSImage(size: size, flipped: true) { rect in Self.drawPortrait(rect, bare, slot == "aura" ? "hair" : slot, faceOnly: slot == "skin"); return true }
+        return NSImage(size: size, flipped: true) { rect in Self.drawPortrait(rect, look, slot == "aura" ? "hair" : slot, faceOnly: slot == "skin"); return true }
     }
 
     private func apply() {
@@ -884,8 +885,9 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     var testIncluded: [String] { included() }
     func testWearFriend() { if let peer = friend { wear(peer); rebuild() } }
     func testCart() -> NSWindow { cartWindow() }
-    static func choose(_ classroom: PetWindow, minutes: Int = 0, friend: Look? = nil) -> Look? {
+    static func choose(_ classroom: PetWindow, minutes: Int = 0, friend: Look? = nil, tab: String = "sets") -> Look? {
         let window = AppearanceWindow(classroom.look, classroom: classroom, minutes: minutes, friend: friend)
+        if friend == nil && tab != "sets" { window.open(tab) }
         NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: window); window.orderOut(nil)
         return window.applied ? window.selected : nil
     }

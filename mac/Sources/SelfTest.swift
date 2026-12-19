@@ -435,8 +435,8 @@ enum SelfTest {
         try? FileManager.default.removeItem(at: Records.folder)
 
         let helpSections = HelpWindow.sections()
-        check(helpSections.count == 13 && helpSections.contains { $0.0 == "교실 놀러가기" && $0.1.contains("인생네컷") && $0.1.contains("선물하기") },
-              "help: all thirteen sections including classroom visits, photos and gifts are bundled")
+        check(helpSections.count == 12 && helpSections.contains { $0.0 == "교실 놀러가기" && $0.1.contains("인생네컷") && $0.1.contains("선물하기") },
+              "help: all twelve sections including classroom visits, photos and gifts are bundled")
         checkCustomization(out)
         checkRevision(out)
         checkRecords()
@@ -1462,7 +1462,16 @@ enum SelfTest {
                                     CloseUpPerson(name:"민지",look:host.look)])
         tallBooth.changePose(0); tallBooth.nextFrame()
         if let image = tallBooth.printImage { save(image,out,"visit-hat.png") }
-        let gift = GiftWindow(mate,balance:{500}) { _ in "" }; shoot(gift,"visit-gift.png")
+        let classroom = PetWindow(), gift = GiftWindow(classroom,mate,balance:{500}) { _ in "" }; shoot(gift,"visit-gift.png")
+        // A card shows the thing it sells: no two of a kind look the same.
+        var pictures = [String: [Data: String]](), same = [String]()
+        for item in GiftBox.items.values.sorted(by: { $0.key < $1.key }) {
+            let image = GiftWindow.picture(item, mate.look, mate.animal, classroom)
+            let png = render(image.size) { image.draw(in: NSRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil) }.representation(using: .png, properties: [:])!
+            if let other = pictures[item.slot]?[png] { same.append(other + "=" + item.title) }
+            pictures[item.slot, default: [:]][png] = item.title
+        }
+        check(same.isEmpty, "gift: every card's picture is its own (\(same.joined(separator: "; ")))")
         for part in ["pet_hat","pet_bowl","pet_furn","outer","fx"] { gift.browse(part); shoot(gift,"visit-gift-\(part).png") }
         let parcel = GiftBox.pack("room","a","b","민지","box",["top1","hat2"],0)
         check(parcel.count == 5 && parcel["giftBoxes/b/received/top1"] != nil && GiftBox.total(["b":["top1":"box","hat2":"box"]]) == 400 &&
@@ -1993,7 +2002,7 @@ enum SelfTest {
         // The star shop and the star book, whose lines add up to what I have (Windows: the same checks).
         let keptScent = Settings.get("scent"), keptMinutes = Extras.minutes
         try? Settings.set("scent","2:\(Wardrobe.now + 5400)"); Extras.minutes = 20000
-        check(Extras.left("scent") == "1시간 30분 남음","star shop: what is in use says the time left (\(Extras.left("scent")))")
+        check(Extras.left("scent") == "1:30 남음","star shop: what is in use says the time left (\(Extras.left("scent")))")
         shoot(StarShopWindow(studying: { true }, used: { _ in }),"star-shop.png")
         try? Settings.set("scent",keptScent)
         do { // a paid cheer: one hour from when it first came, counted once; a lost answer is paid from the server's counter

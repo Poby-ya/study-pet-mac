@@ -6,18 +6,24 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
     private let balance = PixelTheme.label("")
     private var cells: [LookCell] = []
     private let studying: () -> Bool, used: (String) -> Void
-    /// 한턱 쏘기 lives in the shop since 2.2 (user 2026-12-15); it runs after the shop closes, from AppController.
-    private(set) var treat = false
+    /// What to open once the shop has closed: 한턱 쏘기 ("treat", in the shop since 2.2, user 2026-12-15), or the two places that sell the rest.
+    private(set) var next = ""
 
     init(studying: @escaping () -> Bool, used: @escaping (String) -> Void) {
         self.studying = studying; self.used = used
-        let rect = NSRect(x: 0, y: 0, width: 424, height: 580)
+        let rect = NSRect(x: 0, y: 0, width: 424, height: 626)
         super.init(contentRect: rect, styleMask: [.titled, .closable], backing: .buffered, defer: false)
         title = "상점 · 공부 친구"; isReleasedWhenClosed = false; delegate = self; dressPixel()
         let page = PixelPage(frame: rect); contentView = page
         balance.alignment = .center; balance.frame = NSRect(x: 0, y: 10, width: rect.width, height: 22); page.addSubview(balance)
+        // The wide buttons stand on the same edges as the cards.
+        func leave(_ text: String, _ next: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat) {
+            let button = ClosureButton(text) { [weak self] in self?.next = next; NSApp.stopModal() }
+            button.frame = NSRect(x: x, y: y, width: width, height: 40); page.addSubview(button)
+        }
+        leave("옷·책상·교실 보러 가기", "looks", 11, 38, 197); leave("펫 용품 보러 가기", "pets", 214, 38, 197)
         for i in Extras.effects.indices {
-            let top = 34 + CGFloat(i / 3) * 154
+            let top = 80 + CGFloat(i / 3) * 154
             if i % 3 == 0 {
                 let head = PixelTheme.label(Self.heads[i / 3]); head.setFrameOrigin(NSPoint(x: 14, y: top + 10)); page.addSubview(head)
             }
@@ -26,9 +32,8 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
             cell.run = { [weak self] in self?.use(i) }
             page.addSubview(cell); cells.append(cell)
         }
-        let head = PixelTheme.label("한턱 쏘기  ·  공부하는 방 친구 모두에게"); head.setFrameOrigin(NSPoint(x: 14, y: 506)); page.addSubview(head)
-        let feast = ClosureButton("간식 한턱 쏘기  ·  한 사람에 \(AnimalShop.star)10") { [weak self] in self?.treat = true; NSApp.stopModal() }
-        feast.frame = NSRect(x: 14, y: 530, width: 396, height: 40); page.addSubview(feast)
+        let head = PixelTheme.label("한턱 쏘기  ·  공부하는 방 친구 모두에게"); head.setFrameOrigin(NSPoint(x: 14, y: 552)); page.addSubview(head)
+        leave("간식 한턱 쏘기  ·  한 사람에 \(AnimalShop.star)10", "treat", 11, 576, 400)
         fill(); center()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -125,7 +130,7 @@ enum StarBook {
     }
     static func window() -> NSWindow {
         let rows = Self.rows().filter { $0.stars != 0 }
-        let width: CGFloat = 392, content = 44 + 64 + 12 + 56 + CGFloat(rows.count) * 24, height = min(700, content + 72)
+        let width: CGFloat = 392, content = 44 + 64 + 12 + 56 + CGFloat(rows.count) * 24, old = rows.contains { $0.title.hasPrefix("이전") }, foot: CGFloat = old ? 72 : 50, height = min(700, content + foot)
         let window = StarBookWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "별 통장 · 공부 친구"; window.isReleasedWhenClosed = false; window.delegate = window; window.dressPixel()
         let page = PixelPage(frame: NSRect(x: 0, y: 0, width: width, height: height)); window.contentView = page
@@ -133,11 +138,11 @@ enum StarBook {
             let l = PixelTheme.label(text); l.attributedStringValue = PetText.starred(text, font: font, color: color, align: align); l.frame = at; view.addSubview(l)
         }
         place("현재 잔액  ★ \(PetText.grouped(AnimalShop.balance(Extras.minutes)))", NSRect(x: 0, y: 13, width: width, height: 22), PixelTheme.font(), PixelTheme.ink, .center, in: page)
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 44, width: width, height: height - 44 - 72)); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 44, width: width, height: height - 44 - foot)); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false
         let list = PixelPage(frame: NSRect(x: 0, y: 0, width: width, height: max(scroll.frame.height, content - 44))); scroll.documentView = list; page.addSubview(scroll)
-        let net = recentNet(Date()), netSign = net == 0 ? "" : net > 0 ? "+" : "−"
+        let net = recentNet(Date()), netSign = net == 0 ? "" : net > 0 ? "+ " : "− "
         place("가위바위보 순손익", NSRect(x:18,y:9,width:200,height:20), PixelTheme.font(),PixelTheme.ink,.left,in:list)
-        place("★ \(netSign)\(PetText.grouped(abs(net)))", NSRect(x:200,y:9,width:width-218,height:20),PixelTheme.font(),Sprites.color(net < 0 ? 0xB0463A : 0x2F6E4C),.right,in:list)
+        place("\(netSign)★ \(PetText.grouped(abs(net)))", NSRect(x:200,y:9,width:width-218,height:20),PixelTheme.font(),Sprites.color(net < 0 ? 0xB0463A : 0x2F6E4C),.right,in:list)
         place("오늘 포함 7일 · 이 기기",NSRect(x:18,y:35,width:300,height:18),PixelTheme.smallFont(15),PixelTheme.ink,.left,in:list)
         var y: CGFloat = 56
         for plus in [true, false] {
@@ -149,7 +154,7 @@ enum StarBook {
                 place("\(sign) \(PetText.grouped(abs(row.stars)))", NSRect(x: 260, y: y + 3, width: width - 278, height: 18), PixelTheme.smallFont(15), color, .right, in: list); y += 24
             }
         }
-        place("‘이전’은 항목을 나눠 적기 전의 거래를 합친 줄이에요.", NSRect(x: 0, y: height - 66, width: width, height: 18), PixelTheme.smallFont(15), Sprites.color(0x756859), .center, in: page)
+        if old { place("‘이전’은 항목을 나눠 적기 전의 거래를 합친 줄이에요.", NSRect(x: 0, y: height - 66, width: width, height: 18), PixelTheme.smallFont(15), Sprites.color(0x756859), .center, in: page) }
         let close = ClosureButton("확인", kind: .primary) { NSApp.stopModal() }; close.keyEquivalent = "\r"
         close.frame = NSRect(x: 12, y: height - 42, width: width - 24, height: 32); page.addSubview(close)
         window.center(); return window

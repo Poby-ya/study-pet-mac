@@ -3,7 +3,7 @@ import Foundation
 /// The receipt and the gift are immutable halves of the same atomic update. See GiftBox.cs.
 final class GiftBox {
     static let petNames=["hat":"모자","neck":"목 장식","bed":"방석","bowl":"밥그릇","house":"집","wall":"벽지","floor":"바닥","win":"창문","toy":"장난감","tag":"팻말","furn":"가구","coat":"털","spot":"자리","rug":"러그","terrace":"야외 가구"]
-    static let slots = (Customization.categories.map{$0.key}+LookShop.parts.map{$0.key}+["view","fx","garden"]+petNames.keys.sorted().map{"pet_"+$0}).filter { slot in items.values.contains{$0.slot == slot} }
+    static let slots = (["top"]+Customization.categories.map{$0.key}.filter{$0 != "top"}+LookShop.parts.map{$0.key}+["view","fx","garden"]+petNames.keys.sorted().map{"pet_"+$0}).filter { slot in items.values.contains{$0.slot == slot} }
     static func category(_ slot:String)->String {
         if slot.hasPrefix("pet_") {return "펫 "+(petNames[String(slot.dropFirst(4))] ?? "가구")}
         if let name=["view":"창밖","fx":"상점","garden":"테라스"][slot] {return name}

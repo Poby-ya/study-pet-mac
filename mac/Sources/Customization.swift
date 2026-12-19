@@ -81,7 +81,7 @@ final class Customization: Equatable {
     var bottomTint: [String]? { worn("bottomDye")?["tint"] as? [String] }
     var hatCut: Int? { on("hat") && (1...2).contains(value("hat")) ? 4 : on("hat") ? Self.categories.first{$0.key == "hat"}?.art.first{$0["id"] as? Int == value("hat")}?["cut"] as? Int : nil }
     /// The hat goes on over an earmuff's band, and hides a hairpin.
-    func headLayers(_ x: Int,_ y: Int) -> [Sprites.Layer] { let covered=hatCut != nil;return ["head","ear","glasses","hat","neck","badge"].filter{!(covered && $0 == "head")}.flatMap{layers($0,x,y)} }
+    func headLayers(_ x: Int,_ y: Int,chest: Int = 0) -> [Sprites.Layer] { let covered=hatCut != nil;return ["head","ear","glasses","hat","neck","badge"].filter{!(covered && $0 == "head")}.flatMap{layers($0,x,$0 == "badge" ? y+chest : y)} }
     func legacyLook(_ look: Look) -> Look {
         let selectedHair = value("hair")
         let hair = selectedHair < 8 ? selectedHair : (worn("hair")?["base"] as? Int ?? look.hair)
@@ -154,7 +154,7 @@ final class Customization: Equatable {
         if value("clock") != 2 {let face=Self.resize(Sprites.clockGrid(parts.hour ?? 0,parts.minute ?? 0),19,19);Sprites.draw(layers:[Sprites.Layer(face,6,5)],look,left:x,top:y,scale:scale)}
     }
     func drawWindowDecor(_ look: Look, _ rect: NSRect, pixel: CGFloat) -> CGFloat {
-        var leftBottom: CGFloat = 0
+        var leftBottom: CGFloat = 0, beside = CGFloat.infinity // where a piece hanging on the right wall starts
         let unit=max(1,min(rect.width/98,rect.height/32).rounded(.down))
         for key in ["window","wall","wallLeft","hangingPlant","lights"] {
             guard let layer=layers(key).first else {continue}
@@ -176,8 +176,9 @@ final class Customization: Equatable {
                     if key == "wallLeft" { leftBottom = y + CGFloat(grid.count)*size + unit*3 }
                 }
                 x = key == "wallLeft" ? rect.minX-gap-CGFloat(grid[0].count)*size : rect.maxX+gap
+                if key == "wall" && grid.count <= 24 { beside = x }
             }
-            if key == "hangingPlant" {x=rect.maxX-4*unit;y+=2*unit}
+            if key == "hangingPlant" {x=min(rect.maxX-4*unit,beside-CGFloat(grid[0].count+1)*unit);y+=2*unit}
             if key == "lights" {for row in grid.indices {let cells=Array(grid[row]);for col in cells.indices where cells[col] == "Y" && (col==0 || cells[col-1] != "Y") && (row==0 || Array(grid[row-1])[col] != "Y") {
                 NSColor(calibratedRed:1,green:214.0/255,blue:100.0/255,alpha:26.0/255).setFill()
                 NSRect(x:x+CGFloat(col-3)*unit,y:y+CGFloat(row-3)*unit,width:9*unit,height:9*unit).fill(using:.sourceOver)
