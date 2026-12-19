@@ -87,7 +87,7 @@ final class DeskSpot {
             blobs.append(b)
         }
         let palette=Array(Set(px)).sorted()
-        let f=Double(level)/9
+        let f=Double(level)/9, least=16-8*f // a patch is four dots of the design or more at step 1, two at step 10; a speck three and two (user, 2026-12-19: 조금만 더 쉽게)
         var picks=[(b:Blob,to:UInt32,side:Int)]()
         var order=Array(0..<blobs.count)
         for i in stride(from:order.count-1,to:0,by:-1) { let j=roll(i+1); order.swapAt(i,j) }
@@ -98,12 +98,14 @@ final class DeskSpot {
                 if picks.count==differences { break }
                 let b=blobs[index]
                 if b.minX<6 || b.minY<6 || b.maxX>=w-6 || b.maxY>=h-6 || picks.contains(where:{ $0.b===b }) { continue }
-                if picks.contains(where:{ hypot(b.cx-$0.b.cx,b.cy-$0.b.cy) < b.reach+$0.b.reach+3 }) { continue }
+                // Not a window frame, whose ring would cover half the room, nor one beside another change.
+                if b.reach>10 || picks.contains(where:{ hypot(b.cx-$0.b.cx,b.cy-$0.b.cy) < b.reach+$0.b.reach+3 }) { continue }
                 // A speck gone: small, mostly ringed by one colour, and clearly not that colour.
-                let speck=b.area>=4 && Double(b.area)<=(64-52*f)*ease && Double(b.next[b.main] ?? 0)>=0.6*Double(b.around) && distance(b.color,b.main)>=(150-70*f)/ease
+                let area=Double(b.area), small=area>=12-4*f && area<=(64-44*f)*ease
+                let speck=small && Double(b.next[b.main] ?? 0)>=0.6*Double(b.around) && distance(b.color,b.main)>=(150-55*f)/ease
                 // A patch in a near colour: one that is in the picture already, and not a neighbour's.
-                let lo=(130-75*f)/ease, hi=(280-170*f)*min(ease,1.5) // no blue lamp turning red, even at step 1
-                let tones=Double(b.area)>=4+12*(1-f) && Double(b.area)<=(160-128*f)*ease
+                let lo=(130-55*f)/ease, hi=(280-160*f)*min(ease,1.5) // no blue lamp turning red, even at step 1
+                let tones=area>=least && area<=(160-112*f)*ease
                     ? palette.filter { b.next[$0]==nil && (lo...hi).contains(distance($0,b.color)) } : []
                 if !speck && tones.isEmpty { continue }
                 let erase=speck && (tones.isEmpty || roll(2)==0)

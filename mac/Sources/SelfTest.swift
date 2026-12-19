@@ -1906,6 +1906,7 @@ enum SelfTest {
                         if let k = spot.changes.firstIndex(where:{ (u-$0.x)*(u-$0.x)+(v-$0.y)*(v-$0.y) <= $0.r*$0.r }) { hit[k] += 1 } else { fair = false }
                     }
                     if spot.count != DeskSpot.differences || hit.contains(0) { fair = false }
+                    for c in spot.changes where c.pixels < (step == 0 ? 12 : 8) || c.r > 10 { fair = false } // never a single dot, nor a ring over half the room
                     if s <= 2 { for shown in ["puzzle","answers"] {
                         if shown == "answers" { spot.tick(999) }
                         save(render(NSSize(width:900,height:600)) { _ = spot.draw(NSSize(width:900,height:600),999) },out,"spot-step\(step+1)-\(s)-\(shown).png")
