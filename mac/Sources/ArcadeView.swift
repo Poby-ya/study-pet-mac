@@ -10,7 +10,7 @@ extension ArcadeRound {
             let s = floor(max(1,min((w-20)/4,h/4)))
             return grid(4,s,(w-4*s)/2,size.height-s-9)
         }
-        let u = floor(max(1,min((w-12)/5,(h-8)/5)))
+        let u = floor(max(1,min((w-12)/5,(h-20)/5))) // the wooden frame is 6 wider on each side
         return grid(5,u,(w-5*u)/2,top+(h-5*u)/2)
     }
     func draw(_ size: NSSize,_ animal: Animal,_ t: Double,_ wins: Int,_ region: Int) -> String {

@@ -1466,7 +1466,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     private func arcadeShelf(_ maps: Bool) {
         heading(maps ? "펫 택배 · 특별 배달" : "장애물 점프 · 스킨")
-        note(maps ? "문제당 60초 · 12곳에 모두 배달하면 기념 엽서를 받아요." : "배경과 장애물 모양만 달라져요. 판정은 같아요.")
+        note(maps ? "문제당 60초 · 12곳에 모두 배달하면 기념 엽서를 받아요." : "배경과 장애물 모양만 달라져요. 판정은 같아요."); newRow(4)
         let titles = maps ? ArcadeStats.regions : ArcadeStats.skins
         for (i,name) in titles.enumerated() {
             let key = maps ? "map\(i+1)" : "run\(i)", owned = (!maps && i == 0) || Extras.owns(key)
@@ -1577,7 +1577,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 }
                 start.picture = Self.gamePicture(kind)
                 start.setAccessibilityLabel(title + " · " + pays.replacingOccurrences(of: "\n", with: " "))
-                start.setFrameSize(NSSize(width: floor((width-16)/3), height: 99)); place(start)
+                start.setFrameSize(NSSize(width: floor((width-16)/3), height: 93)); place(start)
             }
             newRow(12)
             if news.isEmpty { note("별을 받으면 그 게임의 단계가 올라가요. 내일은 다시 1단계예요.") }
@@ -1955,7 +1955,7 @@ final class AnimalBetWindow: NSWindow {
         } else {
             line("카드 한 장 고르기", 8, 17)
             line(base > 0 ? "한 장 ★ \(price)  ·  판돈의 20%" : "선택 사항  ·  판돈의 20%", 38)
-            let effects = ["지면 50% 확률로 무승부","비기면 50% 확률로 승리","상대가 낼 패 보기","지면 판돈 절반 회수","비기면 판돈 1.5배 회수","지면 펫이 대신 도전"]
+            let effects = ["지면 50%로 무승부","비기면 50%로 승리","상대가 낼 패 보기","지면 판돈 절반 회수","비기면 1.5배 회수","지면 펫이 대신 도전"]
             let col = (shelf - 6) / 2
             for i in 0..<6 {
                 let title = AnimalShop.betItemNames[i] + "\n" + effects[i]
@@ -2279,7 +2279,7 @@ final class AnimalGame: NSView {
         }
     }
     func tile(_ i: Int) -> NSRect {
-        let side = max(1, min((bounds.width - 30) / 2, (bounds.height - 70) / 2)).rounded(.down)
+        let side = max(1, min((bounds.width - 30) / 2, (bounds.height - 80) / 2)).rounded(.down)
         let x = (bounds.width - 10) / 2 - side + CGFloat(i % 2) * (side + 10)
         let y = (bounds.height + 30) / 2 - side + CGFloat(i / 2) * (side + 10)
         return NSRect(x: x, y: y, width: side, height: side)
@@ -2464,6 +2464,7 @@ final class AnimalGame: NSView {
         self.animal = bare
         dice = Dice(seed)
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: 236))
+        clipsToBounds = true // 박스 야바위's awning hangs from above the board; a view has not clipped itself since macOS 14
         let n = shell.boxes
         home = Int.random(in: 0..<n, using: &dice)
         var at = home

@@ -889,7 +889,7 @@ final class AppController: NSObject, NSMenuDelegate {
             self.roomSeen = true
             for id in self.interactions.observe(list) { self.pet.celebrate(self.pet.cellOf(id)) }
             if Settings.get("friendMenuHint") != "1" && self.state != .off && self.classroomNow.cells.contains(where: { self.findMember($0) != nil }) && Date() >= self.newsUntil {
-                self.news = "친구 자리를 우클릭하면\n간식·쪽지를 보낼 수 있어요"; self.newsUntil = Date().addingTimeInterval(AppController.newsSeconds)
+                self.news = "친구 자리를 우클릭하면\n간식·응원을 보낼 수 있어요"; self.newsUntil = Date().addingTimeInterval(AppController.newsSeconds)
                 try? Settings.set("friendMenuHint", "1")
             }
             self.members = list

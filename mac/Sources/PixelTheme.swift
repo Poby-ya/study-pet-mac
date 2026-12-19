@@ -268,7 +268,7 @@ final class PixelWoodBar: NSView {
         Sprites.color(0x9E6238).setFill()
         for (row,y) in stride(from:CGFloat(6),to:bounds.height-3,by:8).enumerated() {
             for x in stride(from:CGFloat((row%2)*18),to:bounds.width,by:38) {
-                NSRect(x:x,y:y,width:13,height:1).fill()
+                NSRect(x:x,y:y,width:min(13,bounds.width-x),height:1).fill() // a view does not clip its own drawing since macOS 14
             }
         }
     }

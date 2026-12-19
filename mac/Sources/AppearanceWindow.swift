@@ -15,8 +15,8 @@ final class LookCell: NSView {
     var run: () -> Void = {}, heart: (() -> Void)?, sale: (() -> Void)?
     private var hovered = false
     private var tracking: NSTrackingArea?
-    /// A narrow card has room for "✓ 사용 중" or for the heart, not for both.
-    private var showsHeart: Bool { heart != nil && !(compact && (worn || trying)) }
+    /// A narrow card has room for the heart next to a price, not next to "✓ 사용 중" or "현재 사용".
+    private var showsHeart: Bool { heart != nil && !(compact && note.count > 4) }
     override var isFlipped: Bool { true }
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
@@ -355,7 +355,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         cell.worn = o.worn(); cell.trying = cell.worn && !have; cell.favorite = o.key.map { wishes.contains($0) } ?? false
         if cell.worn { cell.note = !have ? "미리 보기" : o.key != nil && !before ? "✓ 선택함" : "✓ 사용 중" }
         else if before { cell.note = "현재 사용" }
-        else if cell.favorite && !have && short > 0 { cell.note = "★\(price) · \(short)분" }
+        else if cell.favorite && !have && short > 0 && !cell.compact { cell.note = "★\(price) · \(short)분" }
         else { cell.note = have ? (price == 0 ? "무료" : "보유") : AnimalShop.star + price.formatted() }
         if let k = o.key, price > 0 {
             cell.heart = { [weak self] in

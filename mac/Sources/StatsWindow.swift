@@ -84,7 +84,8 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         periodStarts = [today, week, month, .distantPast]
         let subjects = FlippedView(frame: NSRect(x: 0, y: 0, width: 740, height: 400))
         periods = pillRow(["오늘", "이번 주", "이번 달", "전체"], x: 0, y: 2, kind: .chip, in: subjects) { [weak self] i in self?.showPeriod(i) }
-        donut.frame = NSRect(x: 0, y: 38, width: 740, height: 362)
+        let under = NSRect(x: 0, y: 38, width: 740, height: 362) // not donut.frame below: the tab view has stretched that one by then
+        donut.frame = under
         donut.autoresizingMask = [.width, .height]
         subjects.addSubview(donut)
         tabs.addTabViewItem(page("과목별", subjects))
@@ -124,7 +125,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         tabs.addTabViewItem(page("최근 기록", recentPage()))
         let moods = FlippedView(frame: NSRect(x: 0, y: 0, width: 740, height: 400))
         periods += pillRow(["오늘", "이번 주", "이번 달", "전체"], x: 0, y: 2, kind: .chip, in: moods) { [weak self] i in self?.showPeriod(i) }
-        feelings.frame = donut.frame; feelings.autoresizingMask = [.width, .height]
+        feelings.frame = under; feelings.autoresizingMask = [.width, .height]
         moods.addSubview(feelings); feelings.diary = Feelings.diary()
         tabs.addTabViewItem(page("감정", moods))
         receiptPage.receipt = true

@@ -389,7 +389,7 @@ enum SelfTest {
     }
 
     /// Real clicks while 캐릭터 꾸미기 runs modally, as it does in the app (user, 2026-12-12: the skin would not change on a Mac):
-    /// the skin's card, then a drop-down. Each step waits for the last one's events.
+    /// the skin's card, then a drop-down. Each step waits for its button: opening a tab took an emulated Intel Mac over 0.4 s.
     private static func checkSkinMenu(_ classroom: PetWindow) {
         let window = AppearanceWindow(Look(girl: true,2,0,3,2,0,1), classroom: classroom)
         func find(_ view: NSView?, _ label: String) -> NSView? {
@@ -406,19 +406,22 @@ enum SelfTest {
                                                   windowNumber: home.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(event, atStart: false) }
             }
         }
-        var step = 0, trail = "", filter: String?
+        var step = 1, ticks = 0, trail = "", filter: String?
         let timer = Timer(timeInterval: 0.4, repeats: true) { _ in
-            step += 1
+            ticks += 1
             let menu = NSApp.windows.filter { $0.isVisible && $0.level == .popUpMenu }
+            func press(_ view: NSView?, _ name: String) { if let view { trail += "\(name) \(ticks) "; click(view); step += 1 } }
             switch step {
-            case 1: if let tab = find(window.contentView, "캐릭터") { trail += "tab "; click(tab) } // 2.1.0 opens on 테마 first
-            case 2: if let chip = find(window.contentView, "기본") { trail += "chip "; click(chip) }
-            case 3: if let card = find(window.contentView, "밤색, ") { trail += "card "; click(card) }
-            case 4: if let picker = find(window.contentView, "조건") { trail += "button "; click(picker) }
-            case 5: for panel in menu { if let row = find(panel.contentView, "신상품") { trail += "row "; click(row) } }
+            case _ where ticks > 60: NSApp.stopModal()
+            case 1: press(find(window.contentView, "캐릭터"), "tab") // 2.1.0 opens on 테마 first
+            case 2: press(find(window.contentView, "기본"), "chip")
+            case 3: press(find(window.contentView, "밤색, "), "card")
+            case 4: press(find(window.contentView, "조건"), "button")
+            case 5: press(menu.compactMap { find($0.contentView, "신상품") }.first, "row")
             case 6:
+                guard menu.isEmpty else { return }
                 filter = (find(window.contentView, "조건") as? NSPopUpButton)?.titleOfSelectedItem
-                trail += menu.isEmpty ? "closed" : "still open"; print("skin menu: \(trail)"); click(window.testApply)
+                press(window.testApply, "apply"); print("skin menu: \(trail)")
             default: NSApp.stopModal()
             }
         }
@@ -546,7 +549,9 @@ enum SelfTest {
         // The subjects tab last: the very first off-screen capture comes out with blank tab labels.
         for (i, name) in [(1, "stats-daily.png"), (2, "stats-monthly.png"), (3, "stats-recent.png"), (0, "stats-subjects.png")] {
             stats.tabs.selectTabViewItem(at: i)
-            save(capture(stats.contentView!), out, name)
+            let page = capture(stats.contentView!), board = page.colorAt(x: 60, y: 60)
+            check((board?.greenComponent ?? 0) > (board?.redComponent ?? 1) + 0.1, "stats: the board still shows on \(name)") // macOS 26's table wiped it
+            save(page, out, name)
         }
         checkFeelings(out)
 
@@ -736,10 +741,12 @@ enum SelfTest {
         pet.preview(.studying, frame: 40); pet.setMood(.dozing); pet.setMood(.studying)
         pet.mimic(0, "yawn")
         check(caught && forcedMoment() == 0, "mimic: a yawn is caught every other time")
-        pet.celebrate(0)
-        pet.preview(.studying, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "celebrate.png")
+        pet.preview(.studying, frame: 0); _ = render(pet.canvasSize) { pet.paint() }
+        pet.advanceAnimation(Departure.arrivalTicks / 4 + 0.05) // 민지 was still on the way in
+        pet.preview(.studying, frame: 0); pet.celebrate(0); pet.advanceAnimation(0.5)
+        save(render(pet.canvasSize) { pet.paint() }, out, "celebrate.png")
         pet.rightSeatmate = { PetWindow.Seat(name: "준혁", look: Look.parse("b120310", girl: false), here: false, dozing: false, text: "자리 비움", note: true) }
-        pet.preview(.studying, frame: 0); save(render(pet.canvasSize) { pet.paint() }, out, "note.png")
+        pet.preview(.studying, frame: 20); save(render(pet.canvasSize) { pet.paint() }, out, "note.png")
         pet.preview(.studying, frame: 30, visitTick: 14, friend: minji, friendText: "민지 : 뭐 공부해 ?")
         save(render(pet.canvasSize) { pet.paint() }, out, "what-study.png")
 

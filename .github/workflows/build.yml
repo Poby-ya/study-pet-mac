@@ -21,7 +21,7 @@ jobs:
       - name: Firebase rules regression tests
         run: npm ci --prefix tools && npm --prefix tools run test:rules
   build:
-    runs-on: macos-latest # Apple silicon; Intel runners are often not handed out (2026-12-15)
+    runs-on: macos-15 # Apple silicon; Intel runners are often not handed out (2026-12-15). Not -latest: macOS 26's SDK blanked the records table (2026-12-18)
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
