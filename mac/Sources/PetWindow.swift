@@ -930,7 +930,7 @@ final class PetWindow: NSPanel {
         // Not while the friend is still at my desk saying it, nor over an open note.
         if note == nil && unreadNotes > 0 && visitTick < 0 {
             // Blinks white and yellow until opened: gentler than the news flash, but hard to miss for long.
-            drawBubble((unreadNotes == 1 ? FriendInteractions.noteArrived : "쪽지 \(unreadNotes)장이 도착했어요 !!") + "\n눌러서 확인", cx: myX + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: frameCount / 3 % 2 == 0 ? PetWindow.visitYellow : .white, below: below(stackRow))
+            _ = drawBubble((unreadNotes == 1 ? FriendInteractions.noteArrived : "쪽지 \(unreadNotes)장이 도착했어요 !!") + "\n눌러서 확인", cx: myX + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: frameCount / 3 % 2 == 0 ? PetWindow.visitYellow : .white, below: below(stackRow))
             bellHit = lastBubble
         }
         // 능이 and 포비: hearts while one visits the other, and now and then from each other's desk.

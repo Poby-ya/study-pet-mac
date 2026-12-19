@@ -98,7 +98,7 @@ elif /usr/bin/pgrep -qf "$APP/Contents/MacOS/StudyPet"; then
     /usr/bin/pgrep -qf "$APP/Contents/MacOS/StudyPet" || break
     /bin/sleep 0.5
   done
-  if /usr/bin/pgrep -qf "$APP/Contents/MacOS/StudyPet"; then fail '앱이 아직 종료되지 않았습니다. 메뉴에서 종료한 뒤 다시 시도해 주세요.'; fi
+  if /usr/bin/pgrep -qf "$APP/Contents/MacOS/StudyPet"; then fail '앱이 아직 켜져 있어요. Mac을 다시 시동한 뒤 같은 줄을 한 번 더 넣어 주세요.'; fi
 fi
 
 title '설치하는 중…'

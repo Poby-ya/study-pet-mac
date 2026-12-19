@@ -77,7 +77,7 @@ final class PhotoBooth: NSWindow {
         extra = max(0,people.map { -Sprites.extent(Sprites.portrait($0.look,Self.book.poses[0].actors[0])).y }.max() ?? 0)
         let rect = NSRect(x:0,y:0,width:660,height:572)
         super.init(contentRect:rect,styleMask:[.titled,.closable],backing:.buffered,defer:false)
-        title = solo ? "인생네컷 · 혼자 찍기" : "인생네컷 · 공부 친구"; isReleasedWhenClosed = false; dressPixel()
+        self.title = solo ? "인생네컷 · 혼자 찍기" : "인생네컷 · 공부 친구"; isReleasedWhenClosed = false; dressPixel()
         if solo { selections = [[0,1,13,15],[0]] }
         let page = PixelPage(frame:rect); contentView = page
         preview.imageScaling = .scaleAxesIndependently
