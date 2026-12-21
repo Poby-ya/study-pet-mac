@@ -278,16 +278,19 @@ final class MenuWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
 
     private func tiles(_ width: CGFloat) -> NSView {
         let columns = width >= 600 ? 3 : width >= 400 ? 2 : 1, gap: CGFloat = 10
-        let across = ((width - gap * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down), tall: CGFloat = 10 + 40 + 6 + 3 * 40 + 4
-        let all = FlippedView(frame: NSRect(x: 0, y: 0, width: width, height: CGFloat((Features.groups.count + columns - 1) / columns) * (tall + gap)))
+        let across = ((width - gap * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down), tall: CGFloat = 180 // the name, three features and the air around them
+        let rows = (Features.groups.count + columns - 1) / columns
+        let all = FlippedView(frame: NSRect(x: 0, y: 0, width: width, height: CGFloat(rows) * (tall + gap)))
         for (g, group) in Features.groups.enumerated() {
-            let card = PixelCard(frame: NSRect(x: CGFloat(g % columns) * (across + gap), y: CGFloat(g / columns) * (tall + gap), width: across, height: tall))
+            let left = CGFloat(g % columns) * (across + gap), top = CGFloat(g / columns) * (tall + gap)
+            let card = PixelCard(frame: NSRect(x: left, y: top, width: across, height: tall))
             let name = make(group.title, "group:\(g)", .tab) { [unowned self] in self.go("group:\(g)") }
             name.picture = Features.picture(group.icon); name.beside = true; name.setAccessibilityLabel(group.title + " 전체 보기")
             name.frame = NSRect(x: 8, y: 8, width: across - 16, height: 40); card.addSubview(name)
             for (i, f) in Features.all.filter({ $0.group == g }).prefix(Features.front).enumerated() {
                 let b = make(f.title, f.id) { [unowned self] in self.press(f) }
-                b.frame = NSRect(x: 8, y: 54 + CGFloat(i) * 40, width: across - 16, height: 36); card.addSubview(b)
+                let top = 54 + CGFloat(i) * 40
+                b.frame = NSRect(x: 8, y: top, width: across - 16, height: 36); card.addSubview(b)
             }
             all.addSubview(card)
         }

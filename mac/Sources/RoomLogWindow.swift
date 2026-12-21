@@ -96,7 +96,7 @@ final class RoomLogWindow: NSWindow, NSTextFieldDelegate {
 final class RequestCard: NSPanel {
     private var buttons: [ClosureButton] = []
     /// true: approve, false: reject, nil: decide later. The card stays when it answers false.
-    var decided: (Bool?) async -> Bool = { _ in true }
+    var decided: @MainActor (Bool?) async -> Bool = { _ in true } // it touches windows
     init(_ request: JoinRequest, room: String, near: NSRect) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         level = .floating; hidesOnDeactivate = false; isReleasedWhenClosed = false; hasShadow = true; title = "가입 요청"; isOpaque = false; backgroundColor = .clear
