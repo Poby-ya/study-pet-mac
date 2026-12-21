@@ -1337,7 +1337,7 @@ enum SelfTest {
         check(opened.isEmpty, "menu: looking around opened nothing (\(opened))")
         for (width, name) in [(500, "menu-500.png"), (320, "menu-320.png")] as [(CGFloat, String)] {
             menu.home(); menu.setContentSize(NSSize(width: width, height: 560)); shot(name)
-            check(menu.buttons.allSatisfy { $0.superview.map { box in $0.frame.maxX <= box.bounds.width + 1 } ?? true }, "menu: nothing sticks out at \(Int(width))")
+            check(menu.buttons.allSatisfy { b in b.superview.map { b.frame.maxX <= $0.bounds.width + 1 } ?? true }, "menu: nothing sticks out at \(Int(width))")
         }
         menu.close()
         check(HelpWindow.sections().flatMap { HelpWindow.doors($0.1) }.allSatisfy { Features.find($0.id) != nil } && !HelpWindow.sections().flatMap { HelpWindow.doors($0.1) }.isEmpty, "help: every door leads somewhere")
