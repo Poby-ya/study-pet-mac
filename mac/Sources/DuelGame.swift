@@ -659,7 +659,7 @@ final class DuelGame {
     }
     func pageStep() {
       s[Self.SCROLL] += 60 + div(tick, 6)
-      let fold = zeros(2)
+      var fold = zeros(2)
       for p in stride(from: 0, to: 2, by: 1) {
         s[Self.PSAFE + p] = max(0, s[Self.PSAFE + p] - 1)
         let was = s[Self.PROW + p] - 1
@@ -745,7 +745,7 @@ final class DuelGame {
     @discardableResult func hookX(_ p: Int) -> Int { return (p == 0 ? 10500 : 21500) + div(Self.SIN[s[Self.SWING + p]] * s[Self.ROD + p], 1000); }
     @discardableResult func hookY(_ p: Int) -> Int { return 4000 + div(Self.COS[s[Self.SWING + p]] * s[Self.ROD + p], 1000); }
     func fishStep() {
-      let grab = zeros(2)
+      var grab = zeros(2)
       for p in stride(from: 0, to: 2, by: 1) {
         s[Self.MISS + p] = max(0, s[Self.MISS + p] - 1)
         if (s[Self.FMODE + p] == 0) {
@@ -836,8 +836,8 @@ final class DuelGame {
     }
     /** 바깥에서 닿는 칸에 1을 표시합니다. 0으로 남는 칸이 내 땅과 선으로 둘러싸인 곳입니다. */
     @discardableResult func landOutside(_ p: Int) -> [Int] {
-      let seen = zeros(Self.LW * Self.LH)
-      let queue = zeros(Self.LW * Self.LH)
+      var seen = zeros(Self.LW * Self.LH)
+      var queue = zeros(Self.LW * Self.LH)
       var n = 0
       for i in stride(from: 0, to: Self.LW * Self.LH, by: 1) {
         let x = i % Self.LW
@@ -874,9 +874,9 @@ final class DuelGame {
       s[Self.LBEAT] += 1
       if (s[Self.LBEAT] < 4) { return; }
       s[Self.LBEAT] = 0
-      let cell = zeros(2)
-      let moved = zeros(2)
-      let closing = zeros(2)
+      var cell = zeros(2)
+      var moved = zeros(2)
+      var closing = zeros(2)
       for p in stride(from: 0, to: 2, by: 1) {
         let d = s[Self.DIR + p]
         if (d < 4) {
@@ -1007,7 +1007,7 @@ final class DuelGame {
       let turn = div(tick, 60)
       if (tick == turn * 60) { s[Self.CPICK] = 0; s[Self.CPICK + 1] = 0; }
       if (tick != sealTick(turn)) { return; }
-      let push = zeros(3)
+      var push = zeros(3)
       for p in stride(from: 0, to: 2, by: 1) {
         let v = sealValue[turn * 2 + p] - 1
         let lane = v % 4
@@ -1037,7 +1037,7 @@ final class DuelGame {
     static let VIEW: Int = 150
 
     func memoryStart() {
-      let used = zeros(10)
+      var used = zeros(10)
       for i in stride(from: 0, to: Self.THINGS, by: 1) {
         var k = rnd(10)
         while (used[k] != 0) { k = (k + 1) % 10; }
@@ -1445,7 +1445,7 @@ final class DuelGame {
     @discardableResult func rehearse(_ which: Int, _ seed: Int, _ until: Int, _ side: Int) -> Int {
       start(which, seed * 7919 + 13, side)
       botSeed = seed * 104729 + 7
-      let masks = zeros(2)
+      var masks = zeros(2)
       var turn = 0
       while (result() == 0 && tick < until) {
         let at = tick
@@ -1488,8 +1488,8 @@ final class DuelGame {
       replay = 0
       playing = order[0]
       let need = div(best, 2) + 1
-      let used = zeros(Self.GAMES)
-      let planned = zeros(Self.GAMES)
+      var used = zeros(Self.GAMES)
+      var planned = zeros(Self.GAMES)
       for i in stride(from: 0, to: best, by: 1) { used[order[i]] = 1; planned[order[i]] = 1; }
       for i in stride(from: 0, to: count, by: 1) {
         if (results[i] == 3) {
@@ -1524,8 +1524,8 @@ final class DuelGame {
     }
     /** 고정하지 않은 판(-1)을 서로 겹치지 않게 뽑아 채웁니다. */
     @discardableResult func draft(_ chosen: [Int], _ count: Int, _ seed: Int) -> [Int] {
-      let order = zeros(count)
-      let used = zeros(Self.GAMES)
+      var order = zeros(count)
+      var used = zeros(Self.GAMES)
       for i in stride(from: 0, to: count, by: 1) {
         order[i] = chosen[i]
         if (chosen[i] >= 0) { used[chosen[i]] = 1; }
@@ -2496,7 +2496,7 @@ final class DuelGame {
     /** 서버에서 받은 것을 정리합니다. 값이 바뀔 때마다 부릅니다. */
     func refresh(_ now: Int) {
       let match = sg[nowSeg * 8 + Self.FK]
-      let results = zeros(Self.MATCHES)
+      var results = zeros(Self.MATCHES)
       var n = 0
       clash = false
       while (n < Self.MATCHES && !clash && ot[n * 2] != 0 && ot[n * 2 + 1] != 0) {
