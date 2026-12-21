@@ -18,6 +18,7 @@ final class StudyRooms {
     var changed: (([Member]) -> Void)?
     var chatSignal: ((Room,String,String,String,String,Int64,String) -> Void)?
     var poked: ((Poke) -> Void)?
+    var duelInvited: ((Room, String, String, Int64) -> Void)?
     var choices: [(id: String, name: String)] {
         channels.map { (id: $0.key, name: $0.value.name.isEmpty ? "방 · " + String($0.key.suffix(4)) : $0.value.name) }.sorted { $0.name == $1.name ? $0.id < $1.id : $0.name < $1.name }
     }
@@ -32,9 +33,66 @@ final class StudyRooms {
     /// Each room's members under its name, in the order of choices: lists that group friends by room.
     var byRoom: [(name: String, members: [Member])] { choices.map { ($0.name, snapshots[$0.id] ?? []) } }
 
+    // ---- The rooms I own (Windows: StudyRooms) ----
+    /// The rooms the server says are mine, the front door (whose code newcomers get) first; empty until asked.
+    private(set) var owned: [(id: String, name: String)] = []
+    var ownedChanged: (() -> Void)?, requested: (([JoinRequest]) -> Void)?
+    /// The invite whose room is my front door.
+    var door: Invite { owned.first.map { invite.withRoom($0.id) } ?? invite }
+    private var doorWatch: Room?, doorId = "", waiting: [String: [JoinRequest]] = [:], asks = 0
+
+    /// Asks the server again which rooms are mine. False without a connection: what was known stays.
+    @MainActor @discardableResult func checkOwned() async -> Bool {
+        asks += 1; let turn = asks
+        let now: [(id: String, name: String)]
+        do { now = try await Room.owned(invite, me: me, token: try await token()) } catch { return false }
+        if disposed || turn != asks { return !disposed } // a later answer is on its way
+        if now.map(\.id) == owned.map(\.id) && now.map(\.name) == owned.map(\.name) { return true }
+        owned = now
+        let front = now.first?.id ?? ""
+        if front != doorId {
+            doorWatch?.dispose(); doorWatch = nil; doorId = front
+            if !front.isEmpty {
+                let base = Room(invite: invite.withRoom(front), me: me, token: token, followSeat: false, listenToRoom: false)
+                doorWatch = base.watchTree("requests/" + front) { [weak self] tree in
+                    guard let self, !self.disposed, self.doorId == front else { return }
+                    self.hold(front, Room.requests(tree, in: front))
+                }
+            }
+        }
+        waiting = waiting.filter { row in now.contains { $0.id == row.key } }
+        requested?(allWaiting); ownedChanged?()
+        return true
+    }
+    private func hold(_ id: String, _ list: [JoinRequest]) {
+        guard owned.contains(where: { $0.id == id }), waiting[id].map({ $0.map(\.uid) != list.map(\.uid) }) ?? true else { return }
+        waiting[id] = list; requested?(allWaiting)
+    }
+    private var allWaiting: [JoinRequest] { waiting.values.flatMap { $0 }.sorted { $0.at < $1.at } }
+    /// My other rooms' requests: asked now and then, not streamed, as each stream holds one of the database's 100 connections.
+    @MainActor func checkRequests() async {
+        for id in owned.dropFirst().map(\.id) {
+            guard let credential = try? await token(), let list = try? await Room.requests(invite, in: id, token: credential), !disposed else { continue }
+            hold(id, list)
+        }
+    }
+    /// False when another of my devices had already decided.
+    @MainActor func decide(_ request: JoinRequest, approve: Bool) async throws -> Bool {
+        let done = try await Room.decide(invite, request, approve: approve, token: try await token())
+        if var list = waiting[request.room] { list.removeAll { $0.uid == request.uid }; waiting[request.room] = list }
+        return done
+    }
+
     init(invite: Invite, me: String, token: @escaping @Sendable () async throws -> String) {
         self.invite = invite; self.me = me; self.token = token
         selected = Settings.get("viewRoom")
+        Task { @MainActor [weak self] in
+            while let self, !self.disposed {
+                let reached = await self.checkOwned()
+                if reached { await self.checkRequests() }
+                try? await Task.sleep(nanoseconds: (!reached ? 10 : self.owned.isEmpty ? 600 : 120) * 1_000_000_000)
+            }
+        }
         Task { @MainActor in
             while !disposed {
             do {
@@ -86,6 +144,7 @@ final class StudyRooms {
                 self.changed?(Self.merge(Array(self.snapshots.values)))
             }
             channel.chatSignal = { [weak self] r,h,g,s,slot,at,name in if let self, !self.disposed, self.channels[id] === r { self.chatSignal?(r,h,g,s,slot,at,name) } }
+            channel.duelInvited = { [weak self] r, from, duel, at in if let self, !self.disposed, self.channels[id] === r { self.duelInvited?(r, from, duel, at) } }
             channel.poked = { [weak self] poke in if let self, !self.disposed, self.channels[id] != nil { self.poked?(poke) } }
             if let status { channel.publish(status) }
             if !viewingDevice.isEmpty { channel.setViewing(viewingDevice, true) }
@@ -115,6 +174,7 @@ final class StudyRooms {
         if list.count > 1 { try select(list[((list.firstIndex { $0.id == selected } ?? -1) + 1) % list.count].id) }
     }
     func publish(_ value: [String: Any]) { gifts?.shareOwned(); status = value; channels.values.forEach { $0.publish(value) } }
+    func forget() { channels.values.forEach { $0.forget() } }
     func setViewing(_ device: String, _ viewing: Bool) {
         guard !device.isEmpty, viewing || !viewingDevice.isEmpty else { return }
         viewingDevice = viewing ? device : ""
@@ -124,6 +184,14 @@ final class StudyRooms {
     func leaveNote(_ to: String, _ value: [String: Any]) { channel(of: to)?.leaveNote(to, value) }
     /// Into the record of the room the friend I sent to sits in.
     func log(to: String, _ line: [String: Any]) { channel(of: to)?.log(line) }
+    /// Every room I share with `uid`, the board's room first (Windows: StudyRooms.Shared).
+    func shared(_ uid: String) -> [(channel: Room, name: String, mate: Member, latest: Int64)] {
+        choices.sorted { $0.id == selected && $1.id != selected }.compactMap { choice in
+            guard let channel = channels[choice.id], let list = snapshots[choice.id], let mate = list.first(where: { $0.id == uid }) else { return nil }
+            return (channel, choice.name, mate, Room.latest(list))
+        }
+    }
+    func channel(_ id: String) -> Room? { channels[id] }
     func channel(of to: String) -> Room? {
         snapshots.first(where: { $0.value.contains(where: { $0.id == to }) }).flatMap { channels[$0.key] }
     }
@@ -134,5 +202,5 @@ final class StudyRooms {
         Task.detached { for task in pending { await task.value }; done.signal() }
         _ = done.wait(timeout: .now() + 2)
     }
-    func dispose() { setViewing(viewingDevice, false); disposed = true; gifts?.dispose(); monitor?.dispose(); channels.values.forEach { $0.dispose() } }
+    func dispose() { setViewing(viewingDevice, false); disposed = true; gifts?.dispose(); monitor?.dispose(); doorWatch?.dispose(); channels.values.forEach { $0.dispose() } }
 }

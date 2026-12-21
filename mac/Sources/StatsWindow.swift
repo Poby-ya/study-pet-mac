@@ -12,6 +12,7 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
     static let long: TimeInterval = 4 * 3600
 
     let tabs = NSTabView()
+    private weak var changeButton: ClosureButton?, exportButton: ClosureButton?
     private var pills: [ClosureButton] = [], periods: [ClosureButton] = []
     private var recent: [Segment] = []
     private var table: PixelTable!
@@ -176,11 +177,20 @@ final class StatsWindow: NSWindow, NSTabViewDelegate {
         table.opened = { [weak self] in self?.shorten() }
         table.picked()
         var x: CGFloat = 0
-        for b in [change, erase, ClosureButton("CSV 내보내기…") { [weak self] in self?.exportCsv() }, ClosureButton("폴더 열기") { [weak self] in self?.openRecordsFolder() }] {
+        let export = ClosureButton("CSV 내보내기…") { [weak self] in self?.exportCsv() }
+        changeButton = change; exportButton = export
+        for b in [change, erase, export, ClosureButton("폴더 열기") { [weak self] in self?.openRecordsFolder() }] {
             b.setFrameOrigin(NSPoint(x: x, y: 366)); b.autoresizingMask = [.minYMargin]; view.addSubview(b); x = b.frame.maxX + 6
         }
         why.setFrameOrigin(NSPoint(x: x + 6, y: 374)); why.autoresizingMask = [.minYMargin]; view.addSubview(why)
         return view
+    }
+
+    /// 최근 기록 수정 and CSV 내보내기 from the menu: the page with the button ready under the finger; nothing changes by itself.
+    func openRecent(csv: Bool) {
+        tabs.selectTabViewItem(at: 3)
+        if !csv && !recent.isEmpty { table.table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false) }
+        makeFirstResponder(csv || changeButton?.isEnabled != true ? exportButton : changeButton)
     }
 
     private func exportCsv() {

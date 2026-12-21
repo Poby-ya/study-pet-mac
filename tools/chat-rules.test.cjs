@@ -5,7 +5,7 @@ const { ref, set, get, update, serverTimestamp } = require('firebase/database');
 const fs = require('node:fs');
 test('two exclusive seats, 20 daily admissions and private expiring chat delivery', async () => {
   const env = await initializeTestEnvironment({projectId:'demo-study-pet',database:{
-    host:'127.0.0.1',port:19000,rules:fs.readFileSync('../firebase-rules.json','utf8')}});
+    host:'127.0.0.1',port:+(process.env.FIREBASE_DATABASE_EMULATOR_HOST||':19000').split(':').pop(),rules:fs.readFileSync('../firebase-rules.json','utf8')}});
   const room = 'chatclassroom000000001', day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0,10);
   const db = who => env.authenticatedContext(who).database();
   const clock = serverTimestamp;
@@ -42,7 +42,7 @@ test('two exclusive seats, 20 daily admissions and private expiring chat deliver
     await assertSucceeds(write('aa',{'chatSlots/0/closed':a,'chatSlots/0/mail':null}));
     await assertFails(post(d));
     const {cleanChatSlots} = await import('./chat-budget.mjs');
-    const endpoint = 'http://127.0.0.1:19000';
+    const endpoint = 'http://'+(process.env.FIREBASE_DATABASE_EMULATOR_HOST||'127.0.0.1:19000');
     // The same silent ETag read and conditional removal as the hourly runner.
     const local = (url, options) => { const u = new URL(url); u.searchParams.set('ns','demo-study-pet'); return fetch(u, options); };
     await admin({'chatSlots/0/meta/start':Date.now()-181000});

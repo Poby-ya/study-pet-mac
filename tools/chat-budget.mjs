@@ -23,6 +23,45 @@ export function decideBudget({ now, usage, limit, observed, previousDays, previo
   return { date, closed, checkedAt: now, validUntil, usage, projected, limit };
 }
 
+// New 1:1 duels. No count per day and no latch: a late or missing sample never closes them by itself, the last one is
+// carried forward with the duels accepted since, and they open again as soon as there is room.
+export const DUEL_BYTES = 250_000; // measured 4-9 KB received per person and match; five matches with ties, twice over
+export function decideDuelBudget({ now, limit, usage, observed, perDay, since = 0, running = 0, connections, previous }) {
+  if (![now, limit, usage, observed, perDay].every(Number.isFinite) || limit <= 0 || usage < 0 || perDay < 0 || observed > now)
+    return previous ?? null; // nothing measured yet: leave it as it is (a missing value means open)
+  if (billingMonth(now) !== billingMonth(observed)) { // a new month starts from nothing
+    const [month, year] = billingMonth(now).split('/').map(Number);
+    usage = 0; observed = Math.min(now, Date.UTC(year, month - 1, 1, 8));
+  }
+  const [month, year] = billingMonth(observed).split('/').map(Number);
+  // What the month needs if everyone goes on studying as now, plus the duels the sample has not seen and those still being played.
+  const projected = Math.ceil(usage + perDay * (Date.UTC(year, month, 1, 8) - observed) / day + (since + running) * DUEL_BYTES);
+  const was = previous?.closed === true;
+  const closed = projected >= (was ? 0.92 : 0.95) * limit || (Number.isFinite(connections) && connections >= (was ? 80 : 90)); // 100 at once on the free plan
+  return { closed, checkedAt: now, observed, usage, perDay: Math.ceil(perDay), projected, limit };
+}
+// Finished or abandoned duels leave a stub so a late device can read the result; a day later it goes. Returns when each of the rest began.
+export async function sweepDuels(database, headers, now, remove, request = fetch) {
+  const get = async (path, query = '') => {
+    const response = await request(new URL('/' + path + '.json' + query, database), {headers});
+    if (!response.ok) throw new Error('Duel lookup HTTP ' + response.status);
+    return await response.json();
+  };
+  const left = [];
+  for (const id of Object.keys(await get('duels', '?shallow=true') ?? {})) {
+    if (!/^[a-z0-9]{20}$/.test(id)) continue;
+    const at = await get('duels/' + id + '/meta/at');
+    if (typeof at === 'number' && now - at < day) { left.push({id, at}); continue; }
+    if (!remove) continue;
+    for (const path of ['duelSecrets/', 'duels/']) {
+      const response = await request(new URL('/' + path + id + '.json?print=silent', database), {method:'DELETE', headers});
+      if (!response.ok) throw new Error('Unable to clear an old duel HTTP ' + response.status);
+      await response.body?.cancel();
+    }
+  }
+  return left;
+}
+
 // Compare the slot's ETag so a new conversation taking this seat is never removed.
 // The silent read requests only its ETag. No chat text goes to the runner.
 export async function cleanChatSlots(database, headers, now, request = fetch) {
@@ -137,10 +176,29 @@ export async function run({token, project, database, mode = 'all'}) {
     if (!response.ok) throw new Error('Writing budget HTTP ' + response.status);
     return result;
   }
+  async function updateDuelBudget() {
+    const url = new URL('/duelBudget.json', database);
+    const [stored, duels] = await Promise.all([fetch(url, {headers, signal:AbortSignal.timeout(20_000)}), sweepDuels(database, headers, now, false)]);
+    if (!stored.ok) throw new Error('Reading duel budget HTTP ' + stored.status);
+    const previous = await stored.json();
+    let sample = previous ?? {}, connections;
+    try {
+      const [usage, limit, daily] = await Promise.all([series('network/monthly_sent', now - 6 * hour, now), series('network/monthly_sent_limit', now - 6 * hour, now),
+        series('network/sent_bytes_count', until - 7 * day, until, true)]);
+      const total = from => daily.filter(s => s.time > from).reduce((sum, s) => sum + s.value, 0);
+      if (usage.length && limit.length) sample = {usage: usage.at(-1).value, observed: usage.at(-1).time, limit: limit.at(-1).value, perDay: Math.max(total(until - 7 * day) / 7, total(until - 3 * day) / 3)};
+      connections = Math.max(...(await series('network/active_connections', now - hour, now)).map(s => s.value)); // -Infinity when there is none: not counted
+    } catch (error) { console.error('Duel budget goes on from the last sample: ' + error.message); }
+    const result = decideDuelBudget({now, ...sample, connections, previous, since: duels.filter(d => d.at > sample.observed).length, running: duels.filter(d => now - d.at < hour).length});
+    if (!result) return;
+    const response = await fetch(url, {method:'PUT', headers:{...headers, 'Content-Type':'application/json'}, body:JSON.stringify(result), signal:AbortSignal.timeout(20_000)});
+    if (!response.ok) throw new Error('Writing duel budget HTTP ' + response.status);
+    await response.body?.cancel();
+  }
   // Expiration still runs when Monitoring is delayed or a budget write loses its ETag race.
   const tasks = [];
-  if (mode !== 'retention') tasks.push(updateBudget());
-  if (mode !== 'measure') tasks.push(cleanChatSlots(database, headers, now), cleanNotes(database, headers, now));
+  if (mode !== 'retention') tasks.push(updateBudget(), updateDuelBudget());
+  if (mode !== 'measure') tasks.push(cleanChatSlots(database, headers, now), cleanNotes(database, headers, now), sweepDuels(database, headers, now, true));
   const jobs = await Promise.allSettled(tasks);
   const errors = jobs.filter(job => job.status === 'rejected').map(job => job.reason.message);
   if (errors.length) throw new Error(errors.join(' / '));

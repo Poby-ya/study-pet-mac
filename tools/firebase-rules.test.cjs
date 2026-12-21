@@ -40,7 +40,7 @@ const fs = require('node:fs');
 
 test('multi-room access, shared presence, private approvals and owner boundaries', async () => {
   const env = await initializeTestEnvironment({ projectId: 'demo-study-pet', database: {
-    host: '127.0.0.1', port: 19000, rules: fs.readFileSync('../firebase-rules.json', 'utf8') } });
+    host: '127.0.0.1', port:+(process.env.FIREBASE_DATABASE_EMULATOR_HOST||':19000').split(':').pop(), rules: fs.readFileSync('../firebase-rules.json', 'utf8') } });
   const db = uid => env.authenticatedContext(uid).database();
   const host = db('host'), guest = db('guest'), other = db('other'), outsider = db('outsider');
   const first = 'firstroom0000000001', second = 'secondroom000000001', foreign = 'foreignroom00000001';

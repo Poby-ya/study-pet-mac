@@ -699,6 +699,24 @@
               ".validate": "newData.val() == newData.parent().child('sid').val()"
             }
           }
+        },
+        "duelInvites": {
+          "$guest": {
+            ".write": "auth != null && (newData.exists() && root.child('duelBudget').child('closed').val() != true && root.child('rooms').child($room).child('approved').child((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)).val() == true && root.child('rooms').child($room).child('approved').child($guest).val() == true && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) != $guest && newData.child('from').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && newData.child('at').val() == now && (!data.exists() || data.child('at').val() + 60000 < now || data.child('from').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)) && newData.parent().parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta').child('at').val() == now && newData.parent().parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta').child('guest').val() == $guest || !newData.exists() && (!data.exists() || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $guest || data.child('from').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid)))",
+            ".validate": "newData.hasChildren(['from','id','at'])",
+            "from": {
+              ".validate": "newData.isString()"
+            },
+            "id": {
+              ".validate": "newData.isString()"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         }
       }
     },
@@ -822,6 +840,24 @@
         },
         "$other": {
           ".validate": false
+        }
+      }
+    },
+    "accountDevices": {
+      "$account": {
+        ".read": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $account",
+        "$device": {
+          ".write": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $account && (!newData.exists() || auth.uid == $device)",
+          ".validate": "newData.hasChildren(['kind', 'seen'])",
+          "kind": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
+          },
+          "seen": {
+            ".validate": "newData.val() == now"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     },
@@ -1007,6 +1043,217 @@
       },
       "$other": {
         ".validate": false
+      }
+    },
+    "duelBudget": {
+      ".read": "auth != null"
+    },
+    "duels": {
+      "$id": {
+        ".read": "auth != null && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || !root.child('duels').child($id).child('accept').exists() && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == data.child('meta/guest').val())",
+        "meta": {
+          ".write": "auth != null && !data.exists() && newData.exists() && root.child('duelBudget').child('closed').val() != true && $id.matches(/^[a-z0-9]{20}$/) && newData.child('hostDev').val() == auth.uid && newData.child('host').val() == (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) && newData.child('host').val() != newData.child('guest').val() && root.child('rooms').child(newData.child('room').val()).child('approved').child(newData.child('host').val()).val() == true && root.child('rooms').child(newData.child('room').val()).child('approved').child(newData.child('guest').val()).val() == true && newData.parent().parent().parent().child('rooms').child(newData.child('room').val()).child('duelInvites').child(newData.child('guest').val()).child('id').val() == $id",
+          ".validate": "newData.hasChildren(['room','host','guest','hostDev','v','seed','best','order','at'])",
+          "room": {
+            ".validate": "newData.isString()"
+          },
+          "host": {
+            ".validate": "newData.isString()"
+          },
+          "guest": {
+            ".validate": "newData.isString()"
+          },
+          "hostDev": {
+            ".validate": "newData.isString()"
+          },
+          "v": {
+            ".validate": "newData.isNumber()"
+          },
+          "at": {
+            ".validate": "newData.val() == now"
+          },
+          "seed": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() < 2147483647"
+          },
+          "best": {
+            ".validate": "newData.val() == 1 || newData.val() == 3 || newData.val() == 5"
+          },
+          "order": {
+            ".validate": "(newData.parent().child('best').val() == 1 && newData.val().matches(/^[0-9]{1,2}$/)) || (newData.parent().child('best').val() == 3 && newData.val().matches(/^[0-9]{1,2}(,[0-9]{1,2}){2}$/)) || (newData.parent().child('best').val() == 5 && newData.val().matches(/^[0-9]{1,2}(,[0-9]{1,2}){4}$/))"
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "accept": {
+          ".write": "auth != null && !data.exists() && newData.exists() && !root.child('duels').child($id).child('final').exists() && root.child('duelBudget').child('closed').val() != true && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val() && newData.child('dev').val() == auth.uid && auth.uid != root.child('duels').child($id).child('meta/hostDev').val() && newData.child('v').val() == root.child('duels').child($id).child('meta/v').val() && newData.child('at').val() == now && root.child('duels').child($id).child('meta/at').val() + 60000 > now && root.child('rooms').child(root.child('duels').child($id).child('meta/room').val()).child('approved').child(root.child('duels').child($id).child('meta/host').val()).val() == true && root.child('rooms').child(root.child('duels').child($id).child('meta/room').val()).child('approved').child(root.child('duels').child($id).child('meta/guest').val()).val() == true",
+          ".validate": "newData.hasChildren(['dev','v','at'])",
+          "dev": {
+            ".validate": true
+          },
+          "v": {
+            ".validate": true
+          },
+          "at": {
+            ".validate": true
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "now": {
+          ".write": "(auth != null && !newData.exists() && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val()) && newData.parent().child('final').exists() || auth != null && ((!root.child('duels').child($id).child('meta').exists() && newData.parent().child('meta/hostDev').val() == auth.uid) && newData.val() == 0 || (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) && !root.child('duels').child($id).child('final').exists() && (newData.val() == data.val() || newData.val() == data.val() + 1 && (!newData.parent().child('seg').child('s' + newData.val()).child('by').exists() && newData.parent().child('seg').child('s' + newData.val()).child('k').val() == root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val() + 1 && newData.parent().child('seg').child('s' + newData.val()).child('tick').val() == 0 && root.child('duels').child($id).child('out').child('m' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()).child('p0').exists() && root.child('duels').child($id).child('out').child('m' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()).child('p0').val() == root.child('duels').child($id).child('out').child('m' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()).child('p1').val() || auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && (root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) && newData.parent().child('seg').child('s' + newData.val()).child('by').val() == 1 && newData.parent().child('seg').child('s' + newData.val()).child('k').val() == root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val() && newData.parent().child('seg').child('s' + newData.val()).child('at').val() == now && newData.parent().child('seg').child('s' + newData.val()).child('r0').val() == now && !newData.parent().child('seg').child('s' + newData.val()).child('r1').exists() && ((root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').exists() && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').exists()) || !root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('by').exists()) && root.child('duels').child($id).child('beat/p1').child('at').val() + 3000 < now && root.child('duels').child($id).child('beat/p0').child('at').val() + 6000 > now && newData.parent().child('seg').child('s' + newData.val()).child('tick').val() == (root.child('duels').child($id).child('beat/p1').child('seg').val() == data.val() && root.child('duels').child($id).child('beat/p1').child('tick').val() + 1 > root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val() ? root.child('duels').child($id).child('beat/p1').child('tick').val() + 1 : root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val()) || auth.uid == root.child('duels').child($id).child('accept/dev').val() && (root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) && newData.parent().child('seg').child('s' + newData.val()).child('by').val() == 2 && newData.parent().child('seg').child('s' + newData.val()).child('k').val() == root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val() && newData.parent().child('seg').child('s' + newData.val()).child('at').val() == now && newData.parent().child('seg').child('s' + newData.val()).child('r1').val() == now && !newData.parent().child('seg').child('s' + newData.val()).child('r0').exists() && ((root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').exists() && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').exists()) || !root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('by').exists()) && root.child('duels').child($id).child('beat/p0').child('at').val() + 3000 < now && root.child('duels').child($id).child('beat/p1').child('at').val() + 6000 > now && newData.parent().child('seg').child('s' + newData.val()).child('tick').val() == (root.child('duels').child($id).child('beat/p0').child('seg').val() == data.val() && root.child('duels').child($id).child('beat/p0').child('tick').val() + 1 > root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val() ? root.child('duels').child($id).child('beat/p0').child('tick').val() + 1 : root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val())))))",
+          ".validate": "newData.isNumber()"
+        },
+        "seg": {
+          ".write": "auth != null && !newData.exists() && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val()) && newData.parent().child('final').exists()",
+          "$s": {
+            "k": {
+              ".write": "auth != null && $s == 's' + newData.parent().parent().parent().child('now').val() && ((!root.child('duels').child($id).child('meta').exists() && newData.parent().parent().parent().child('meta/hostDev').val() == auth.uid) || (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) && !root.child('duels').child($id).child('final').exists() && (data.val() == newData.val() || !data.exists() && $s != 's' + root.child('duels').child($id).child('now').val()))",
+              ".validate": "newData.isNumber() && newData.val() < 64"
+            },
+            "tick": {
+              ".write": "auth != null && $s == 's' + newData.parent().parent().parent().child('now').val() && ((!root.child('duels').child($id).child('meta').exists() && newData.parent().parent().parent().child('meta/hostDev').val() == auth.uid) || (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) && !root.child('duels').child($id).child('final').exists() && (data.val() == newData.val() || !data.exists() && $s != 's' + root.child('duels').child($id).child('now').val()))",
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 901"
+            },
+            "by": {
+              ".write": "auth != null && $s == 's' + newData.parent().parent().parent().child('now').val() && ((!root.child('duels').child($id).child('meta').exists() && newData.parent().parent().parent().child('meta/hostDev').val() == auth.uid) || (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) && !root.child('duels').child($id).child('final').exists() && (data.val() == newData.val() || !data.exists() && $s != 's' + root.child('duels').child($id).child('now').val()))",
+              ".validate": "newData.val() == 1 || newData.val() == 2"
+            },
+            "at": {
+              ".write": "auth != null && $s == 's' + newData.parent().parent().parent().child('now').val() && ((!root.child('duels').child($id).child('meta').exists() && newData.parent().parent().parent().child('meta/hostDev').val() == auth.uid) || (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) && !root.child('duels').child($id).child('final').exists() && (data.val() == newData.val() || !data.exists() && $s != 's' + root.child('duels').child($id).child('now').val()))",
+              ".validate": "newData.isNumber()"
+            },
+            "r0": {
+              ".write": "auth != null && auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && !root.child('duels').child($id).child('final').exists() && !data.exists() && newData.val() == now && root.child('duels').child($id).child('accept').exists() && $s == 's' + newData.parent().parent().parent().child('now').val() && ((root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) || root.child('rooms').child(root.child('duels').child($id).child('meta/room').val()).child('approved').child(root.child('duels').child($id).child('meta/host').val()).val() == true && root.child('rooms').child(root.child('duels').child($id).child('meta/room').val()).child('approved').child(root.child('duels').child($id).child('meta/guest').val()).val() == true) && (!root.child('duels').child($id).child('seg').child($s).child('by').exists() || root.child('duels').child($id).child('seg').child($s).child('by').val() == 1 || root.child('duels').child($id).child('seg').child($s).child('at').val() + 30000 > now)"
+            },
+            "r1": {
+              ".write": "auth != null && auth.uid == root.child('duels').child($id).child('accept/dev').val() && !root.child('duels').child($id).child('final').exists() && !data.exists() && newData.val() == now && root.child('duels').child($id).child('accept').exists() && $s == 's' + newData.parent().parent().parent().child('now').val() && ((root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) || root.child('rooms').child(root.child('duels').child($id).child('meta/room').val()).child('approved').child(root.child('duels').child($id).child('meta/host').val()).val() == true && root.child('rooms').child(root.child('duels').child($id).child('meta/room').val()).child('approved').child(root.child('duels').child($id).child('meta/guest').val()).val() == true) && (!root.child('duels').child($id).child('seg').child($s).child('by').exists() || root.child('duels').child($id).child('seg').child($s).child('by').val() == 2 || root.child('duels').child($id).child('seg').child($s).child('at').val() + 30000 > now)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "in": {
+          ".write": "auth != null && !newData.exists() && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val()) && newData.parent().child('final').exists()",
+          "$s": {
+            "p0": {
+              "$i": {
+                ".write": "auth != null && auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && !root.child('duels').child($id).child('final').exists() && $i.matches(/^i[0-9]{1,4}$/) && newData.isNumber() && $s == 's' + root.child('duels').child($id).child('now').val() && (!data.exists() || data.val() == newData.val()) && newData.val() >= 0 && newData.val() < 275000000000 && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').exists() && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').exists() && (newData.val() % 1024) >= root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val() && (newData.val() % 1024) <= 900 && (root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').val() > root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').val() ? root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').val() : root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').val()) + 3000 + ((newData.val() % 1024) - root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val()) * 100 / 3 < now + 1500 && (root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').val() > root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').val() ? root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').val() : root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').val()) + 3000 + ((newData.val() % 1024) - root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val()) * 100 / 3 > now - 4500"
+              }
+            },
+            "p1": {
+              "$i": {
+                ".write": "auth != null && auth.uid == root.child('duels').child($id).child('accept/dev').val() && !root.child('duels').child($id).child('final').exists() && $i.matches(/^i[0-9]{1,4}$/) && newData.isNumber() && $s == 's' + root.child('duels').child($id).child('now').val() && (!data.exists() || data.val() == newData.val()) && newData.val() >= 0 && newData.val() < 275000000000 && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').exists() && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').exists() && (newData.val() % 1024) >= root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val() && (newData.val() % 1024) <= 900 && (root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').val() > root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').val() ? root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').val() : root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').val()) + 3000 + ((newData.val() % 1024) - root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val()) * 100 / 3 < now + 1500 && (root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').val() > root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').val() ? root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').val() : root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').val()) + 3000 + ((newData.val() % 1024) - root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('tick').val()) * 100 / 3 > now - 4500"
+              }
+            }
+          }
+        },
+        "beat": {
+          ".write": "auth != null && !newData.exists() && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val()) && newData.parent().child('final').exists()",
+          "p0": {
+            ".write": "auth != null && auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && !root.child('duels').child($id).child('final').exists() && newData.exists() && root.child('duels').child($id).child('accept').exists() && (!data.exists() || !(root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) || data.child('at').val() + 30000 > now || root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('by').val() == 2 && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('at').val() + 30000 > now)",
+            ".validate": "newData.hasChildren(['at','seg','tick','n']) && newData.child('at').val() == now && newData.child('seg').isNumber() && newData.child('tick').isNumber() && newData.child('n').isNumber()"
+          },
+          "p1": {
+            ".write": "auth != null && auth.uid == root.child('duels').child($id).child('accept/dev').val() && !root.child('duels').child($id).child('final').exists() && newData.exists() && root.child('duels').child($id).child('accept').exists() && (!data.exists() || !(root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) || data.child('at').val() + 30000 > now || root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('by').val() == 1 && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('at').val() + 30000 > now)",
+            ".validate": "newData.hasChildren(['at','seg','tick','n']) && newData.child('at').val() == now && newData.child('seg').isNumber() && newData.child('tick').isNumber() && newData.child('n').isNumber()"
+          }
+        },
+        "lock": {
+          ".write": "auth != null && !newData.exists() && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val()) && newData.parent().child('final').exists()",
+          "$m": {
+            "$t": {
+              "p0": {
+                ".write": "auth != null && auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && !root.child('duels').child($id).child('final').exists() && $m == 'm' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()",
+                ".validate": "newData.val() == true && $t.matches(/^t[0-9]{1,2}$/)"
+              },
+              "p1": {
+                ".write": "auth != null && auth.uid == root.child('duels').child($id).child('accept/dev').val() && !root.child('duels').child($id).child('final').exists() && $m == 'm' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()",
+                ".validate": "newData.val() == true && $t.matches(/^t[0-9]{1,2}$/)"
+              }
+            }
+          }
+        },
+        "out": {
+          ".write": "auth != null && !newData.exists() && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val()) && newData.parent().child('final').exists()",
+          "$m": {
+            "p0": {
+              ".write": "auth != null && auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && !root.child('duels').child($id).child('final').exists() && !data.exists() && $m == 'm' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()",
+              ".validate": "newData.isNumber()"
+            },
+            "p1": {
+              ".write": "auth != null && auth.uid == root.child('duels').child($id).child('accept/dev').val() && !root.child('duels').child($id).child('final').exists() && !data.exists() && $m == 'm' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()",
+              ".validate": "newData.isNumber()"
+            }
+          }
+        },
+        "final": {
+          ".write": "auth != null && !data.exists() && newData.exists() && newData.child('at').val() == now && (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && (root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) && newData.child('w').val() == 2 && newData.child('why').val() >= 1 && newData.child('why').val() <= 2 || auth.uid == root.child('duels').child($id).child('accept/dev').val() && (root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) && newData.child('w').val() == 1 && newData.child('why').val() >= 1 && newData.child('why').val() <= 2 || auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && newData.child('w').val() == 1 && newData.child('why').val() == 3 && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('by').val() == 1 && !root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').exists() && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('at').val() + 30000 <= now && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('at').val() + 40000 > now || auth.uid == root.child('duels').child($id).child('accept/dev').val() && newData.child('w').val() == 2 && newData.child('why').val() == 3 && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('by').val() == 2 && !root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').exists() && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('at').val() + 30000 <= now && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('at').val() + 40000 > now || newData.child('w').val() == 0 && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val()) && (newData.child('why').val() == 4 && !(root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) || (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) && newData.child('why').val() == 5 && root.child('duels').child($id).child('out').child('m' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()).child('p0').exists() && root.child('duels').child($id).child('out').child('m' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()).child('p1').exists() && root.child('duels').child($id).child('out').child('m' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()).child('p0').val() != root.child('duels').child($id).child('out').child('m' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()).child('p1').val() || (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) && newData.child('why').val() == 6 && (root.child('duels').child($id).child('now').val() > 0 || (root.child('duels').child($id).child('seg/s0/r0').exists() && root.child('duels').child($id).child('seg/s0/r1').exists())) && ((root.child('duels').child($id).child('beat/p0').child('at').val() + 30000 < now && root.child('duels').child($id).child('beat/p1').child('at').val() + 30000 < now) || (root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('by').exists() && !(root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r0').exists() && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('r1').exists()) && root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('at').val() + 40000 < now))))",
+          ".validate": "newData.hasChildren(['w','why','at','a','b'])",
+          "a": {
+            ".validate": "newData.val() >= 0 && newData.val() <= 3"
+          },
+          "b": {
+            ".validate": "newData.val() >= 0 && newData.val() <= 3"
+          },
+          "w": {
+            ".validate": true
+          },
+          "why": {
+            ".validate": true
+          },
+          "at": {
+            ".validate": true
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "duelSecrets": {
+      "$id": {
+        ".write": "auth != null && !newData.exists() && ((auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val()) || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == root.child('duels').child($id).child('meta/guest').val()) && newData.parent().parent().child('duels').child($id).child('final').exists()",
+        "$m": {
+          "$t": {
+            "p0": {
+              ".read": "auth != null && (auth.uid == root.child('duels').child($id).child('meta/hostDev').val() || auth.uid == root.child('duels').child($id).child('accept/dev').val() && data.parent().child('p1').exists())",
+              ".write": "auth != null && auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && !root.child('duels').child($id).child('final').exists() && newData.isNumber() && (!data.exists() || data.val() == newData.val()) && $m == 'm' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()",
+              ".validate": "newData.val() >= 0 && newData.val() < 2147483647"
+            },
+            "p1": {
+              ".read": "auth != null && (auth.uid == root.child('duels').child($id).child('accept/dev').val() || auth.uid == root.child('duels').child($id).child('meta/hostDev').val() && data.parent().child('p0').exists())",
+              ".write": "auth != null && auth.uid == root.child('duels').child($id).child('accept/dev').val() && !root.child('duels').child($id).child('final').exists() && newData.isNumber() && (!data.exists() || data.val() == newData.val()) && $m == 'm' + root.child('duels').child($id).child('seg').child('s' + root.child('duels').child($id).child('now').val()).child('k').val()",
+              ".validate": "newData.val() >= 0 && newData.val() < 2147483647"
+            }
+          }
+        }
+      }
+    },
+    "duelScores": {
+      "$uid": {
+        ".read": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid",
+        "$friend": {
+          ".read": "auth != null && (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $friend",
+          ".write": "auth != null && ((root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $uid || (root.child('deviceAccounts').child(auth.uid).child('account').exists() ? root.child('deviceAccounts').child(auth.uid).child('account').val() : auth.uid) == $friend) && newData.child('id').isString() && !root.child('duels').child(newData.child('id').val()).child('final').exists() && newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('final/w').val() > 0 && (newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta/host').val() == $uid && newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta/guest').val() == $friend || newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta/guest').val() == $uid && newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta/host').val() == $friend) && (newData.child('w').exists() ? newData.child('w').val() : 0) == (data.child('w').exists() ? data.child('w').val() : 0) + ((newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('final/w').val() == 1 && newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta/host').val() == $uid || newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('final/w').val() == 2 && newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta/guest').val() == $uid) ? 1 : 0) && (newData.child('l').exists() ? newData.child('l').val() : 0) == (data.child('l').exists() ? data.child('l').val() : 0) + ((newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('final/w').val() == 1 && newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta/host').val() == $uid || newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('final/w').val() == 2 && newData.parent().parent().parent().child('duels').child(newData.child('id').val()).child('meta/guest').val() == $uid) ? 0 : 1)",
+          "w": {
+            ".validate": "newData.isNumber()"
+          },
+          "l": {
+            ".validate": "newData.isNumber()"
+          },
+          "id": {
+            ".validate": "newData.isString()"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
       }
     }
   }

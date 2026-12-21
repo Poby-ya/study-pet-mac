@@ -12,7 +12,7 @@ struct Member {
     var extra = ""
     var version = ""
     var style = ""     // Look.code; empty from versions before random looks
-    var minutes = 0
+    var minutes = 0    // as last reported; use shownMinutes to show it
     var updated: Int64 = 0 // server clock, ms
     var viewingAt: Int64 = 0
     var drink: Sprites.Drink = .none // from desks/{uid}; none from older versions or rules
@@ -22,6 +22,9 @@ struct Member {
     var feeling = 0 // feelings/{uid}: how they feel while studying (Feelings.all); 0 from older versions or rules
     var animalData: Any? = nil // pets/{uid}: their desk pet; none from older versions or with it put away
     var animal: Animal? { Animal.fromData(animalData) }
+    var phone: Bool { version.hasPrefix(Room.phoneVersion) }
+    /// The phone reports only what changes (a locked screen sends nothing), so its minutes run on from there.
+    var shownMinutes: Int { phone && state == "studying" ? minutes + max(0, Int((Int64(Date().timeIntervalSince1970 * 1000) - updated) / 60_000)) : minutes }
     var look: Look {let value=Look.parse(style,girl:girl).withExtras(extra);return customization == nil ? value : value.withCustomization(Customization.parse(customization,value))}
 }
 
@@ -225,8 +228,8 @@ actor Auth {
 /// A study room in a Firebase Realtime Database through its REST API, speaking exactly
 /// what the Windows app's Room.cs speaks. Writes are plain PUTs, one at a time in order;
 /// a streaming GET (server-sent events) keeps a local copy of the room current. Every call
-/// carries the signed-in user's token. The Mac app only joins rooms: creating one and
-/// approving requests stay with the owner on Windows.
+/// carries the signed-in user's token. What a room's owner may do is in RoomOwner.swift;
+/// a first room is still made on Windows.
 ///
 /// seats/{uid}                  = the room that person sits in (the owner moves people)
 /// rooms/{room}/name            = the room's name, set by the owner
@@ -246,6 +249,9 @@ final class Room: @unchecked Sendable {
 
     /// Heartbeats go out every minute; three missed ones and the person counts as away.
     static let staleMs: Int64 = 3 * 60_000
+    /// The Android app's mark in versions/{uid}: it keeps notes (0.7.1) and plays no duels (2.6). Its last word stands
+    /// this long, for the shared timer runs on while the phone lies locked.
+    static let phoneVersion = "0.99."; static let phoneMs: Int64 = 6 * 3_600_000
     static let maxNameLength = 12
     static let maxRealNameLength = 20
     static let boardLines = 6
@@ -300,6 +306,28 @@ final class Room: @unchecked Sendable {
             }
         }); return watcher
     }
+    /// 1대1: 나에게 온 신청(방, 보낸 사람, 번호, 시각). 거둬 가면 번호가 "".
+    var duelInvited: ((Room, String, String, Int64) -> Void)?
+    private var seenDuel = "" // room listener only
+    /// Every event under `path` as it comes, on the main thread (watchTree gives whole snapshots instead).
+    func watchEvents(_ path: String, each: @escaping (String, String, Any?) -> Void) -> Room {
+        let watcher = Room(invite: invite, me: me, token: token, followSeat: false, listenToRoom: false)
+        watcher.listeners.append(Task.detached { [weak watcher] in
+            guard let watcher else { return }
+            await watcher.listen(path) { type, json in
+                guard let e = Room.event(json) else { return }
+                DispatchQueue.main.async { if !watcher.disposed { each(type, e.path, e.data) } }
+            }
+        }); return watcher
+    }
+    /// Several paths in one ready-made JSON; a short wait, so a dead connection shows. Not silent: the reply has the server's time in it.
+    func patchJson(_ json: String, silent: Bool = false) async throws -> String {
+        try await Room.call("PATCH", invite.url("", try await token()), Data(json.utf8), silent: silent, seconds: 5)
+    }
+    func readValue(_ path: String) async throws -> Any? {
+        let text = try await Room.call("GET", invite.url(path, try await token()), nil)
+        return Room.nonNull(try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]))
+    }
     var changed: (([Member]) -> Void)?
     var poked: ((Poke) -> Void)?
     /// The owner has seated me in another room; reconnect there.
@@ -336,7 +364,8 @@ final class Room: @unchecked Sendable {
     private var sent: [String: Data] = [:]
     private var publishes = 0
     private let sentLock = NSLock()
-    private func forget() { sentLock.lock(); sent = [:]; publishes = 0; sentLock.unlock() }
+    /// Also when another of my devices has been writing here: the next publish is a whole one.
+    func forget() { sentLock.lock(); sent = [:]; publishes = 0; sentLock.unlock() }
     /// Notes `value` as written at `path`; false when it was already, unchanged.
     private func fresh(_ path: String, _ value: Any?) -> Bool {
         let json = value.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed, .sortedKeys]) } ?? Data("null".utf8)
@@ -454,10 +483,10 @@ final class Room: @unchecked Sendable {
     static func json(_ value: Any) -> Data? { try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) }
 
     /// One request; the body of the reply, or an error saying what went wrong.
-    static func call(_ method: String, _ url: String, _ body: Data?) async throws -> String {
-        let address = method == "GET" ? url : url + (url.contains("?") ? "&" : "?") + "print=silent"
+    static func call(_ method: String, _ url: String, _ body: Data?, silent: Bool = true, seconds: TimeInterval = 15) async throws -> String {
+        let address = method == "GET" || !silent ? url : url + (url.contains("?") ? "&" : "?") + "print=silent"
         guard let target = URL(string: address) else { throw RoomError("주소가 올바르지 않아요: " + url) }
-        var request = URLRequest(url: target, timeoutInterval: 15)
+        var request = URLRequest(url: target, timeoutInterval: seconds)
         request.httpMethod = method
         if let body {
             request.httpBody = body
@@ -467,7 +496,8 @@ final class Room: @unchecked Sendable {
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if (200..<300).contains(status) { return text }
-        throw RoomError(status == 401 ? "방의 공유 권한을 확인하지 못했어요. 기기 연결과 방 승인을 확인해 주세요." : "\(status) \(text)")
+        throw RoomError(status == 401 ? "방의 공유 권한을 확인하지 못했어요. 기기 연결과 방 승인을 확인해 주세요." : "\(status) \(text)",
+                        refused: (400..<500).contains(status) && status != 408 && status != 429)
     }
 
     // ---- In the room ---------------------------------------------------------------
@@ -577,6 +607,12 @@ final class Room: @unchecked Sendable {
             seenChat[guest] = sid+slot
             let peerName = members.first(where: { $0.id == (me == host ? guest : host) })?.name ?? "친구"
             DispatchQueue.main.async { if !self.disposed { self.chatSignal?(self,host,guest,sid,slot,at,peerName) } }
+        }
+        let duel = (tree["duelInvites"] as? [String:Any])?[me] as? [String:Any] ?? [:], duelId = Room.str(duel, "id")
+        if duelId != seenDuel {
+            seenDuel = duelId
+            let from = Room.str(duel, "from"), at = Room.num(duel, "at")
+            DispatchQueue.main.async { if !self.disposed { self.duelInvited?(self, from, duelId, at) } }
         }
         // Every note waiting for me, oldest first; each taken off the room once read.
         var notes: [Poke] = []
@@ -715,7 +751,7 @@ final class Room: @unchecked Sendable {
     /// keeps a laptop with a wrong clock from marking everyone away.
     static func latest(_ members: [Member]) -> Int64 { members.map(\.updated).max() ?? 0 }
 
-    static func isHere(_ m: Member, _ latest: Int64) -> Bool { (m.state == "studying" || m.state == "paused") && latest - m.updated <= staleMs }
+    static func isHere(_ m: Member, _ latest: Int64) -> Bool { (m.state == "studying" || m.state == "paused") && latest - m.updated <= (m.phone ? phoneMs : staleMs) }
 
     /// Off the timer, with a fresh signal from a visible and recently used screen.
     static let standbyMs: Int64 = 3 * 60_000
@@ -730,13 +766,13 @@ final class Room: @unchecked Sendable {
         let clock = max(now > 0 ? now : Int64(Date().timeIntervalSince1970 * 1000), newest)
         let here = members.filter { isHere($0, newest) }.sorted { a, b in
             if (a.state == "paused") != (b.state == "paused") { return b.state == "paused" }
-            if a.minutes != b.minutes { return a.minutes > b.minutes }
+            if a.shownMinutes != b.shownMinutes { return a.shownMinutes > b.shownMinutes }
             return a.name < b.name
         }
         let studying = here.map { m -> String in
             if m.state == "paused" { return "\(m.name) · 쉬는 중" + (m.minutes > 0 ? " \(Records.duration(Double(m.minutes)))" : "") }
             let what = m.subject.isEmpty ? "" : m.subject + " "
-            return m.minutes < 1 ? "\(m.name) · \(what)방금 시작" : "\(m.name) · \(what)\(Records.duration(Double(m.minutes)))"
+            return m.shownMinutes < 1 ? "\(m.name) · \(what)방금 시작" : "\(m.name) · \(what)\(Records.duration(Double(m.shownMinutes)))"
         }
         let hereIds = Set(here.map(\.id))
         let away = members.filter { !hereIds.contains($0.id) && $0.updated > 0 }.sorted {
@@ -792,10 +828,10 @@ final class Room: @unchecked Sendable {
     /// The seatmate's bubble; their name is on the desk's name tag.
     static func seatText(_ m: Member, here: Bool, now: Int64 = 0) -> String {
         if !here { return awayText(m, now: now) }
-        let time = Records.duration(Double(m.minutes))
+        let time = Records.duration(Double(m.shownMinutes))
         let subject = m.subject.isEmpty ? "공부" : m.subject
         if m.state == "paused" { return "\(subject) · \(time)\n잠깐 쉬는 중" }
-        return m.minutes < 1 ? subject + "\n공부 시작!" : "\(subject)\n\(time)째 공부 중"
+        return m.shownMinutes < 1 ? subject + "\n공부 시작!" : "\(subject)\n\(time)째 공부 중"
     }
 
     static func pokeMessage(_ m: Member, here: Bool) -> String { !here ? "같이 공부하자 !" : m.state == "paused" ? "일어나 !" : "화이팅 !" }

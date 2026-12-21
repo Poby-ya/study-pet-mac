@@ -14,6 +14,7 @@ lipo -create -output build/StudyPet.app/Contents/MacOS/StudyPet build/StudyPet-a
 mkdir -p build/StudyPet.app/Contents/Resources
 cp ../Shared/arcade.json build/StudyPet.app/Contents/Resources/arcade.json
 cp ../Shared/customization.json build/StudyPet.app/Contents/Resources/customization.json
+cp ../Shared/menu.json build/StudyPet.app/Contents/Resources/menu.json
 cp ../Shared/사용\ 설명서.txt build/StudyPet.app/Contents/Resources/help.txt
 cp install-mac.sh build/StudyPet.app/Contents/Resources/updater.sh
 cp ../web/config.json build/StudyPet.app/Contents/Resources/web-config.json

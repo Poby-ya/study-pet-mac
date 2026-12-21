@@ -51,9 +51,29 @@ final class DeviceSync {
         let (bytes,response) = try await URLSession.shared.data(for:request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 412 { throw NSError(domain:"StudyPet.Sync",code:412) }
-        guard (200..<300).contains(status) else { throw RoomError("기기 연결 권한과 인터넷을 확인해 주세요. (\(status))") }
+        guard (200..<300).contains(status) else { throw RoomError("기기 연결 권한과 인터넷을 확인해 주세요. (\(status))", refused: status == 401 || status == 403) }
         let raw = try JSONSerialization.jsonObject(with:bytes,options:.fragmentsAllowed)
         return (raw as? [String:Any] ?? Self.empty(),raw,(response as? HTTPURLResponse)?.value(forHTTPHeaderField:"ETag") ?? "")
+    }
+    // ---- The account's devices: accountDevices/{account}/{device} = { kind, seen } ----
+    func sayHere() async throws { _ = try await request("accountDevices/\(account)/\(device)", "PUT", ["kind": "Mac", "seen": Room.serverTime] as [String: Any]) }
+    func devices() async throws -> [(id: String, kind: String, seen: Int64)] {
+        let all = try await request("accountDevices/" + account).raw as? [String: Any] ?? [:]
+        return all.compactMap { id, row in (row as? [String: Any]).map { (id: id, kind: Self.str($0, "kind"), seen: Self.num($0, "seen")) } }.sorted { $0.seen > $1.seen }
+    }
+    /// Only a device let in with a code can lose its link; the first one is the account itself.
+    func stillLinked() async throws -> Bool {
+        let uid = await auth.uid
+        if account == uid { return true }
+        return Self.str(try await request("deviceAccounts/" + uid).value, "account") == account
+    }
+    /// The device may no longer read or write anything of the account. Not while the shared timer runs on it: its stop could never come in.
+    func unlink(_ id: String) async throws {
+        try await pull()
+        if Self.str(active, "device") == id {
+            throw RoomError(id == device ? "공부를 마친 뒤 연결을 풀어 주세요." : "그 기기에서 공부 중이에요. 이 기기에서 이어하거나 그 기기에서 마친 뒤 풀어 주세요.")
+        }
+        _ = try await request("", "PATCH", ["deviceAccounts/" + id: NSNull(), "accountDevices/\(account)/" + id: NSNull()])
     }
     private func commit(_ operation: [String:Any]) async throws -> [String:Any] {
         for attempt in 0...4 {

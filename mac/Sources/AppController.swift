@@ -100,6 +100,10 @@ final class AppController: NSObject, NSMenuDelegate {
     private var profileDirty = false
     private var profileEdit = 0
     private var deviceLink: DeviceLinkWindow?
+    // The rooms I own (2026-12-21). Windows: AppOwner.cs
+    private var manager: RoomManagerWindow?, roomLog: RoomLogWindow?, ownerCheck: Timer?
+    private var requests: [JoinRequest] = [], later = Set<String>() // later: the ones the owner put off
+    private var card: RequestCard?, cardFor: JoinRequest?
 
     private var state = State.off
     private var subject = ""
@@ -238,6 +242,7 @@ final class AppController: NSObject, NSMenuDelegate {
             if self.state == .off { self.showPlanner() }
         }
         pet.eggClicked = { [unowned self] in self.showAnimalRoom("pets") }
+        pet.menuClicked = { [unowned self] in self.showMenu() }
         pet.animalMenu = { [unowned self] second in self.animalMenu(second) }
 
         Hotkeys.pressed = { [weak self] id in
@@ -542,8 +547,13 @@ final class AppController: NSObject, NSMenuDelegate {
     private func tripNotice() {
         guard let a = AnimalShop.mine() else { return }
         safely("소풍 사진 저장") {
+            var kind = a.kind
+            if let trip = PetTrips.pending(), studiedMinutes >= trip.due { kind = trip.kind }
+            let gone = [a, AnimalShop.mine("animal2")].compactMap { $0 }.first { $0.kind == kind } ?? a
             let news = try PetTrips.collect(a, studiedMinutes, todayMinutes)
-            if !news.isEmpty && pet.isVisible && !pet.minimized { pet.showFeedback(news + "\n펫 방 ▸ 소풍·도감") }
+            if !news.isEmpty && pet.isVisible && !pet.minimized {
+                pet.showFeedback((gone.name.isEmpty ? gone.art.title : gone.name) + " : " + news + "\n눌러서 사진 보기") { [weak self] in self?.showAlbum(kind) }
+            }
         }
     }
 
@@ -664,7 +674,8 @@ final class AppController: NSObject, NSMenuDelegate {
     }
     @objc private func openAnimalRoom() { showAnimalRoom(); animalRoom?.selectPet(menuPetKey == "animal2") }
     @objc private func openPetWardrobe() { showAnimalRoom("dress") }
-    @objc private func openPlay() { showAnimalRoom("play") }
+    @objc private func openPlay() { showPlay("games") }
+    @objc private func openPetHome() { showAnimalRoom() }
     @objc private func openAnimalCare() { showAnimalRoom("pets") }
     @objc private func openAnimalShop() { showAnimalRoom("food"); animalRoom?.selectPet(menuPetKey == "animal2") }
     @objc private func feedAnimal(_ sender: NSMenuItem) { feed(sender.tag) }
@@ -686,17 +697,25 @@ final class AppController: NSObject, NSMenuDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    private var wholeMenu: MenuWindow?
     private var giftWindow: GiftWindow?
     @objc private func showReceived() {
         let history = room?.gifts?.history ?? []
         let panel = PixelAlert(); panel.messageText = "받은 선물"
-        panel.informativeText = history.isEmpty ? "아직 받은 선물이 없어요" : "받은 물건은 꾸미기와 상점에서 쓸 수 있어요"
+        panel.informativeText = history.isEmpty ? "아직 받은 선물이 없어요" : "물건을 누르면 쓰는 곳이 열려요."
+        var used = ""
         if let received=room?.gifts?.receivedNames,!received.isEmpty {
             let scroll=NSScrollView(frame:NSRect(x:0,y:0,width:370,height:300))
-            scroll.documentView=GiftWindow.grid(received.keys.sorted().compactMap{GiftBox.items[$0]},pet.look,pet.myAnimal,pet,{received[$0.key] ?? ""},{_ in})
+            scroll.documentView=GiftWindow.grid(received.keys.sorted().compactMap{GiftBox.items[$0]},pet.look,pet.myAnimal,pet,{received[$0.key] ?? ""},{ item in used = item.key; NSApp.stopModal(withCode: .abort) },use:true)
             scroll.hasVerticalScroller=true;panel.accessoryView=scroll
         }
         panel.runModal()
+        if used.isEmpty { return }
+        if GiftBox.lookGift(used) { openLooks(nil, tab: "try:" + used) }
+        else if used.hasPrefix("fx") { starShop() }
+        else if used.hasPrefix("pet_coat") || used.hasPrefix("pet_spot") { showAnimalRoom("pets") }
+        else if used.hasPrefix("pet_") { showAnimalRoom("dress"); animalRoom?.show(String((GiftBox.items[used]?.slot ?? "pet_hat").dropFirst(4))) }
+        else { showAnimalRoom("terrace") }
     }
     private func showGifts(_ mate: Member) {
         guard let box = room?.gifts, box.ready, let channel = room?.channel(of:mate.id) else {
@@ -717,6 +736,7 @@ final class AppController: NSObject, NSMenuDelegate {
     private func addFriendActions(_ menu: NSMenu, _ mate: Member, _ talk: [NSMenuItem], second: Bool = false) {
         for action in talk { menu.addItem(action) }
         if !talk.isEmpty { menu.addItem(.separator()) }
+        let duel = item("친구와 1대1", #selector(openDuel(_:))); duel.representedObject = mate.id; menu.addItem(duel)
         let visit = item("교실 놀러가기", #selector(showCloseUp(_:))); visit.representedObject = mate.id; menu.addItem(visit)
         if !mate.style.isEmpty { let look = item("친구 착장 보기", #selector(friendLooks(_:))); look.representedObject = mate.id; menu.addItem(look) }
         if (second ? mate.secondAnimal : mate.animal) != nil {
@@ -733,6 +753,70 @@ final class AppController: NSObject, NSMenuDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    // ---- 1대1 대결 (Windows: AppDuel.cs) ----------------------------------------------------------------------------
+    private lazy var duels = DuelDesk(DuelHost(
+        rooms: { [weak self] in self?.room }, me: { [weak self] in self?.myId ?? "" },
+        device: { [weak self] in guard let self else { return "" }; return self.auth == nil ? self.localId : Settings.get("uid") },
+        name: { [weak self] in self?.nickname ?? "" }, pet: { AnimalShop.mine() },
+        quiet: { [weak self] in Date() < self?.quietUntil ?? .distantPast }, away: { [weak self] in self?.elsewhere ?? false },
+        near: { [weak self] in self.flatMap { $0.pet.isVisible && !$0.pet.minimized ? $0.pet.frame : nil } },
+        begun: { [weak self] _ in self?.pauseForDuel() }, ended: { [weak self] _ in self?.resumeAfterDuel() }, study: { [weak self] in self?.duelStudy() ?? "" }))
+    @objc private func openDuel(_ sender: NSMenuItem) { duels.open(sender.representedObject as? String ?? "") }
+
+    // 첫 카운트다운에 멈추고 최종 결과에 다시 잽니다. 다시 재는 것은 이 대결이 멈춘 바로 그 공부일 때뿐입니다:
+    // 그 사이 직접 이어 하거나 마쳤거나, 과목이나 기기를 바꿨으면 손대지 않습니다. 앱을 다시 켜도 이어지게 설정에 적습니다.
+    private var duelWant = 0          // 0 없음, 1 멈춰 둠, 2 다시 재기
+    private var duelSession = "", duelPausedAt: Int64 = 0
+    private var pauses: Int64 = 0     // 기기 연결 없이 쓸 때: 그 사이 다른 멈춤이 있었는지
+    private var duelResumed = false
+    private func duelStudy() -> String { duelWant == 1 ? subject + " · 자동 일시정지" : duelResumed && state == .studying ? subject + " 공부를 다시 시작했어요" : "" }
+    private func pauseForDuel() {
+        duelResumed = false
+        if quitting || duelWant != 0 || state != .studying || deviceSync?.mine == false { return }
+        duelWant = 1; duelPausedAt = 0; duelSession = deviceSync.map { DeviceSync.str($0.active, "id") } ?? subject
+        if deviceSync == nil { pause(); duelPausedAt = pauses; return }
+        keepDuelPause(); settleDuelPause()
+    }
+    private func resumeAfterDuel() {
+        if duelWant == 0 { return }
+        duelWant = 2
+        if deviceSync == nil { duelWant = 0; if state == .paused && subject == duelSession && pauses == duelPausedAt { resume(); duelResumed = true }; return }
+        keepDuelPause(); settleDuelPause()
+    }
+    private func keepDuelPause() { safely("대결 상태 저장") { try Settings.set("duelPause", self.duelWant == 0 ? "" : "\(self.duelWant)|\(self.duelSession)|\(self.duelPausedAt)") } }
+    private func recallDuelPause() {
+        let parts = Settings.get("duelPause").components(separatedBy: "|")
+        if duelWant == 0, parts.count == 3, let want = Int(parts[0]), let at = Int64(parts[2]) { duelWant = want; duelSession = parts[1]; duelPausedAt = at }
+    }
+    /// 지금 공유 타이머를 보고 할 일을 정합니다: ("pause"·"resume"·"", 남은 뜻, 내가 멈춘 시각).
+    static func duelStep(_ want: Int, _ session: String, _ pausedAt: Int64, _ active: [String: Any], _ device: String) -> (action: String, want: Int, pausedAt: Int64) {
+        if want == 0 || active.isEmpty || DeviceSync.str(active, "id") != session || DeviceSync.str(active, "device") != device { return ("", 0, 0) }
+        let start = DeviceSync.num(active, "start")
+        if DeviceSync.str(active, "state") == "studying" { return want == 1 && pausedAt == 0 ? ("pause", 1, 0) : ("", 0, 0) }
+        if pausedAt != 0 && pausedAt != start { return ("", 0, 0) }
+        return want == 1 ? ("", 1, start) : ("resume", 2, start)
+    }
+    /// 연결이 잠시 없으면 동기화 때마다(10초) 다시 합니다.
+    private func settleDuelPause() {
+        guard duelWant != 0, let current = deviceSync, !changing, !syncBusy, syncReady, !quitting else { return }
+        let step = Self.duelStep(duelWant, duelSession, duelPausedAt, current.active, current.device)
+        if step.want != duelWant || step.pausedAt != duelPausedAt { duelWant = step.want; duelPausedAt = step.pausedAt; keepDuelPause() }
+        if step.action.isEmpty { return }
+        syncBusy = true; changing = true
+        Task { @MainActor in
+            var done = false
+            do {
+                try await current.change(step.action, fields: sleepCut(step.action)); done = true
+                if self.deviceSync === current && !quitting {
+                    if step.action == "resume" { duelWant = 0; duelResumed = true; keepDuelPause() }
+                    try applySync(); publish()
+                }
+            } catch { }
+            syncBusy = false; changing = false; runQueuedChange()
+            if done { settleDuelPause() }
+        }
+    }
+
     /// Every 20 minutes of study, a reminder of who else is at their desk.
     private func remindCompany() {
         guard state == .studying, Date() >= companyAt else { return }
@@ -745,6 +829,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     private func pause() {
         if let sync = deviceSync { syncChange(sync.mine ? "pause" : "takeover"); return }
+        pauses += 1
         closeSegment()
         state = .paused
         pet.setMood(.dozing)
@@ -843,7 +928,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     private func connect() {
         room?.dispose()
-        room = nil;roomConnection=""
+        room = nil;roomConnection=""; requests = []; putCardAway(); closeOwnerWindows()
         members = []; interactions = FriendInteractions()
         roomSeen = false
         pendingCheck?.invalidate()
@@ -854,7 +939,9 @@ final class AppController: NSObject, NSMenuDelegate {
         auth = invite.key.isEmpty ? nil : Auth(apiKey: invite.key)
         myId = auth != nil ? (Settings.get("linkedUid").isEmpty ? Settings.get("uid") : Settings.get("linkedUid")) : localId
         AnimalShop.unlimited = AnimalShop.isOwner(myId)
-        if let auth, Settings.get("cloudSync") == "1" { deviceSync = DeviceSync(invite:invite,auth:auth); syncCheck = Timer.scheduledTimer(withTimeInterval:10,repeats:true) { [weak self] _ in self?.skipSyncedSleep(); self?.syncNow() }; syncNow() }
+        if let auth, Settings.get("cloudSync") == "1" { deviceSync = DeviceSync(invite:invite,auth:auth); syncCheck = Timer.scheduledTimer(withTimeInterval:10,repeats:true) { [weak self] _ in self?.skipSyncedSleep(); self?.settleDuelPause(); self?.syncNow() }; syncNow()
+            if let sync = deviceSync { Task { try? await sync.sayHere() } } // rules from before 2.6: no list of devices yet
+        }
         if Settings.get("pending") == "1" {
             let check = Timer(timeInterval: 10, target: self, selector: #selector(checkPending), userInfo: nil, repeats: true)
             RunLoop.main.add(check, forMode: .common)
@@ -886,6 +973,7 @@ final class AppController: NSObject, NSMenuDelegate {
                     } else { self.updateNotifications.news(self.news) }
                 }
             }
+            if !self.roomSeen { self.recallDuelPause(); DispatchQueue.main.async { [weak self] in self?.duels.restore() } }
             self.roomSeen = true
             for id in self.interactions.observe(list) { self.pet.celebrate(self.pet.cellOf(id)) }
             if Settings.get("friendMenuHint") != "1" && self.state != .off && self.classroomNow.cells.contains(where: { self.findMember($0) != nil }) && Date() >= self.newsUntil {
@@ -912,6 +1000,18 @@ final class AppController: NSObject, NSMenuDelegate {
             guard guest == self.myId, slot.isEmpty, at + 30000 > Int64(Date().timeIntervalSince1970*1000) else { return }
             let w = ChatWindow(channel,self.myId,host,guest,peerName,sid,at,nickname:self.nickname)
             self.chat = w; w.makeKeyAndOrderFront(nil)
+        }
+        joined.requested = { [weak self, weak joined] list in
+            guard let self, self.room === joined else { return }
+            self.requests = list
+            if let shown = self.cardFor, !list.contains(where: { $0.uid == shown.uid && $0.room == shown.room }) { self.putCardAway() } // decided on another device, or not my room any more
+            if self.manager?.isVisible == true { self.manager?.reload() }
+            self.showNextRequest()
+        }
+        joined.ownedChanged = { [weak self, weak joined] in if let self, self.room === joined { self.ownerChanged() } }
+        joined.duelInvited = { [weak self, weak joined] channel, from, id, at in
+            guard let self, self.room === joined, !self.quitting else { return }
+            self.duels.invited(channel, from, id, at)
         }
         joined.poked = { [weak self, weak joined] poke in
             guard let self, self.room === joined else { return }
@@ -1005,7 +1105,7 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// Asking to join: nickname, real name and referrer go to the owner, who decides.
     @objc private func joinRoom() {
-        var code = ask("친구에게 받은 초대 코드를 붙여 넣어 주세요.", title: "초대 코드 넣기", value: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var code = ask("친구 방에 들어가는 코드예요. 친구에게 받은 초대 코드를 붙여 넣어 주세요.", title: "초대 코드 넣기", value: "", aside: ("내 기기 연결은 여기", { [weak self] in self?.showDeviceLink() })).trimmingCharacters(in: .whitespacesAndNewlines)
         if code.isEmpty { return }
         // The install guide gives just the room's name, a room on our own server: a long link wrapped in a PDF pasted short (2026-11-29).
         if Invite.isRoomId(code), let ours = try? DeviceLinkWindow.defaultInvite() { code = ours.withRoom(code).code }
@@ -1118,7 +1218,7 @@ final class AppController: NSObject, NSMenuDelegate {
         room?.leave()
         room?.flush()
         room?.dispose()
-        room = nil
+        room = nil; requests = []; putCardAway(); closeOwnerWindows()
         members = []; interactions = FriendInteractions()
         pendingCheck?.invalidate()
         pendingCheck = nil
@@ -1400,7 +1500,7 @@ final class AppController: NSObject, NSMenuDelegate {
         safely("펫 저장") { if try AnimalShop.mark(AnimalShop.said) { profileDirty = deviceSync != nil; profileEdit += 1; animalRoom?.reload() } }
         pet.goVisit(mate.name, message: !here ? message + "\n" + Room.offPokeHint : FriendInteractions.isSeatInvite(message) ? message + "\n받아 줬는지는 알 수 없어요" : message,
                     seat: pet.cellOf(mate.id),
-                    retort: !here || mate.state != "studying" ? "" : FriendInteractions.isWhatStudy(message) ? FriendInteractions.answer(mate.subject, mate.minutes) : FriendInteractions.isBorrow(message) ? FriendInteractions.handOver
+                    retort: !here || mate.state != "studying" ? "" : FriendInteractions.isWhatStudy(message) ? FriendInteractions.answer(mate.subject, mate.shownMinutes) : FriendInteractions.isBorrow(message) ? FriendInteractions.handOver
                         : state != .studying ? FriendInteractions.retort(message, couple: FriendInteractions.isCouple(nickname, mate.name)) : "",
                     thrown: FriendInteractions.throwsNote(message))
     }
@@ -1410,7 +1510,7 @@ final class AppController: NSObject, NSMenuDelegate {
         guard state == .studying, !poke.missed, let sender = members.first(where: { $0.id == poke.from }) else { return "" }
         // The minutes the room shows for me, which is what the friend asking sees too.
         if FriendInteractions.isBorrow(poke.message) { return FriendInteractions.handOver }
-        if FriendInteractions.isWhatStudy(poke.message) { return FriendInteractions.answer(subject, members.first(where: { $0.id == myId })?.minutes ?? Int(elapsed / 60)) }
+        if FriendInteractions.isWhatStudy(poke.message) { return FriendInteractions.answer(subject, members.first(where: { $0.id == myId })?.shownMinutes ?? Int(elapsed / 60)) }
         return Room.isHere(sender, Room.latest(members)) && sender.state == "studying" ? "" : FriendInteractions.retort(poke.message, couple: FriendInteractions.isCouple(nickname, sender.name))
     }
 
@@ -1545,6 +1645,7 @@ final class AppController: NSObject, NSMenuDelegate {
         menu.addItem(stopItem)
         menu.addItem(item(Settings.get("background") == "hidden" ? "배경 보이기" : "배경 숨기기", #selector(toggleBackground)))
         menu.addItem(.separator())
+        menu.addItem(item("전체 메뉴…", #selector(openWholeMenu)))
         func group(_ title: String, _ items: [NSMenuItem]) {
             let sub = NSMenu(); items.forEach(sub.addItem)
             let entry = NSMenuItem(title: title, action: nil, keyEquivalent: ""); entry.submenu = sub; menu.addItem(entry)
@@ -1558,6 +1659,7 @@ final class AppController: NSObject, NSMenuDelegate {
             var status = room.error.isEmpty ? "등록 \(room.boardMembers.count)명 · 공부 중 \(room.boardMembers.filter { Room.isHere($0, Room.latest(members)) }.count)명" : "연결 안 됨: " + room.error
             if status.count > 60 { status = String(status.prefix(60)) + "…" }
             share.addItem(NSMenuItem(title: status, action: nil, keyEquivalent: ""))
+            if !requests.isEmpty { share.addItem(ClosureMenuItem("가입 요청 \(requests.count)건 보기") { [weak self] in self?.later = []; self?.showNextRequest() }) }
             let calls = NSMenu()
             for friend in members.filter({ $0.id != myId }).sorted(by: { $0.name < $1.name }) {
                 let actions = NSMenu(); addFriendActions(actions, friend, Self.chatFirst(friendActions(friend)))
@@ -1573,8 +1675,9 @@ final class AppController: NSObject, NSMenuDelegate {
             }
             if views.items.count > 1 { let viewItem = NSMenuItem(title: "칠판 방 선택", action: nil, keyEquivalent: ""); viewItem.submenu = views; share.addItem(viewItem) }
             share.addItem(.separator())
+            if !room.owned.isEmpty { share.addItem(item("방 관리…", #selector(showManager))) }
             share.addItem(item("초대 코드 복사", #selector(copyInvite)))
-            share.addItem(item("방 나가기", #selector(leaveRoom)))
+            share.addItem(item("방 나가기", #selector(askLeave)))
         } else {
             share.addItem(item("초대 코드 넣기…", #selector(joinRoom)))
         }
@@ -1583,21 +1686,21 @@ final class AppController: NSObject, NSMenuDelegate {
         menu.addItem(shareItem)
 
         func look(_ title: String, _ tab: String) -> NSMenuItem { let entry = item(title, #selector(openLookTab(_:))); entry.representedObject = tab; return entry }
-        group("꾸미기", [look("테마", "sets"), look("캐릭터", "character"), look("책상", "desk"), look("교실", "classroom"), look("옷장", "closet"), item("펫", #selector(openPetWardrobe)), .separator(),
+        group("꾸미기", [look("테마", "sets"), look("캐릭터", "character"), look("책상", "desk"), look("교실", "classroom"), look("옷장", "closet"), item("펫 방", #selector(openPetHome)), .separator(),
                      item(pet.laptop ? "책상에 책 놓기" : "책상에 노트북 놓기", #selector(toggleLaptop))])
-        group("놀이·상점", [item("놀이 (별 벌기)", #selector(openPlay)), item("상점 (별 쓰기)", #selector(starShop)), item("별 통장", #selector(starLedger))])
+        group("놀이·상점", [item("친구와 1대1", #selector(openDuel(_:))), item("혼자 놀기 (별 벌기)", #selector(openPlay)), item("상점 (별 쓰기)", #selector(starShop)), item("별 통장", #selector(starLedger))])
         let notes = inbox, unread = notes.filter { !$0.read }.count
         let notesItem = item(unread > 0 ? "받은 쪽지 (\(unread)장 안 읽음)" : "받은 쪽지", #selector(showInbox))
-        group("기록", [item("공부 기록", #selector(showStats)), notesItem, item("받은 선물", #selector(showReceived)), item("사진 찍기", #selector(openBooth))])
+        group("기록", [item("공부 기록", #selector(showStats)), notesItem, item("받은 선물", #selector(showReceived)), item("사진 찍기", #selector(openPhoto))])
         menu.addItem(.separator())
         let remaining = Int(ceil(quietUntil.timeIntervalSinceNow / 60))
         let quietItem = item(remaining > 0 ? "알림 끄는 중 · \(remaining)분 남음 (해제)" : "1시간 동안 알림 끄기", #selector(toggleQuiet))
         quietItem.state = remaining > 0 ? .on : .off
         let countItem = item("노트북을 덮어도 계속 측정", #selector(toggleCountWhileClosed)); countItem.state = countWhileClosed ? .on : .off
         let login = item("로그인할 때 자동 실행", #selector(toggleLogin)); login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        let minimize = item("최소화", #selector(toggleMinimized))
+        let minimize = item("책상 최소화", #selector(toggleMinimized))
         minimize.isEnabled = pet.isVisible && !pet.minimized
-        group("설정", [quietItem, minimize, .separator(), item("닉네임", #selector(askNickname)), item("크기 조정…", #selector(showSizes)), countItem, login, .separator(), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인", #selector(showSettings))])
+        group("설정", [quietItem, minimize, .separator(), item("닉네임", #selector(askNickname)), item("크기 조정…", #selector(showSizes)), countItem, login, .separator(), item("계정·기기 연결…", #selector(showDeviceLink)), item("업데이트 확인 및 설치", #selector(showSettings))])
         menu.addItem(item("사용 설명서", #selector(showHelp)))
         // A new version is announced at the top level, never inside 설정.
         if updater.available { menu.addItem(item("새 버전 설치하기", #selector(showSettings))) }
@@ -1703,7 +1806,119 @@ final class AppController: NSObject, NSMenuDelegate {
 
     @objc private func showDeviceLink() {
         if deviceLink == nil { deviceLink = DeviceLinkWindow(connected:{ [weak self] in self?.connect() }, finishForLink:{ [weak self] in self?.finishForLink() ?? false }) }
-        NSApp.activate(ignoringOtherApps:true); deviceLink?.makeKeyAndOrderFront(nil)
+        deviceLink?.lost = { [weak self] in self?.loseLink() }
+        deviceLink?.toRoomCode = { [weak self] in
+            guard let self, let join = Features.find("join") else { return }
+            self.openFeature(self.featureShown(join) ? "join" : "friends")
+        }
+        NSApp.activate(ignoringOtherApps:true); deviceLink?.makeKeyAndOrderFront(nil); deviceLink?.list()
+    }
+
+    // ---- The rooms I own (Windows: AppOwner.cs) ----
+    // These windows open only on rooms the server says are mine, are asked about again while they stay open, and close
+    // with the right to them or with this device's link to the account.
+    var ownedRooms: [(id: String, name: String)] { room?.owned ?? [] }
+    /// Asks the server now. Nil, said aloud, with nothing of mine or no connection.
+    @MainActor private func verified() async -> StudyRooms? {
+        guard let current = room, !quitting else { return nil }
+        let reached = await current.checkOwned()
+        guard room === current, !quitting else { return nil }
+        if reached && !current.owned.isEmpty { return current }
+        alert(reached ? "관리할 수 있는 방이 없어요." : "인터넷 연결을 확인한 뒤 다시 열어 주세요.")
+        return nil
+    }
+    /// My rooms: people, names, requests, invites.
+    @objc func showManager() {
+        if let manager, manager.isVisible { NSApp.activate(ignoringOtherApps: true); manager.makeKeyAndOrderFront(nil); return }
+        Task { @MainActor in
+            guard let mine = await verified() else { return }
+            await mine.checkRequests()
+            guard room === mine, !mine.owned.isEmpty, manager?.isVisible != true else { return }
+            let auth = self.auth
+            let window = RoomManagerWindow(mine.door, me: myId, token: { [weak self] in
+                guard let self else { throw RoomError("연결이 종료됐어요.") }; return try await self.roomToken(auth)
+            })
+            window.openLog = { [weak self] id in self?.showRoomLog(id) }
+            window.waiting = { [weak self] id in self?.requests.filter { $0.room == id }.count ?? 0 }
+            window.roomsChanged = { [weak mine] in Task { @MainActor in await mine?.checkOwned() } }
+            window.openRequests = { [weak self] id in
+                guard let self else { return }
+                for r in self.requests where r.room == id { self.later.remove(r.uid) }
+                self.showNextRequest(id); self.card?.orderFrontRegardless()
+            }
+            manager = window; NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); window.reload(); watchOwner()
+        }
+    }
+    /// One room's messages; with several rooms and none named, the window asks which.
+    func showRoomLog(_ id: String = "") {
+        Task { @MainActor in
+            guard let mine = await verified() else { return }
+            let wanted = id.isEmpty && mine.owned.count == 1 ? mine.owned[0].id : id
+            if roomLog?.isVisible != true {
+                let auth = self.auth, door = mine.door
+                roomLog = RoomLogWindow(me: myId) { [weak self] id in
+                    guard let self else { throw RoomError("연결이 종료됐어요.") }
+                    return try await Room.loadLog(door, id, token: try await self.roomToken(auth))
+                }
+            }
+            NSApp.activate(ignoringOtherApps: true); roomLog?.makeKeyAndOrderFront(nil); roomLog?.allow(mine.owned, wanted); watchOwner()
+        }
+    }
+    private func watchOwner() {
+        guard ownerCheck == nil else { return }
+        let check = Timer(timeInterval: 30, repeats: true) { [weak self] _ in self?.checkOwner() }
+        RunLoop.main.add(check, forMode: .common); ownerCheck = check
+    }
+    private func checkOwner() {
+        guard manager?.isVisible == true || roomLog?.isVisible == true else { ownerCheck?.invalidate(); ownerCheck = nil; return }
+        guard let current = room else { closeOwnerWindows(); return }
+        Task { @MainActor in
+            let reached = await current.checkOwned()
+            guard room === current, !quitting else { return }
+            if reached { ownerChanged() }
+            else { if manager?.isVisible == true { manager?.lock() }; if roomLog?.isVisible == true { roomLog?.lock() } }
+        }
+    }
+    private func ownerChanged() {
+        if ownedRooms.isEmpty { closeOwnerWindows(); return }
+        if roomLog?.isVisible == true { roomLog?.allow(ownedRooms) }
+        if manager?.isVisible == true { manager?.allow(ownedRooms) }
+    }
+    private func closeOwnerWindows() {
+        ownerCheck?.invalidate(); ownerCheck = nil
+        manager?.close(); manager = nil
+        roomLog?.close(); roomLog = nil
+    }
+    private func putCardAway() { card?.orderOut(nil); card = nil; cardFor = nil }
+    /// The owner's card for the next request that hasn't been put off.
+    private func showNextRequest(_ first: String = "") {
+        let waiting = requests.filter { !later.contains($0.uid) }
+        guard card == nil, let next = waiting.first(where: { $0.room == first }) ?? waiting.first, let current = room else { return }
+        let several = ownedRooms.count > 1 ? ownedRooms.first { $0.id == next.room }?.name ?? "" : ""
+        let shown = RequestCard(next, room: several, near: pet.frame); cardFor = next; card = shown
+        shown.decided = { [weak self, weak current] answer in
+            guard let self, let current, self.room === current else { return true }
+            do {
+                if let answer { if !(try await current.decide(next, approve: answer)) { self.pet.showFeedback("다른 기기에서 이미 처리한 요청이에요") } }
+                else { self.later.insert(next.uid) }
+            } catch { self.alert("처리하지 못했어요. 다시 시도해 주세요.\n\n" + describe(error)); return false }
+            if answer != nil { self.requests.removeAll { $0.uid == next.uid && $0.room == next.room }; if self.manager?.isVisible == true { self.manager?.reload() } }
+            self.putCardAway()
+            DispatchQueue.main.async { self.showNextRequest() }
+            return true
+        }
+        shown.orderFrontRegardless()
+    }
+    /// Unlinked, here or from another of my devices: the account's rooms and timer go, the records made so far stay on this Mac.
+    private func loseLink() {
+        closeOwnerWindows()
+        if state != .off { state = .off; farewell = ""; pet.standUpAndLeave() }
+        subject = ""; myId = ""; AnimalShop.unlimited = false
+        safely("기기 연결 해제") {
+            try Settings.setMany(("linkedUid", ""), ("cloudSync", ""), ("room", ""), ("seat", ""), ("seatmate", ""), ("seatmateRight", ""), ("classroom", emptyClassroom), ("viewRoom", ""), ("pending", ""))
+        }
+        connect()
+        alert("이 기기의 계정 연결이 풀렸어요.\n지금까지의 공부 기록은 이 기기에 남아 있어요.\n다시 쓰려면 설정 → 계정·기기 연결에서 새 코드로 연결해 주세요.")
     }
     private func finishForLink() -> Bool {
         if deviceSync != nil || state == .off { return true }
@@ -1762,7 +1977,11 @@ final class AppController: NSObject, NSMenuDelegate {
                     publish()
                 }
             }
-            catch { feedback = error.localizedDescription; feedbackUntil = Date().addingTimeInterval(8) }
+            catch {
+                // Refused: this Mac may have been unlinked on another of my devices.
+                if (error as? RoomError)?.refused == true, let linked = try? await current.stillLinked(), !linked, deviceSync === current { loseLink(); return }
+                feedback = describe(error); feedbackUntil = Date().addingTimeInterval(8)
+            }
         }
     }
     private func syncChange(_ action: String, _ picked: String = "", correction: [String:Any]? = nil) {
@@ -1796,6 +2015,7 @@ final class AppController: NSObject, NSMenuDelegate {
         if !profileDirty { let desk = Int(DeviceSync.num(profile,"desk")); pet.laptop = desk >= 10; pet.drink = Sprites.Drink(rawValue:desk%10) ?? .none }
         let next: State = active.isEmpty ? .off : DeviceSync.str(active,"state") == "paused" ? .paused : .studying
         let changed = state != next; let started = changed && state == .off && syncReady; state = next // not the first pull: already studying when the app opened
+        if elsewhere { publishedKey = Data(); room?.forget() }
         subject = DeviceSync.str(active,"subject"); segmentStart = nil; banked = 0
         if state != .off {
             startHeartbeat()
@@ -1881,7 +2101,7 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     @objc private func showHelp() {
-        if help == nil { help = HelpWindow() }
+        if help == nil { help = HelpWindow { [weak self] in self?.openFeature($0) } }
         NSApp.activate(ignoringOtherApps: true)
         help?.makeKeyAndOrderFront(nil)
     }
@@ -1947,7 +2167,7 @@ final class AppController: NSObject, NSMenuDelegate {
         updateViewing()
         viewingTimer?.invalidate()
         for (center, observer) in viewingObservers { center.removeObserver(observer) }
-        syncCheck?.invalidate()
+        syncCheck?.invalidate(); duels.dispose()
         releaseChannel.stop(); networkMonitor.cancel(); updateCheck?.invalidate()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         closeSegment()
@@ -1973,10 +2193,14 @@ final class AppController: NSObject, NSMenuDelegate {
 
     /// A one-line question; "" when cancelled.
     /// `maxLength`: typing and pasting stop there (2026-12-09: a longer note used to go out cut short), 0 for none.
-    private func ask(_ prompt: String, title: String, value: String, maxLength: Int = 0) -> String {
+    /// `aside`: a button for someone who came to the wrong place; what was typed stays here and goes nowhere.
+    private func ask(_ prompt: String, title: String, value: String, maxLength: Int = 0, aside: (text: String, go: () -> Void)? = nil) -> String {
         let (alert, field) = Self.askAlert(prompt, title: title, value: value, maxLength: maxLength)
+        if let aside { alert.addButton(withTitle: aside.text) }
         NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let answer = alert.runModal()
+        if let aside, answer == .alertThirdButtonReturn { aside.go() }
+        return answer == .alertFirstButtonReturn ? field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) : ""
     }
 
     /// A one-line question's window; the self-test draws the invite one for the install guide.
@@ -2105,10 +2329,10 @@ extension AppController {
         let shop = StarShopWindow(studying: { [weak self] in self?.state != .off }, used: { [weak self] in self?.pet.showFeedback($0) })
         NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: shop); shop.orderOut(nil)
         switch shop.next {
+        case "": break
         case "treat": paidCheer(NSMenuItem())
-        case "looks": openLooks(nil)
-        case "pets": openPetWardrobe()
-        default: break
+        case "dress", "food": showAnimalRoom(shop.next)
+        default: openLooks(nil, tab: shop.next)
         }
     }
     /// 기록 ▸ 사진 찍기: the booth with just me (2.2).
@@ -2125,7 +2349,8 @@ extension AppController {
         if let id = sender.representedObject as? String, let m = members.first(where: { $0.id == id }) { openLooks(m.look) }
     }
     @objc private func paidCheer(_ sender: NSMenuItem) {
-        guard Extras.held == 0, let room else { return }
+        guard Extras.held == 0 else { return }
+        guard let room else { PixelAlert.tell("공부방에 들어가면 공부 중인 친구에게 보낼 수 있어요."); return }
         let id = sender.representedObject as? String
         let targets = id == nil ? room.boardMembers.filter { $0.id != myId && $0.state == "studying" && Room.isHere($0, Room.latest(members)) } : members.filter { $0.id == id }
         guard !targets.isEmpty else { PixelAlert.tell("지금 방에서 공부하는 친구가 없어요."); return }
@@ -2159,5 +2384,173 @@ extension AppController {
                 self.pet.showFeedback("\(targets.count)명에게 보냈어요!")
             } catch { PixelAlert.tell("전송 또는 결제를 확인하지 못했어요.\n" + error.localizedDescription) }
         }
+    }
+}
+
+// ---- The whole menu and what it opens (Windows: AppMenu.cs) --------------------------------------------------------
+// Everything goes through openFeature, so a shortcut, a favourite, a search result and the help's buttons can never lead to
+// different places.
+extension AppController {
+    @objc private func openWholeMenu() { showMenu() }
+    @objc private func openPhoto() { openFeature("photo") }
+    @discardableResult func showMenu() -> MenuWindow {
+        let window: MenuWindow
+        if let open = wholeMenu, open.isVisible || open.isMiniaturized { window = open } else { window = MenuWindow(menuCalls()); wholeMenu = window }
+        NSApp.activate(ignoringOtherApps: true)
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil); window.refresh()
+        return window
+    }
+    private func menuCalls() -> MenuHost {
+        var host = MenuHost()
+        host.status = { [weak self] in self?.studyLine() ?? "" }
+        host.account = { [weak self] in self?.myId ?? "" }
+        host.shown = { [weak self] in self?.featureShown($0) ?? false }
+        host.state = { [weak self] in self?.featureState($0) ?? "" }
+        host.open = { [weak self] in self?.openFeature($0) }
+        host.friends = { [weak self] in self?.menuFriends() ?? [] }
+        host.friend = { [weak self] in self?.friendRows($0) ?? [] }
+        host.friendPhoto = { [weak self] in self?.photoWith($0) }
+        host.alarmNote = { [weak self] in self?.alarmNote() ?? "" }
+        return host
+    }
+    private func studyLine() -> String {
+        let time = Records.duration(elapsed / 60)
+        if elsewhere { return subject + " · 다른 기기에서 공부 중" }
+        if state == .paused && duelWant == 1 { return duelStudy() }
+        return state == .studying ? "\(subject) 공부 중 · \(time)" : state == .paused ? "\(subject) · 쉬는 중 · \(time)" : "지금은 공부를 재지 않아요"
+    }
+    private var pending: Bool { Settings.get("pending") == "1" }
+    func featureShown(_ f: Feature) -> Bool {
+        if f.id == "create" { return false } // a first room is made in the Windows app
+        if f.owner && ownedRooms.isEmpty { return false }
+        switch f.when {
+        case "none": return room == nil && !pending
+        case "pending": return pending
+        case "room": return room != nil && !pending
+        case "rooms": return (room?.choices.count ?? 0) > 1
+        case "pet": return AnimalShop.mine() != nil
+        default: return true
+        }
+    }
+    private var quietMinutes: Int { max(0, Int(ceil(quietUntil.timeIntervalSinceNow / 60))) }
+    private func alarmNote() -> String {
+        let left = quietMinutes
+        if left > 0 { return "알림과 대결 초대를 막고 있어요 · \(left)분 남음" + (pet.focus ? "\n집중 모드도 켜져 있지만, 지금은 대결 초대가 오지 않아요." : "") }
+        return pet.focus ? "집중 모드예요. 움직임은 줄고, 대결 초대는 그대로 받아요." : "알림을 모두 받고 있어요."
+    }
+    private func featureState(_ id: String) -> String {
+        func on(_ yes: Bool) -> String { yes ? "켜짐" : "꺼짐" }
+        switch id {
+        case "focus": return on(pet.focus)
+        case "quiet": return quietMinutes > 0 ? "\(quietMinutes)분 남음" : "꺼짐"
+        case "alarm": return quietMinutes > 0 ? "차단 중" : pet.focus ? "집중 모드" : ""
+        case "background": return on(Settings.get("background") == "hidden")
+        case "hide": return on(pet.minimized)
+        case "lid": return on(countWhileClosed)
+        case "auto": return on(SMAppService.mainApp.status == .enabled)
+        case "laptop": return on(pet.laptop)
+        case "notes": let unread = inbox.filter { !$0.read }.count; return unread > 0 ? "\(unread)장 안 읽음" : ""
+        case "manager": return requests.isEmpty ? "" : "가입 요청 \(requests.count)건"
+        case "name": return nickname
+        case "update": return updater.available ? "새 버전" : ""
+        default: return ""
+        }
+    }
+
+    func openFeature(_ id: String) {
+        if quitting { return }
+        // Asked again at the press: the room, or the right to it, may have gone since the row was drawn.
+        if let f = Features.find(id), !featureShown(f) { wholeMenu?.refresh(); return }
+        if id.hasPrefix("game"), let game = Int(id.dropFirst(4)) { duels.open("", game: game); return }
+        switch id {
+        case "classroom", "seats": showClassroom()
+        case "manager": showManager()
+        case "log": showRoomLog()
+        case "join": joinRoom()
+        case "code": copyInvite()
+        case "board": pickBoard()
+        case "leave", "waiting": askLeave()
+        case "duel": duels.open()
+        case "scores": duels.openScores()
+        case "solo": showPlay("games")
+        case "draw", "homework", "themes": showPlay(id)
+        case "shop": starShop()
+        case "book": starLedger()
+        case "treat": paidCheer(NSMenuItem())
+        case "food", "album", "pets", "terrace": showAnimalRoom(id)
+        case "petdress": showAnimalRoom("dress")
+        case "pethome", "petroom": showAnimalRoom()
+        case "petname": showAnimalRoom(); animalRoom?.askName()
+        case "look": openLooks(nil, tab: "character")
+        case "desk": openLooks(nil, tab: "desk")
+        case "room": openLooks(nil, tab: "classroom")
+        case "sets", "closet", "wish": openLooks(nil, tab: id)
+        case "laptop": toggleLaptop()
+        case "stats": showStats()
+        case "edit", "csv": showStats(); stats?.openRecent(csv: id == "csv")
+        case "card": showStats(); stats?.tabs.selectTabViewItem(at: 6)
+        case "photo", "alarm", "friends", "friendphoto": if let f = Features.find(id) { showMenu().press(f) }
+        case "selfphoto": openBooth()
+        case "notes": showInbox()
+        case "gifts": showReceived()
+        case "focus": toggleFocus()
+        case "quiet": toggleQuiet()
+        case "sizes": showSizes()
+        case "background": toggleBackground()
+        case "hide": if pet.isVisible || pet.minimized { toggleMinimized() } else { PixelAlert.tell("지금은 책상이 화면에 없어요. 공부를 시작하면 나타나요.") }
+        case "link": showDeviceLink()
+        case "name": _ = askNickname()
+        case "lid": toggleCountWhileClosed()
+        case "auto": toggleLogin()
+        case "update": showSettings()
+        case "help": showHelp()
+        default: break
+        }
+    }
+
+    private func showPlay(_ part: String) { showAnimalRoom("play"); animalRoom?.show(section: part) }
+    /// A picnic's note on my desk was pressed: the album, on the pet that brought the photo back.
+    private func showAlbum(_ kind: Int) {
+        showAnimalRoom("album")
+        animalRoom?.selectPet(AnimalShop.mine()?.kind != kind && AnimalShop.mine("animal2")?.kind == kind)
+    }
+    private func pickBoard() {
+        guard let current = room else { return }
+        let choices = current.choices
+        let picked = PixelAlert.ask("칠판 방 선택", "칠판에 어느 방을 보일까요?", choices.map { ($0.id == current.selected ? "✓ " : "") + $0.name } + ["취소"])
+        guard choices.indices.contains(picked), room === current else { return }
+        let view = NSMenuItem(); view.representedObject = choices[picked].id; chooseRoom(view)
+    }
+    /// Leaving a room, or giving up a join request, is asked about once: nothing here brings the seat back.
+    @objc private func askLeave() {
+        let waiting = pending
+        let said = waiting ? "가입 요청을 취소할까요?" : "방에서 나갈까요?\n다시 들어오려면 초대 코드와 방장의 승인이 필요해요. 공부 기록은 그대로 남아요."
+        if PixelAlert.ask(waiting ? "가입 요청 취소" : "방 나가기", said, [waiting ? "요청 취소하기" : "방 나가기", "취소"]) == 0 { leaveRoom() }
+    }
+
+    private func menuFriends() -> [(id: String, name: String, status: String)] {
+        var seen = Set<String>(), out: [(id: String, name: String, status: String)] = []
+        for m in members.sorted(by: { $0.name < $1.name }) where m.id != myId && seen.insert(m.id).inserted { out.append((id: m.id, name: m.name, status: Self.friendStatus(m))) }
+        return out
+    }
+    /// What I can do for one friend: the same actions as their desk's right-click, then a photo and a present.
+    private func friendRows(_ id: String) -> [MenuRow] {
+        guard let mate = findMember(id) else { return [] }
+        let holder = NSMenu(); addFriendActions(holder, mate, Self.chatFirst(friendActions(mate)))
+        var rows: [MenuRow] = []
+        for i in holder.items where !i.isSeparatorItem {
+            rows.append(MenuRow(id: i.title, title: i.title, run: { if let to = i.target as? NSObject, let act = i.action { _ = to.perform(act, with: i) } }))
+            if i.title == "친구와 1대1" { rows[rows.count - 1].note = duels.reason(id) }
+            if i.title == "교실 놀러가기" { rows.append(MenuRow(id: "친구와 사진 찍기", title: "친구와 사진 찍기", run: { [weak self] in self?.photoWith(id) })) }
+        }
+        rows.append(MenuRow(id: "선물하기", title: "선물하기", note: "물건을 담고 합계를 확인한 뒤 보내요.", run: { [weak self] in if let self, let to = self.findMember(id) { self.showGifts(to) } }))
+        return rows
+    }
+    private func photoWith(_ id: String) {
+        guard let mate = findMember(id) else { return }
+        booth?.close()
+        let window = PhotoBooth([me(), .host(mate)]); booth = window
+        NSApp.activate(ignoringOtherApps: true); window.center(); window.makeKeyAndOrderFront(nil)
     }
 }

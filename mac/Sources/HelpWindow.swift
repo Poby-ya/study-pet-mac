@@ -7,7 +7,10 @@ final class HelpWindow: NSWindow, NSWindowDelegate {
     private var tabs: [ClosureButton] = []
     private var shown = 0
 
-    init() {
+    /// `open`: takes the reader to a screen named in the text, by its id in Shared/menu.json.
+    private let open: (String) -> Void
+    init(_ open: @escaping (String) -> Void = { _ in }) {
+        self.open = open
         super.init(contentRect: NSRect(x: 0, y: 0, width: 900, height: 620), styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         title = "사용 설명서 · 공부 친구"
         isReleasedWhenClosed = false; delegate = self; dressPixel()
@@ -42,6 +45,18 @@ final class HelpWindow: NSWindow, NSWindowDelegate {
         let title = PixelTheme.label(sections[index].0, font: PixelTheme.font(24)); title.setFrameOrigin(NSPoint(x: 20, y: 16)); document.addSubview(title)
         var y = title.frame.maxY + 12
         for paragraph in sections[index].1.components(separatedBy: "\n\n") where !paragraph.isEmpty {
+            // "이름 {id}" lines are doors to the real screens (자주 찾는 곳): buttons, two to a row where there is room.
+            let doors = Self.doors(paragraph)
+            if !doors.isEmpty {
+                let plain = paragraph.components(separatedBy: "\n").filter { Self.door($0) == nil }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                if !plain.isEmpty { let head = PixelTheme.label(plain); head.setFrameOrigin(NSPoint(x: 20, y: y)); document.addSubview(head); y = head.frame.maxY + 8 }
+                let across = width >= 440 ? 2 : 1, wide = ((width - CGFloat(across - 1) * 8) / CGFloat(across)).rounded(.down)
+                for (i, door) in doors.enumerated() {
+                    let b = ClosureButton(door.name) { [weak self] in self?.open(door.id) }; b.setAccessibilityLabel(door.name + " 열기")
+                    b.frame = NSRect(x: 20 + CGFloat(i % across) * (wide + 8), y: y + CGFloat(i / across) * 42, width: wide, height: 36); document.addSubview(b)
+                }
+                y += CGFloat((doors.count + across - 1) / across) * 42 + 8; continue
+            }
             let words = NSTextField(wrappingLabelWithString: ""); words.attributedStringValue = Self.styled(paragraph.trimmingCharacters(in: .whitespacesAndNewlines)); words.isSelectable = false
             let tall = ceil(words.sizeThatFits(NSSize(width: width - 28, height: 10000)).height)
             let card = PixelCard(frame: NSRect(x: 20, y: y, width: width, height: tall + 22))
@@ -61,6 +76,13 @@ final class HelpWindow: NSWindow, NSWindowDelegate {
         }
         return out
     }
+
+    private static func door(_ line: String) -> (name: String, id: String)? {
+        let line = line.trimmingCharacters(in: .whitespaces)
+        guard line.hasSuffix("}"), let from = line.range(of: " {", options: .backwards) else { return nil }
+        return (String(line[..<from.lowerBound]), String(line[from.upperBound...].dropLast()))
+    }
+    static func doors(_ text: String) -> [(name: String, id: String)] { text.components(separatedBy: "\n").compactMap { door($0) } }
 
     static func sections() -> [(String, String)] {
         guard let url = Bundle.main.url(forResource: "help", withExtension: "txt"), let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }

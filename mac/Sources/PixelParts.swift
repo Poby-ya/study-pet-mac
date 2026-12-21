@@ -78,6 +78,7 @@ class PixelButton: NSButton {
     var kind = PixelKind.normal { didSet { needsDisplay = true } }
     var face = PixelTheme.font() // not `font`: NSButton's own initialisers put the system font back
     var picture: NSImage?        // over the words (놀이's games, 교실 배치's desks)
+    var beside = false           // or left of them (1대1's games)
     private var hovered = false
     private var tracking: NSTrackingArea?
     private var lip: CGFloat { kind == .chip || kind == .tab || bounds.height < 30 ? 2 : 4 }
@@ -120,7 +121,11 @@ class PixelButton: NSButton {
             }
             body.origin.x = box.maxX + 5; body.size.width = bounds.width - body.minX - 4
         }
-        if let picture {
+        if let picture, beside {
+            picture.draw(in: NSRect(x: 8, y: body.minY + ((body.height - picture.size.height) / 2).rounded(.down), width: picture.size.width, height: picture.size.height),
+                         from: .zero, operation: .sourceOver, fraction: isEnabled ? 1 : 0.5, respectFlipped: true, hints: nil)
+            body.origin.x += picture.size.width + 8; body.size.width -= picture.size.width + 8
+        } else if let picture {
             picture.draw(in: NSRect(x: ((bounds.width - picture.size.width) / 2).rounded(.down), y: body.minY + (title.isEmpty ? ((body.height - picture.size.height) / 2).rounded(.down) : 8), width: picture.size.width, height: picture.size.height),
                          from: .zero, operation: .sourceOver, fraction: isEnabled ? 1 : 0.5, respectFlipped: true, hints: nil)
             body.origin.y += picture.size.height + 8; body.size.height -= picture.size.height + 8

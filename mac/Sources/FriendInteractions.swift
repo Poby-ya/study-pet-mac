@@ -142,9 +142,9 @@ final class FriendInteractions {
             if let before = states[m.id] {
                 if before == "off" && state != "off" { greetings[m.id] = "드디어 왔구나 !" }
                 else if before == "paused" && state == "studying" { greetings[m.id] = "드디어 깼구나 !" }
-                if state == "studying", let was = minutes[m.id], m.minutes >= 60, m.minutes / 60 > was / 60 { greetings[m.id] = Self.celebration(m.minutes / 60); crossed.append(m.id) }
+                if state == "studying", let was = minutes[m.id], m.shownMinutes >= 60, m.shownMinutes / 60 > was / 60 { greetings[m.id] = Self.celebration(m.shownMinutes / 60); crossed.append(m.id) }
             }
-            minutes[m.id] = state == "off" ? 0 : m.minutes
+            minutes[m.id] = state == "off" ? 0 : m.shownMinutes
             if state != "paused" { wakeLevels.removeValue(forKey: m.id) } // up again: next time starts with a tap
             if state == "off" { greetings.removeValue(forKey: m.id) }; states[m.id] = state
         }
@@ -152,7 +152,8 @@ final class FriendInteractions {
     }
     func message(_ m: Member, here: Bool, current: String, me: String = "") -> String {
         if let own = UpdateRelease.version(current) {
-            if let other = UpdateRelease.version(m.version) { if other.lexicographicallyPrecedes(own) { return Self.updateNotice } }
+            if m.phone { }
+            else if let other = UpdateRelease.version(m.version) { if other.lexicographicallyPrecedes(own) { return Self.updateNotice } }
             else { return Self.updateNotice }
         }
         let couple = Self.isCouple(me, m.name)

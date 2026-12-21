@@ -3,10 +3,11 @@ import AppKit
 /// Things that last a while (a session, a day, an hour of study), each with its picture and the time it has left (Windows: StarShop.cs).
 final class StarShopWindow: NSWindow, NSWindowDelegate {
     private static let heads = ["스페셜 음료  ·  이번 공부 동안", "책상 향  ·  24시간", "교실 연출  ·  공부한 시간으로 60분"]
+    private static let lasts = ["이번 공부", "24시간", "60분"]
     private let balance = PixelTheme.label("")
     private var cells: [LookCell] = []
     private let studying: () -> Bool, used: (String) -> Void
-    /// What to open once the shop has closed: 한턱 쏘기 ("treat", in the shop since 2.2, user 2026-12-15), or the two places that sell the rest.
+    /// What to open once the shop has closed: 한턱 쏘기 ("treat", in the shop since 2.2, user 2026-12-15), or a tab of the two places that sell the rest.
     private(set) var next = ""
 
     init(studying: @escaping () -> Bool, used: @escaping (String) -> Void) {
@@ -21,7 +22,7 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
             let button = ClosureButton(text) { [weak self] in self?.next = next; NSApp.stopModal() }
             button.frame = NSRect(x: x, y: y, width: width, height: 40); page.addSubview(button)
         }
-        leave("옷·책상·교실 보러 가기", "looks", 11, 38, 197); leave("펫 용품 보러 가기", "pets", 214, 38, 197)
+        for (i, to) in [("캐릭터", "character"), ("책상", "desk"), ("교실", "classroom"), ("펫 용품", "dress"), ("펫 간식", "food")].enumerated() { leave(to.0, to.1, 11 + CGFloat(i) * 81, 38, 76) }
         for i in Extras.effects.indices {
             let top = 80 + CGFloat(i / 3) * 154
             if i % 3 == 0 {
@@ -49,7 +50,7 @@ final class StarShopWindow: NSWindow, NSWindowDelegate {
         for (n, cell) in cells.enumerated() {
             let kind = Extras.kind(n)
             cell.worn = Extras.active(kind) == n % 3 + 1
-            cell.note = cell.worn ? "✓ " + Extras.left(kind) : Self.gift(n) ? "받은 선물" : "★\(Extras.cost(n))"
+            cell.note = cell.worn ? "✓ " + Extras.left(kind) : (Self.gift(n) ? "받은 선물" : "★\(Extras.cost(n))") + " · " + Self.lasts[n / 3]
             cell.needsDisplay = true
         }
     }
@@ -140,11 +141,7 @@ enum StarBook {
         place("현재 잔액  ★ \(PetText.grouped(AnimalShop.balance(Extras.minutes)))", NSRect(x: 0, y: 13, width: width, height: 22), PixelTheme.font(), PixelTheme.ink, .center, in: page)
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 44, width: width, height: height - 44 - foot)); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = false
         let list = PixelPage(frame: NSRect(x: 0, y: 0, width: width, height: max(scroll.frame.height, content - 44))); scroll.documentView = list; page.addSubview(scroll)
-        let net = recentNet(Date()), netSign = net == 0 ? "" : net > 0 ? "+ " : "− "
-        place("가위바위보 순손익", NSRect(x:18,y:9,width:200,height:20), PixelTheme.font(),PixelTheme.ink,.left,in:list)
-        place("\(netSign)★ \(PetText.grouped(abs(net)))", NSRect(x:200,y:9,width:width-218,height:20),PixelTheme.font(),Sprites.color(net < 0 ? 0xB0463A : 0x2F6E4C),.right,in:list)
-        place("오늘 포함 7일 · 이 기기",NSRect(x:18,y:35,width:300,height:18),PixelTheme.smallFont(15),PixelTheme.ink,.left,in:list)
-        var y: CGFloat = 56
+        var y: CGFloat = 0
         for plus in [true, false] {
             let side = rows.filter { ($0.stars > 0) == plus }, color = Sprites.color(plus ? 0x2F6E4C : 0xB0463A), sign = plus ? "+" : "−"
             place(plus ? "들어온 별" : "나간 별", NSRect(x: 18, y: y + 9, width: 200, height: 20), PixelTheme.font(), PixelTheme.ink, .left, in: list)
@@ -154,6 +151,11 @@ enum StarBook {
                 place("\(sign) \(PetText.grouped(abs(row.stars)))", NSRect(x: 260, y: y + 3, width: width - 278, height: 18), PixelTheme.smallFont(15), color, .right, in: list); y += 24
             }
         }
+        // A week of its own, not part of the totals above.
+        let net = recentNet(Date()), netSign = net == 0 ? "" : net > 0 ? "+ " : "− "
+        place("가위바위보 최근 7일", NSRect(x:18,y:y+9,width:200,height:20), PixelTheme.font(),PixelTheme.ink,.left,in:list)
+        place("\(netSign)★ \(PetText.grouped(abs(net)))", NSRect(x:200,y:y+9,width:width-218,height:20),PixelTheme.font(),Sprites.color(net < 0 ? 0xB0463A : 0x2F6E4C),.right,in:list)
+        place("딴 별에서 잃은 별을 뺀 값 · 오늘 포함 7일 · 이 기기",NSRect(x:18,y:y+35,width:width-36,height:18),PixelTheme.smallFont(15),PixelTheme.ink,.left,in:list)
         if old { place("‘이전’은 항목을 나눠 적기 전의 거래를 합친 줄이에요.", NSRect(x: 0, y: height - 66, width: width, height: 18), PixelTheme.smallFont(15), Sprites.color(0x756859), .center, in: page) }
         let close = ClosureButton("확인", kind: .primary) { NSApp.stopModal() }; close.keyEquivalent = "\r"
         close.frame = NSRect(x: 12, y: height - 42, width: width - 24, height: 32); page.addSubview(close)

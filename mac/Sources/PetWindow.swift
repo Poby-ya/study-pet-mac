@@ -86,7 +86,7 @@ final class PetWindow: NSPanel {
     private var lastStepSeconds = 0.0, animationSeconds = 0.0, moodSeconds = 0.0
     private var windowGlass = NSRect.zero
     private var updateShownAt = 0.0
-    private var feedbackText = ""
+    private var feedbackText = "", feedbackOpen: (() -> Void)?, feedbackHit = NSRect.zero
     private var feedbackUntil = 0.0
     private var transitionFrom = Sprites.Pose.writeA
     private var blends: [Int: PoseBlend] = [:]
@@ -192,9 +192,42 @@ final class PetWindow: NSPanel {
         // 12 on the left, 20 on the right where the last bag hangs past its desk.
         let width = CGFloat(count) * deskWidth + CGFloat(count - 1) * deskGap + 32 * scale
         return NSSize(width: max(width, 330 * max(boardFactor,textFactor)),
-                      height: baseFloor + CGFloat(rowsShown - 1) * rowDrop + CGFloat(Sprites.height) * scale + 10 + (rowsShown > 1 ? belowArea : 0))
+                      height: baseFloor + CGFloat(rowsShown - 1) * rowDrop + CGFloat(Sprites.height) * scale + (rowsShown > 1 ? 10 + belowArea : scale + menuHeight + 3)) // one row: 메뉴 stands under my desk
     }
     private var deskGap: CGFloat { 6 * scale }
+    /// Points on the screen for one of the picture's.
+    private var zoom: CGFloat = 1
+    // ---- 메뉴 on my desk only: always there, in focus mode and at the smallest size too (Windows: DrawMenuButton) ----
+    private(set) var menuHit = NSRect.zero
+    private var hoveredMenu = false, pressedAt = NSPoint.zero
+    var menuClicked: () -> Void = {}
+    private var menuHeight: CGFloat { max(20, ceil(18 / zoom)) }
+    /// Under the desk's right corner. Where that is off the screen, or over a bubble or an open note, the first free place of:
+    /// the left corner, beside my head on the right, then on the left. `edge`: how far down the bubbles under a front-row desk reach.
+    private func drawMenuButton(_ edge: CGFloat) {
+        let h = menuHeight, gap = max(2, (h / 5).rounded(.down)), font = NSFont.boldSystemFont(ofSize: h * 0.56)
+        let square = gap, icon = square * 2 + max(1, (square / 2).rounded(.down)), w = icon + 3 * gap + ceil(textWidth("메뉴", font))
+        let top = baseFloor + CGFloat(myRow) * rowDrop, legs = top + CGFloat(Sprites.height) * scale + scale
+        let under = below(myRow) ? max(legs, max(edge, bellHit.maxY) + 3) : rowsShown == 1 ? legs : canvasSize.height
+        let places = [NSPoint(x: myX + deskWidth - w, y: under), NSPoint(x: myX, y: under), NSPoint(x: myX + 46 * scale, y: top + 2 * scale), NSPoint(x: myX + 18 * scale - w, y: top + 2 * scale)]
+        let read = [noteHit, bellHit, newsHit], canvas = NSRect(origin: .zero, size: canvasSize), work = isVisible ? (screen ?? NSScreen.main)?.visibleFrame : nil
+        func free(_ p: NSPoint) -> Bool {
+            let box = NSRect(x: p.x, y: p.y, width: w, height: h)
+            let on = NSRect(x: frame.minX + p.x * zoom, y: frame.maxY - box.maxY * zoom, width: w * zoom, height: h * zoom)
+            return canvas.contains(box) && work?.contains(on) != false && !read.contains { $0.intersects(box) }
+        }
+        let box = NSRect(origin: places.first(where: free) ?? places[2], size: NSSize(width: w, height: h)), lit = hoveredMenu
+        menuHit = box
+        stamped(["menu", box.minX, box.minY, h, lit], area: box) {
+            let line = scale / 2, inner = NSRect(x: box.minX + line, y: box.minY + line, width: w - 2 * line, height: h - 3 * line) // a lip under it
+            PetWindow.ink.setFill(); box.fill()
+            Sprites.color(lit ? 0xFFE98A : 0xFFFDF4).setFill(); inner.fill()
+            PetWindow.ink.setFill()
+            let x = box.minX + gap, y = (inner.midY - icon / 2).rounded(), step = icon - square
+            for (dx, dy) in [(0, 0), (step, 0), (0, step), (step, step)] as [(CGFloat, CGFloat)] { NSRect(x: x + dx, y: y + dy, width: square, height: square).fill() }
+            drawLine("메뉴", font: font, color: PetWindow.ink, in: NSRect(x: x + icon, y: inner.minY, width: box.maxX - line - x - icon, height: inner.height))
+        }
+    }
     private var deskInset: CGFloat { max(12, (canvasSize.width - CGFloat(columnsShown) * deskWidth - CGFloat(columnsShown - 1) * deskGap) / 2) }
     // The gap keeps two neighbouring bubbles from running into each other.
     private func cellX(_ cell: Int) -> CGFloat { deskInset + CGFloat(max(0, cellColumn[cell])) * (deskWidth + deskGap) }
@@ -330,7 +363,10 @@ final class PetWindow: NSPanel {
         let area = (screen ?? NSScreen.main)?.visibleFrame ?? NSRect(origin: .zero, size: petSize)
         // The same share of every screen as on Windows: 3.5 points an art pixel at 100% on a 1080-point-high screen (2026-11-29).
         let share = 3.5 / scale * ((screen ?? NSScreen.main)?.frame.height ?? 1080) / 1080
-        let factor = min(CGFloat(sizePercent) / 100 * share, min(area.width / canvasSize.width, area.height / canvasSize.height))
+        let wanted = CGFloat(sizePercent) / 100 * share
+        zoom = wanted // 메뉴 is at least 18 points high on the screen, so a smaller picture is a little taller: a few rounds settle it
+        for _ in 0..<4 { zoom = min(wanted, min(area.width / canvasSize.width, area.height / canvasSize.height)) }
+        let factor = zoom
         let size = NSSize(width: canvasSize.width * factor, height: canvasSize.height * factor)
         if frame.size == size && contentView?.bounds.size == canvasSize { return }
         let old = frame
@@ -406,7 +442,8 @@ final class PetWindow: NSPanel {
         else { redraw() }
     }
 
-    func showFeedback(_ text: String) { feedbackText = text; feedbackUntil = animationSeconds + 8; updateShownAt = animationSeconds; if minimized { restoreScene() }; if !isVisible { appear(.notifying) }; redraw() }
+    /// `open`: what pressing the bubble does (a picnic's photo).
+    func showFeedback(_ text: String, open: (() -> Void)? = nil) { feedbackOpen = open; feedbackText = text; feedbackUntil = animationSeconds + 8; updateShownAt = animationSeconds; if minimized { restoreScene() }; if !isVisible { appear(.notifying) }; redraw() }
     var updateText: String {
         if animationSeconds < feedbackUntil { return feedbackText }
         return updateAvailable && animationSeconds - updateShownAt < 8 && (mood == .studying || mood == .dozing || mood == .notifying) ? Self.updateMessage : ""
@@ -725,7 +762,7 @@ final class PetWindow: NSPanel {
             previousSeats[i] = seat
         }
 
-        visitorHit = .zero; newsHit = .zero
+        visitorHit = .zero; newsHit = .zero; feedbackHit = .zero
         let visiting = visitTick >= 0
         let outgoing = outgoingTick >= 0
         func sameRow(_ cell: Int) -> Bool { cell >= 0 && cell < Self.maxCells && cellRow[cell] == cellRow[myCell] }
@@ -897,6 +934,7 @@ final class PetWindow: NSPanel {
         var stackRow = myRow
         var edge = tip(myRow) // the far edge of the bubbles at my desk, where the next one stacks
         func next() -> CGFloat { below(stackRow) ? edge + 2 : edge - 2 }
+        func offer() { if feedbackOpen != nil && updateText == feedbackText { feedbackHit = lastBubble } }
         if visiting || outgoing {
             if retorting { edge = say(visitRetort, myX + mid, myRow, canvasSize.width - 2, myFill, look) }
             else if sentRetort {
@@ -908,12 +946,12 @@ final class PetWindow: NSPanel {
                 edge = say(visiting ? visitText : outgoingText, (visiting ? (throwingIn && !seatIn ? myX : visitorX) : outX) + mid, stackRow, canvasSize.width - 2, PetWindow.visitYellow)
             }
             if visiting { visitorHit = lastBubble.union(NSRect(x: visitorX + CGFloat(Sprites.dx + 4) * scale, y: baseFloor + shift(visitorRow), width: 24 * scale, height: 36 * scale)) }
-            if !updateText.isEmpty { edge = drawBubble(updateText, cx: (outgoing ? outX : myX) + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: PetWindow.newsMint, below: below(stackRow)) }
+            if !updateText.isEmpty { edge = drawBubble(updateText, cx: (outgoing ? outX : myX) + mid, tipY: next(), maxWidth: canvasSize.width - 2, fill: PetWindow.newsMint, below: below(stackRow)); offer() }
         }
         else {
             let murmur = flaring ? Feelings.line(feeling, tick, routineSeed) : ""
             let talk = mood == .dozing ? Routine.sleepTalk(tick, seed: Self.nameSeed(myName()), restSeconds: moodSeconds) : ""
-            if mood != .away && (arrivalTick < 0 || !updateText.isEmpty) { edge = say(!updateText.isEmpty ? updateText : sendOffSide != 0 ? "잘 가 !" : forced >= 0 ? (forcedLine.isEmpty ? Routine.line(forcedMoment, forced, laptop: laptop) : forcedLine) : !talk.isEmpty ? talk : moment != 0 ? momentText : !murmur.isEmpty ? murmur : bubbleText(), myX + mid, myRow, updateText.isEmpty ? narrow : canvasSize.width - 2, myFill, updateText.isEmpty ? look : nil) }
+            if mood != .away && (arrivalTick < 0 || !updateText.isEmpty) { edge = say(!updateText.isEmpty ? updateText : sendOffSide != 0 ? "잘 가 !" : forced >= 0 ? (forcedLine.isEmpty ? Routine.line(forcedMoment, forced, laptop: laptop) : forcedLine) : !talk.isEmpty ? talk : moment != 0 ? momentText : !murmur.isEmpty ? murmur : bubbleText(), myX + mid, myRow, updateText.isEmpty ? narrow : canvasSize.width - 2, myFill, updateText.isEmpty ? look : nil); offer() }
             for i in 0..<Self.maxCells {
                 if let seat = seatNow[i] { let talk = seat.here && seat.dozing ? Routine.sleepTalk(frameCount, seed: Self.seatSeed(seat), restSeconds: restSeconds(i)) : ""; _ = say(leavingTicks[i] >= 0 && leavingTicks[i] < 18 ? "다녀올게요!" : !talk.isEmpty ? talk : seat.text,
                                                     cellX(i) + (seat.here || leavingTicks[i] >= 0 ? mid : 34 * scale), rowOf(i), narrow, .white, seat.look) }
@@ -964,6 +1002,7 @@ final class PetWindow: NSPanel {
         }
         rowShift = 0
         drawQuickButtons()
+        drawMenuButton(edge)
     }
 
     private func drawQuickButtons() {
@@ -1747,7 +1786,7 @@ final class PetWindow: NSPanel {
             showMenu(event)
             return
         }
-        dragFrom = NSEvent.mouseLocation
+        dragFrom = NSEvent.mouseLocation; pressedAt = p
         dragOrigin = frame.origin
         dragged = false
     }
@@ -1769,6 +1808,7 @@ final class PetWindow: NSPanel {
             remember("position", "\(Int(frame.origin.x)),\(Int(frame.origin.y))")
             return
         }
+        if menuHit.contains(pressedAt) { if menuHit.contains(p) { menuClicked() }; return } // pressed and let go on it, never the desk under it
         if let opened = note, ([noteHit, closeNoteHit, replyHit, nextHit] + reactionHits).contains(where: { $0.contains(p) }) {
             let reaction = reactionHits.firstIndex { $0.contains(p) }
             let replyTo = replyHit.contains(p) ? note?.from : nil
@@ -1784,6 +1824,7 @@ final class PetWindow: NSPanel {
         if hoveredCell >= 0, let i = quickHits.firstIndex(where: { $0.contains(p) }) { quickClicked(hoveredCell, i); return }
         if bellHit.contains(p) { noteBellClicked(); return }
         if visitTick >= 0 && visitorHit.contains(p) { visitorClicked(); return }
+        if feedbackHit.contains(p), let open = feedbackOpen { feedbackUntil = 0; redraw(); open(); return }
         if newsHit.contains(p) { newsClicked(); return }
         if canSwitchRoom() && hitBoard(p) { boardClicked(); return }
         // A pet before the desk it sits at: a pat must not pause my study.
@@ -1804,11 +1845,12 @@ final class PetWindow: NSPanel {
         let button = note == nil ? NSRect.zero : ([closeNoteHit, replyHit, nextHit] + reactionHits).first { rect in p.map { rect.contains($0) } ?? false } ?? .zero
         let quick = p.flatMap { point in quickHits.firstIndex { $0.contains(point) } } ?? -1
         let cell = quick >= 0 ? hoveredCell : p.map { cellUnder($0) } ?? -1
-        if button != hoveredNoteButton || cell != hoveredCell || quick != hoveredQuick {
-            hoveredNoteButton = button; hoveredCell = cell; hoveredQuick = quick; redraw()
+        let menu = p.map { menuHit.contains($0) } ?? false
+        if button != hoveredNoteButton || cell != hoveredCell || quick != hoveredQuick || menu != hoveredMenu {
+            hoveredMenu = menu; hoveredNoteButton = button; hoveredCell = cell; hoveredQuick = quick; redraw()
         }
-        let clickable = p.map { point in
-            (note != nil && noteHit.contains(point)) || bellHit.contains(point) || windowGlass.contains(point)
+        let clickable = menu || p.map { point in
+            feedbackHit.contains(point) || (note != nil && noteHit.contains(point)) || bellHit.contains(point) || windowGlass.contains(point)
             || newsHit.contains(point) || (canSwitchRoom() && hitBoard(point)) || cell >= 0 || animalUnder(point) >= 0
         } ?? false
         if clickable { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }

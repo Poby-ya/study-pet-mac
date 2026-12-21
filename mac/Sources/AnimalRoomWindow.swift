@@ -767,8 +767,8 @@ final class TrayView: NSView {
 final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     let stage = AnimalStage()
     private static func shelfHeight(_ page: String) -> CGFloat { page == "play" ? 554 : page == "home" ? 490 : 700 }
-    private static let pages = ["dress", "food", "pets", "album", "terrace"]
-    private static let titles = ["꾸미기", "밥·간식", "펫 바꾸기", "소풍·도감", "테라스"]
+    private static let pages = ["home", "dress", "food", "pets", "album", "terrace"]
+    private static let titles = ["펫 방 홈", "꾸미기", "밥·간식", "펫 바꾸기", "소풍·도감", "테라스"]
     private let tabs = NSStackView()
     private let tabWood = PixelWoodBar()
     private let pinned = FlippedView()
@@ -813,6 +813,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     init(minutes: @escaping () -> Int, start: String = "home", today: @escaping () -> Int = { 0 }) {
         self.minutes = minutes; self.today = today
         page = AnimalShop.mine() == nil && start != "play" ? "pets" : start
+        if page != start && start != "home" { wanted = start }
         let height = min(Self.shelfHeight(page), (NSScreen.main?.visibleFrame.height ?? 760) - 40)
         super.init(contentRect: NSRect(x: 0, y: 0, width: 656, height: height), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         title = "펫 방 · 공부 친구"; isReleasedWhenClosed = false; delegate = self; dressPixel()
@@ -830,8 +831,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         tabs.orientation = .horizontal; tabs.distribution = .fillEqually; tabs.spacing = 6
         for (index, key) in Self.pages.enumerated() {
             let button = ClosureButton(Self.titles[index], kind: .tab) { [weak self] in
-                guard let self else { return }
-                self.openPage(self.page == key ? "home" : key)
+                self?.openPage(key)
             }
             button.heightAnchor.constraint(equalToConstant: 32).isActive = true
             tabs.addArrangedSubview(button)
@@ -902,8 +902,13 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         queued = true
         DispatchQueue.main.async { [weak self] in guard let self else { return }; self.queued = false; self.build() }
     }
+    /// Where I was going when there was no pet yet: it opens once one has been brought home.
+    private var wanted = ""
+    /// 펫 이름 바꾸기 in the whole menu: the tag on the home page, ready to type on.
+    func askName() { openPage("home"); if current != nil { DispatchQueue.main.async { [weak self] in self?.editName() } } }
     func openPage(_ destination: String) {
         finishName(keep: true)
+        if current == nil && destination != "play" { wanted = destination == "home" || destination == "pets" ? "" : destination }
         let next = self.current == nil && destination != "play" ? "pets" : destination
         if page != next {
             if page == "play" { game?.pause() }
@@ -972,7 +977,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         stage.editingRoom = page == "dress"; stage.quickActions = page == "home"
         stage.caption = a == nil ? "첫 공부 단짝을 맞이해 보세요!"
             : previewingKind ? "\(shown.fullTitle) · 미리 보기"
-            : (!a!.name.isEmpty ? "\(a!.name) · \(a!.fullTitle)" : a!.fullTitle)
+            : (AnimalShop.mine("animal2") == nil ? "" : secondSelected ? "둘째 · " : "첫째 · ") + (!a!.name.isEmpty ? "\(a!.name) · \(a!.fullTitle)" : a!.fullTitle)
         stage.corner = "\(AnimalShop.star) \(PetText.grouped(balance))"
         stage.needsDisplay = true
     }
@@ -981,7 +986,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         builds += 1; builtPlay = page == "play" ? playShown : ""
         let a = self.current
         if a == nil && page != "play" { endGame(); page = "pets" }
-        title = page == "play" ? "놀이 · 공부 친구" : "펫 방 · 공부 친구"
+        title = page == "play" ? "혼자 놀기 · 공부 친구" : "펫 방 · 공부 친구"
         let playing = page == "play" && game != nil
         if playing, let board = game, board.superview != nil { return }
         if let renderedShelf { offsets[renderedShelf] = scroll.contentView.bounds.minY }
@@ -1326,7 +1331,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             })
         }
         let owned = AnimalShop.owned(), balance = self.balance
-        heading(a == nil ? "함께 공부할 첫 단짝을 골라 주세요 (언제든 무료로 바꿀 수 있어요)"
+        heading(a == nil ? "먼저 펫을 데려오세요 (언제든 무료로 바꿀 수 있어요)"
             : adopting ? "둘째로 데려올 친구를 골라 주세요" : "펫 바꾸기 (무료 · 구매한 옷과 간식은 그대로 유지돼요)")
         place(label("① 동물 종류 고르기", color: PetText.board)); newRow(4)
         let kind = pickKind >= 0 ? pickKind : a?.kind ?? 0
@@ -1341,7 +1346,8 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let tray = TrayView(); body.addSubview(tray)
         let top = cursor.y
         margin = 28; cursor = NSPoint(x: margin, y: top + 8); rightmost = 0
-        place(label("② \(AnimalArt.kinds[kind].title) 모습 골라 \(a == nil ? "데려오기" : "바꾸기")")); newRow(4)
+        let going = a == nil && !wanted.isEmpty ? " → " + (Self.pages.firstIndex(of: wanted).map { Self.titles[$0] } ?? "") : ""
+        place(label("② \(AnimalArt.kinds[kind].title) 모습 골라 \(a == nil ? "펫 데려오기" : "바꾸기")" + going)); newRow(4)
         for d in 0..<AnimalArt.kinds[kind].designs.count {
             let design = AnimalArt.kinds[kind].designs[d]
             let isMine = a?.kind == kind && a?.design == d
@@ -1365,7 +1371,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                 next.kind = kind; next.design = d
                 if rest != nil { self.store { try Settings.set("animal2", next.code) }; self.secondSelected = true } else { self.save(next) }
                 self.adopting = false; self.stage.happy(); self.pickKind = -1; self.trying = nil
-                if a == nil { self.openPage("home") }
+                if a == nil { self.openPage(self.wanted.isEmpty ? "home" : self.wanted) }
             }
             place(cell)
         }
@@ -1528,7 +1534,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let title = label(board.title), help = label(board.help, color: Self.quiet)
         title.setFrameOrigin(NSPoint(x: 16, y: 7)); help.setFrameOrigin(NSPoint(x: 16, y: 32))
         gameHeader.addSubview(title); gameHeader.addSubview(help)
-        let leave = ClosureButton("그만하기") { [weak self] in self?.endGame(); self?.openPage("play") }
+        let leave = ClosureButton("게임 종료 후 목록으로") { [weak self] in self?.endGame(); self?.openPage("play") }
         leave.setFrameOrigin(NSPoint(x: w - leave.frame.width - 16, y: 12)); gameHeader.addSubview(leave)
         board.frame = NSRect(x: 0, y: 60, width: w, height: max(1, h - 60)); root.addSubview(board)
         board.resumeGame()
@@ -1547,7 +1553,7 @@ final class AnimalRoomWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         ]
         let width = limit - margin
         let claimable = homework.contains { $0.done && (state.flags & $0.paid) == 0 }
-        let titles = ["게임", "게임 테마", "뽑기" + (canDraw ? " •" : ""), "숙제" + (claimable ? " •" : "")]
+        let titles = ["게임", "게임 테마", "뽑기" + (canDraw ? " · 받기" : ""), "숙제" + (claimable ? " · 받기" : "")]
         for (key, title) in zip(Self.sections, titles) {
             let item = ClosureButton(title, kind: .tab) { [weak self] in self?.show(section: key) }
             item.picture = Self.playIcon(key == "themes" ? "lucky" : key)

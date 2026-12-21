@@ -80,13 +80,19 @@ final class GiftWindow: NSWindow {
             } else { AppearanceWindow.drawPortrait(r, shown, k) }
         }
     }
-    static func grid(_ items:[GiftBox.Item],_ look:Look,_ pet:Animal?,_ room:PetWindow,_ note:(GiftBox.Item)->String,_ tap:@escaping(GiftBox.Item)->Void)->NSView {
-        let grid=PixelPage(frame:NSRect(x:0,y:0,width:350,height:max(110,((items.count+2)/3)*115)))
+    static func useWords(_ key:String)->String { GiftBox.lookGift(key) ? "입어 보기" : key.hasPrefix("fx") ? "상점에서 쓰기" : key.hasPrefix("pet_") ? "펫 방에서 보기" : "테라스에서 보기" }
+    static func grid(_ items:[GiftBox.Item],_ look:Look,_ pet:Animal?,_ room:PetWindow,_ note:(GiftBox.Item)->String,_ tap:@escaping(GiftBox.Item)->Void,use:Bool=false)->NSView {
+        let row=use ? 155 : 115 // with a button under each present
+        let grid=PixelPage(frame:NSRect(x:0,y:0,width:350,height:max(110,((items.count+2)/3)*row)))
         for (i,it) in items.enumerated() {
-            let cell=LookCell(frame:NSRect(x:i%3*116,y:i/3*115,width:110,height:108))
+            let cell=LookCell(frame:NSRect(x:i%3*116,y:i/3*row,width:110,height:108))
             cell.make={picture(it,look,pet,room)};cell.note=note(it);cell.caption=it.title;cell.toolTip=it.caption
             cell.worn=cell.note=="✓ 담았어요";cell.run={tap(it)}
             grid.addSubview(cell)
+            if use {
+                let button=ClosureButton(useWords(it.key)) { tap(it) }; button.setAccessibilityLabel(it.title+" "+button.title)
+                button.frame=NSRect(x:i%3*116,y:i/3*row+110,width:110,height:32); grid.addSubview(button)
+            }
         }
         return grid
     }

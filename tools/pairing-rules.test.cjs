@@ -5,7 +5,7 @@ const { ref,get,set,update,serverTimestamp } = require('firebase/database');
 const fs = require('node:fs');
 
 test('one-time pairing requires original-device approval and preserves private account and room access',async () => {
-  const env = await initializeTestEnvironment({ projectId:'demo-study-pet', database:{ host:'127.0.0.1',port:19000,rules:fs.readFileSync('../firebase-rules.json','utf8') } });
+  const env = await initializeTestEnvironment({ projectId:'demo-study-pet', database:{ host:'127.0.0.1',port:+(process.env.FIREBASE_DATABASE_EMULATOR_HOST||':19000').split(':').pop(),rules:fs.readFileSync('../firebase-rules.json','utf8') } });
   const owner = env.authenticatedContext('original').database(), phone = env.authenticatedContext('phone').database(), stranger = env.authenticatedContext('stranger').database();
   const room = 'pairtestroom0000001', code = 'ABCDE23456';
   try {
@@ -48,7 +48,7 @@ test('one-time pairing requires original-device approval and preserves private a
 });
 
 test('a linked device can pair a second device without changing the canonical identity', async () => {
-  const env = await initializeTestEnvironment({ projectId:'demo-study-pet', database:{host:'127.0.0.1',port:19000,rules:fs.readFileSync('../firebase-rules.json','utf8')} });
+  const env = await initializeTestEnvironment({ projectId:'demo-study-pet', database:{host:'127.0.0.1',port:+(process.env.FIREBASE_DATABASE_EMULATOR_HOST||':19000').split(':').pop(),rules:fs.readFileSync('../firebase-rules.json','utf8')} });
   const db = uid => env.authenticatedContext(uid).database();
   const original = db('chain-original'), phone = db('chain-phone'), tablet = db('chain-tablet'), stranger = db('chain-stranger');
   const first = 'CHAIN23456', second = 'CHAIN34567';
@@ -71,7 +71,7 @@ test('a linked device can pair a second device without changing the canonical id
 });
 
 test('room permission revocation removes every linked device while personal records remain private', async () => {
-  const env = await initializeTestEnvironment({projectId:'demo-study-pet',database:{host:'127.0.0.1',port:19000,rules:fs.readFileSync('../firebase-rules.json','utf8')}});
+  const env = await initializeTestEnvironment({projectId:'demo-study-pet',database:{host:'127.0.0.1',port:+(process.env.FIREBASE_DATABASE_EMULATOR_HOST||':19000').split(':').pop(),rules:fs.readFileSync('../firebase-rules.json','utf8')}});
   const host=env.authenticatedContext('revoke-host').database(), phone=env.authenticatedContext('revoke-phone').database(), other=env.authenticatedContext('revoke-other').database();
   const room='revokeroom00000001';
   try {
@@ -97,7 +97,7 @@ test('room permission revocation removes every linked device while personal reco
 });
 
 test('stopped linked timers reject a delayed studying heartbeat from their previous device', async () => {
-  const env=await initializeTestEnvironment({projectId:'demo-study-pet',database:{host:'127.0.0.1',port:19000,rules:fs.readFileSync('../firebase-rules.json','utf8')}});
+  const env=await initializeTestEnvironment({projectId:'demo-study-pet',database:{host:'127.0.0.1',port:+(process.env.FIREBASE_DATABASE_EMULATOR_HOST||':19000').split(':').pop(),rules:fs.readFileSync('../firebase-rules.json','utf8')}});
   const pc=env.authenticatedContext('stale-pc').database(), phone=env.authenticatedContext('stale-phone').database();
   const room='staleheart000000001';
   try {

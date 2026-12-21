@@ -465,7 +465,8 @@ enum SelfTest {
                 for f in stride(from: 0, to: 24, by: 3) { Sprites.draw(Routine.momentPose(moment, f), Look(girl: true, 0, 0, 0, 0, 0, 0), left: CGFloat(f / 3 * Sprites.width * 2), top: CGFloat((moment - 1) * Sprites.height * 2), scale: 2) }
             }
         }, out, "motion.png")
-        if let invite { checkNetwork(invite, out); checkManyRooms(invite) }
+        checkDuel(out)
+        if let invite { checkNetwork(invite, out); checkManyRooms(invite); checkDuelOnline(invite, out) }
 
         save(render(Sprites.sheetSize(scale: 4)) { Sprites.drawSheet(scale: 4) }, out, "sprites.png")
         save(scenes(), out, "scenes.png")
@@ -514,6 +515,23 @@ enum SelfTest {
         question.buttons[0].keyEquivalent = ""; question.buttons[1].keyEquivalent = "\r"
         alert(question, "input-answer.png")
         window(DeviceLinkWindow(connected: {}, finishForLink: { false }), "pixel-device-link.png")
+        let linked = DeviceLinkWindow(connected: {}, finishForLink: { false }), minutesAgo: (Int64) -> Int64 = { DeviceSync.now - $0 * 60_000 }
+        linked.showDevices([(id: "firstpc00001", kind: "Windows", seen: minutesAgo(3)), (id: "thismac00002", kind: "Mac", seen: minutesAgo(60)), (id: "myphone00003", kind: "Android", seen: minutesAgo(1500))], account: "firstpc00001", mine: "thismac00002")
+        window(linked, "owner-devices.png")
+        // The owner's windows (Windows: OwnerSelfTest). Two friends of one nickname, told apart by account.
+        let mine: [(id: String, name: String)] = [(id: "ownedroom0000000001", name: "내 방"), (id: "ownedroom0000000002", name: "둘째 방")], lines = Self.ownerLines
+        let log = RoomLogWindow(me: "me0000000000") { id in id == "ownedroom0000000001" ? lines : [] }
+        log.allow(mine); check(log.rows.isEmpty && log.room.isEmpty, "log window: with several rooms it waits to be told which")
+        log.allow(mine, "ownedroom0000000001"); check(waitFor { log.rows.count == 2 } && log.names.filter { $0.hasPrefix("민지 (") }.count == 2, "log window: two people called 민지 are told apart")
+        log.choose(person: "민지 (bbbb)"); check(log.rows.map { $0[2] } == ["스무아흐레"], "log window: one of them alone")
+        window(log, "owner-log.png")
+        log.go("ownedroom0000000002"); check(log.rows.isEmpty && log.names.isEmpty, "log window: another room keeps nothing of the last one")
+        log.lock(); log.allow([]); check(log.room.isEmpty, "log window: closes with the last right to it")
+        let manager = RoomManagerWindow(Invite(database: "http://127.0.0.1:1", roomId: "ownedroom0000000001", key: ""), me: "me0000000000") { "" }
+        manager.waiting = { $0 == "ownedroom0000000001" ? 1 : 0 }
+        manager.show([Room.Info(id: "ownedroom0000000001", name: "내 방", entry: true, people: [(uid: "me0000000000", name: "나"), (uid: "friendaaaa", name: "민지")]), Room.Info(id: "ownedroom0000000002", name: "둘째 방", people: [(uid: "me0000000000", name: "나")])])
+        window(manager, "owner-manager.png")
+        window(RequestCard(JoinRequest(uid: "new", room: "ownedroom0000000001", name: "새 친구", realName: "가상", referrer: "민지", at: 1), room: "내 방", near: .zero), "owner-request.png")
         if let nowhere = Invite.parse("http://127.0.0.1:9/rooms/selftest00000000") {
             let room = Room(invite: nowhere, me: "me", token: { "" }, followSeat: false, listenToRoom: false)
             let chat = ChatWindow(room, "me", "me", "friend", "민지", "sid", Int64(Date().timeIntervalSince1970 * 1000), nickname: "지우")
@@ -556,6 +574,7 @@ enum SelfTest {
             save(page, out, name)
         }
         checkFeelings(out)
+        wholeMenu(out)
 
         classroom(out)
 
@@ -1126,6 +1145,10 @@ enum SelfTest {
         tree = Room.applyEvent(tree, "put", "/pokes/me", nil)
         check(Room.pokeFor(tree, "me") == nil, "room: put null removes")
         tree = Room.applyEvent(tree, "put", "/members/bbb", json(#"{"name":5,"minutes":"lots","updated":true,"style":"x9"}"#))
+        let kept = Room.keepLog(["logentry00000000001": ["at": DeviceSync.now - 6 * 86_400_000, "message": "쪽지: 엿새"], "logentry00000000002": ["at": DeviceSync.now - 8 * 86_400_000, "message": "쪽지: 여드레"],
+                                 "logentry00000000003": ["at": DeviceSync.now - 29 * 86_400_000, "message": "스무아흐레"], "logentry00000000004": ["at": DeviceSync.now - 31 * 86_400_000, "message": "서른하루"]], now: DeviceSync.now)
+        check(kept.lines.map(\.message) == ["스무아흐레", "쪽지: 엿새"] && Set(kept.old) == ["logentry00000000002", "logentry00000000004"], "owner: notes are kept 7 days, the rest 30")
+        check(Room.requests(["b": ["name": "나중", "at": 5], "a": ["name": "먼저", "at": 2], "c": true], in: "r").map(\.uid) == ["a", "b"], "owner: join requests, the oldest first")
         check(Room.members(tree).count == 2 && Room.members(tree).contains { $0.id == "bbb" && $0.name == "" && $0.minutes == 0 && $0.updated == 0 },
               "room: wrong types read as empty instead of throwing")
         check(Room.members(Room.applyEvent(tree, "put", "/", nil)).isEmpty, "room: put / null empties the room")
@@ -1147,6 +1170,10 @@ enum SelfTest {
               "standby: only a fresh screen signal on an off member")
         check(!Room.board([members[3]], now: now + Room.standbyMs + 1).lines.contains { $0.hasPrefix(Room.standbyMark) },
               "standby: expires on the wall clock even if the room goes silent")
+        let phoned = Int64(Date().timeIntervalSince1970 * 1000)
+        let phone = Member(id: "p", name: "휴대폰", subject: "수학", state: "studying", version: Room.phoneVersion + "1", minutes: 10, updated: phoned - 25 * 60_000)
+        check(Room.isHere(phone, phoned) && phone.shownMinutes == 35 && !Room.isHere(phone, phone.updated + Room.phoneMs + 1),
+              "phone: a locked phone keeps studying, its minutes run on, and six hours without a word is away")
         members.removeLast()
         members += [m("e", "가람", "studying", 0), m("f", "다온", "studying", 0, 0, "국어")]
         board = Room.board(members, now: now)
@@ -1261,6 +1288,66 @@ enum SelfTest {
         return outcome.value
     }
 
+    /// Two friends of one nickname, told apart only by their accounts.
+    /// The whole menu (Windows: MenuSelfTest): the catalogue, finding, favourites, and that looking around opens nothing.
+    private static func wholeMenu(_ out: URL) {
+        let front = (0..<Features.groups.count).map { g in Features.all.filter { $0.group == g }.prefix(Features.front) }
+        check(Features.groups.count == 6 && front.allSatisfy { $0.count == 3 && $0.allSatisfy { $0.when.isEmpty && !$0.owner && !$0.isSwitch } }, "menu: six groups, three shortcuts each that never hide")
+        check(Set(Features.all.map { $0.id }).count == Features.all.count && Features.all.filter { $0.game >= 0 }.count == 16, "menu: every destination once, the sixteen games among them")
+        func hits(_ words: String, owner: Bool = true) -> [String] { Features.search(words) { owner || !$0.owner }.map { $0.id } }
+        for (words, ids) in [("자리", ["classroom", "seats"]), ("모자", ["look", "petdress"]), ("백업", ["link", "csv"]), ("이름 바꾸기", ["name", "petname"]), ("전적", ["scores"]), ("코드", ["join", "code", "link"]), ("사진", ["selfphoto", "friendphoto", "album"])] {
+            let found = hits(words); check(ids.allSatisfy { found.contains($0) }, "search: \(words) finds \(ids) (\(found))")
+        }
+        for i in 0..<16 {
+            let name = DuelGame.TITLES[i]
+            check(hits(name).first == "game\(i)" && hits(name.replacingOccurrences(of: " ", with: "")).first == "game\(i)", "search: \(name) by name, with or without spaces")
+        }
+        check(hits("메시지 내역").contains("log") && !hits("메시지 내역", owner: false).contains("log") && hits("없는기능이름").isEmpty, "search: the owner's rooms only for owners, nothing for nonsense")
+
+        let keys = ["menuPins.local", "menuPins.acc-a", "menuPins.acc-b"]
+        defer { for key in keys { try? Settings.set(key, "") } }
+        for key in keys { try? Settings.set(key, "") }
+        try? Features.pin("", "log", true); try? Features.pin("", "duel", true)
+        check(Features.pins("acc-a") == ["duel", "log"] && Features.pins("").isEmpty && Features.pins("acc-b").isEmpty, "pins: what was pinned before joining goes to the first account only")
+        try? Features.pin("acc-a", "duel", false); try? Features.pin("acc-a", "log", false); try? Features.pin("", "stats", true)
+        check(Features.pins("acc-a").isEmpty && Features.pins("") == ["stats"], "pins: emptied stays empty")
+
+        var opened: [String] = [], owner = true, host = MenuHost()
+        host.status = { "수학 공부 중 · 42분" }; host.account = { "acc-b" }
+        host.shown = { (!$0.owner || owner) && ["", "room", "pet"].contains($0.when) }
+        host.state = { ["quiet": "꺼짐", "focus": "켜짐", "notes": "2장 안 읽음"][$0] ?? "" }
+        host.open = { opened.append($0) }
+        host.friends = { [(id: "a", name: "가람", status: "공부 중"), (id: "b", name: "이름이 아주 긴 친구 다온", status: "3시간째 노는 중")] }
+        host.friend = { id in [MenuRow(id: "x", title: "3분 채팅 신청", run: { opened.append("chat:" + id) })] }
+        host.friendPhoto = { opened.append("photo:" + $0) }
+        let menu = MenuWindow(host)
+        func shot(_ name: String) { menu.contentView?.layoutSubtreeIfNeeded(); save(capture(menu.contentView!), out, name) }
+        func has(_ id: String) -> Bool { menu.buttons.contains { $0.identifier?.rawValue == id } }
+        menu.home(); shot("menu-front.png")
+        for id in ["manager", "duel", "game8", "notes"] { try? Features.pin("acc-b", id, true) }
+        menu.refresh(); shot("menu-pins.png")
+        check(has("pin:manager") && has("pin:duel"), "menu: favourites stand on the front")
+        owner = false; menu.refresh(); check(!has("pin:manager"), "menu: an owner's favourite hides with the right")
+        if let log = Features.find("log") { menu.press(log); check(opened.isEmpty, "menu: an owner's place no longer opens") }
+        if let photo = Features.find("friendphoto") { menu.press(photo) }
+        check(menu.page == "friendphoto" && menu.rows.count == 2, "menu: 친구와 사진 찍기 asks who first"); shot("menu-friendphoto.png")
+        menu.goBack(); check(menu.page == "", "menu: back to where it was")
+        if let alarm = Features.find("alarm") { menu.press(alarm) }
+        check(menu.page == "alarm" && menu.rows.count == 2, "menu: 알림 holds both switches"); shot("menu-alarm.png")
+        check(opened.isEmpty, "menu: looking around opened nothing (\(opened))")
+        for (width, name) in [(500, "menu-500.png"), (320, "menu-320.png")] as [(CGFloat, String)] {
+            menu.home(); menu.setContentSize(NSSize(width: width, height: 560)); shot(name)
+            check(menu.buttons.allSatisfy { $0.superview.map { box in $0.frame.maxX <= box.bounds.width + 1 } ?? true }, "menu: nothing sticks out at \(Int(width))")
+        }
+        menu.close()
+        check(HelpWindow.sections().flatMap { HelpWindow.doors($0.1) }.allSatisfy { Features.find($0.id) != nil } && !HelpWindow.sections().flatMap { HelpWindow.doors($0.1) }.isEmpty, "help: every door leads somewhere")
+    }
+
+    private static var ownerLines: [Room.LogEntry] {
+        let now = Int64(Date().timeIntervalSince1970 * 1000), day: Int64 = 86_400_000
+        return [Room.LogEntry(at: now - 29 * day, from: "friendaabbbb", name: "민지", to: "me0000000000", toName: "나", message: "스무아흐레", typed: true),
+                Room.LogEntry(at: now - day, from: "friendaaaaaa", name: "민지", to: "me0000000000", toName: "나", message: "안녕", typed: true)]
+    }
     private static func waitFor(_ condition: () -> Bool) -> Bool {
         let until = Date().addingTimeInterval(15)
         while Date() < until {
@@ -2282,5 +2369,137 @@ enum SelfTest {
                 NSBezierPath(rect: cell.insetBy(dx: 0.5, dy: 0.5)).stroke()
             }
         }
+    }
+}
+
+// ---- 1대1 대결 (Windows: DuelSelfTest.cs) ------------------------------------------------------------------------------
+extension SelfTest {
+    /// 규칙과 그림이 원본(tools/duel)과 같은지, 공부 시간 자동 멈춤, 열여섯 화면의 사진.
+    private static func checkDuel(_ out: URL) {
+        let g = DuelGame()
+        g.petPx = (0..<2040).map { $0 % 3 == 0 ? -1 : $0 * 7919 % 16_777_216 }
+        var play: [Int] = [], ink: [Int] = []
+        for game in 0..<DuelGame.GAMES { for seed in 1...4 { play.append(g.rehearse(game, seed, 2000, 0)) } }
+        for game in 0..<DuelGame.GAMES { for side in 0..<2 { g.rehearse(game, 9, DuelGame.SECONDS[game] * 12, side); g.draw(g.tick); ink.append(g.inkDigest()) } }
+        for (i, value) in play.enumerated() { check(value == DuelGame.golden[i], "duel: \(DuelGame.TITLES[i / 4]) seed \(i % 4 + 1) plays \(value), the source plays \(DuelGame.golden[i])") }
+        for (i, value) in ink.enumerated() { check(value == DuelGame.goldenInk[i], "duel: \(DuelGame.TITLES[i / 2]) side \(i % 2) draws \(value), the source draws \(DuelGame.goldenInk[i])") }
+
+        var first = Animal(), second = Animal(); first.kind = 2; first.design = 1; second.kind = 8
+        g.petPx = DuelPets.pixels(first, second); g.names = ["능이", "민지"]
+        for sheet in 0..<4 {
+            save(render(NSSize(width: 1296, height: 736)) {
+                for n in 0..<4 {
+                    let game = sheet * 4 + n
+                    g.rehearse(game, 3, DuelGame.SECONDS[game] * 14, n % 2); g.draw(g.tick)
+                    DuelCanvas.paint(g, at: NSPoint(x: CGFloat(n % 2 * 650), y: CGFloat(n / 2 * 372)), zoom: 2)
+                }
+            }, out, "duel-scenes-\(sheet + 1).png")
+        }
+
+        // 20분 공부, 2분 대결, 5분 공부 = 25분. 공유 타이머의 규칙(transition)으로 셉니다.
+        let minute: Int64 = 60000
+        func op(_ type: String, _ at: Int64, _ device: String, _ from: [String: Any]) -> [String: Any] {
+            (try? DeviceSync.transition(from, ["type": type, "id": "\(type)\(at)\(device)", "at": at, "device": device, "observed": DeviceSync.obj(from, "active"), "subject": "수학"])) ?? [:]
+        }
+        func total(_ s: [String: Any]) -> Int64 {
+            DeviceSync.obj(s, "segments").values.compactMap { $0 as? [String: Any] }.map { DeviceSync.num($0, "end") - DeviceSync.num($0, "start") }.reduce(0, +) / minute
+        }
+        let record = op("start", minute, "pc", [:]), id = DeviceSync.str(DeviceSync.obj(record, "active"), "id")
+        func step(_ s: [String: Any], _ want: Int, _ at: Int64) -> (action: String, want: Int, pausedAt: Int64) { AppController.duelStep(want, id, at, DeviceSync.obj(s, "active"), "pc") }
+        check(step(record, 1, 0).action == "pause", "duel timer: the countdown pauses a running study")
+        let duel = op("pause", 21 * minute, "pc", record)
+        check(step(duel, 1, 0) == ("", 1, 21 * minute), "duel timer: remembers which pause was its own")
+        check(step(duel, 2, 21 * minute).action == "resume", "duel timer: the final result resumes it")
+        let after = op("resume", 23 * minute, "pc", duel)
+        check(step(after, 2, 21 * minute) == ("", 0, 0), "duel timer: a second end signal does nothing")
+        check(total(op("stop", 28 * minute, "pc", after)) == 25, "duel timer: 20 + 5 minutes make 25")
+        check(step(op("takeover", 22 * minute, "phone", duel), 2, 21 * minute).action.isEmpty, "duel timer: a phone that took the timer keeps it")
+        check(step(op("stop", 22 * minute, "pc", duel), 2, 21 * minute).action.isEmpty, "duel timer: a study I ended stays ended")
+
+        let meta = DuelMeta.parse("x", ["room": "r", "host": "a", "guest": "b", "v": 1, "seed": 5, "best": 5, "order": "0,4,8,12,3", "at": 1] as [String: Any])
+        check(meta.map { DuelMeta.length($0.seconds) } == "2분 15초", "duel: the invitation adds the five games up to 2분 15초")
+        check(DuelMeta.parse("x", ["room": "r", "host": "a", "guest": "b", "v": 1, "seed": 5, "best": 3, "order": "0,4", "at": 1] as [String: Any]) == nil, "duel: a broken invitation is not read")
+        func friend(_ version: String, _ state: String, _ seen: Int64, _ viewing: Int64 = 0) -> Member { var m = Member(); m.version = version; m.state = state; m.updated = seen; m.viewingAt = viewing; return m }
+        let now: Int64 = 10_000_000
+        check(DuelDesk.able(friend("2.6.0", "studying", now), now, now) && DuelDesk.able(friend("2.7.1", "off", 0, now - 60_000), now, now), "duel: a friend at a desk, or at the screen, can be asked")
+        check(!DuelDesk.able(friend("2.5.0", "studying", now), now, now) && !DuelDesk.able(friend("1.0.0", "studying", now), now, now) && !DuelDesk.able(friend("2.6.0", "off", now), now, now), "duel: not one on an older version, on the phone only, or away")
+    }
+
+    private static func allButtons(_ view: NSView) -> [NSButton] { view.subviews.flatMap { [$0].compactMap { $0 as? NSButton } + allButtons($0) } }
+    private static func allWords(_ view: NSView) -> String { view.subviews.map { (($0 as? NSTextField)?.stringValue ?? "") + " " + allWords($0) }.joined() }
+    private static func press(_ window: NSWindow?, _ text: String) {
+        guard let content = window?.contentView else { check(false, "duel: no window for " + text); return }
+        let buttons = allButtons(content)
+        guard let b = buttons.first(where: { $0.title == text }) ?? buttons.first(where: { $0.title.contains(text) }) else { check(false, "duel: no button " + text); return }
+        b.performClick(nil); RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+    }
+    private static func shot(_ window: NSWindow?, _ out: URL, _ name: String) { if let view = window?.contentView { view.layoutSubtreeIfNeeded(); save(capture(view), out, name) } }
+
+    /// 두 사람의 창을 한 방에 놓고 신청·거절·수락·경기·결과·기권까지 갑니다.
+    private static func checkDuelOnline(_ code: String, _ out: URL) {
+        guard let base = Invite.parse(code), base.key.isEmpty else { return }
+        let invite = base.withRoom(Room.randomId(20)), a = Room.randomId(12), b = Room.randomId(12)
+        let made = Room.json(["rooms/\(invite.roomId)/owner": a, "rooms/\(invite.roomId)/name": "시험 교실", "rooms/\(invite.roomId)/approved/\(a)": true, "rooms/\(invite.roomId)/approved/\(b)": true,
+                              "access/\(a)/\(invite.roomId)": true, "access/\(b)/\(invite.roomId)": true] as [String: Any])
+        _ = finish { try await Room.call("PATCH", invite.url("", ""), made) }
+        let roomA = StudyRooms(invite: invite, me: a, token: { "" }), roomB = StudyRooms(invite: invite, me: b, token: { "" })
+        func status(_ name: String) -> [String: Any] { ["name": name, "look": "boy", "style": "b120310", "state": "studying", "subject": "수학", "minutes": 5, "updated": Room.serverTime] }
+        roomA.publish(status("능이")); roomB.publish(status("민지"))
+        var begunA = 0, endedA = 0, begunB = 0, endedB = 0, quiet = false
+        func desk(_ rooms: StudyRooms, _ me: String, _ name: String, _ kind: Int, _ hush: @escaping () -> Bool, _ begun: @escaping () -> Void, _ ended: @escaping () -> Void) -> DuelDesk {
+            var pet = Animal(); pet.kind = kind; let shown = pet
+            return DuelDesk(DuelHost(rooms: { rooms }, me: { me }, device: { me }, name: { name }, pet: { shown }, quiet: hush, begun: { _ in begun() }, ended: { _ in ended() }))
+        }
+        let deskA = desk(roomA, a, "능이", 2, { false }, { begunA += 1 }, { endedA += 1 }), deskB = desk(roomB, b, "민지", 8, { quiet }, { begunB += 1 }, { endedB += 1 })
+        roomA.duelInvited = { channel, from, id, at in deskA.invited(channel, from, id, at) }
+        roomB.duelInvited = { channel, from, id, at in deskB.invited(channel, from, id, at) }
+        defer { deskA.dispose(); deskB.dispose(); roomA.dispose(); roomB.dispose(); try? Settings.set("duelNow", "") }
+        guard waitFor({ deskA.friends().count == 1 && deskB.friends().count == 1 }) else { check(false, "duel: the two see each other"); return }
+        deskA.open()
+        press(deskA.window, "5판 3선승"); press(deskA.window, "전체 랜덤"); shot(deskA.window, out, "duel-setup-5.png")
+        press(deskA.window, "한 판"); press(deskA.window, "직접 고르기"); press(deskA.window, "포스터"); shot(deskA.window, out, "duel-setup.png")
+        quiet = true; press(deskA.window, " 신청")
+        check(waitFor { deskA.window?.at == .setup && deskA.link == nil && allWords(deskA.window?.contentView ?? NSView()).contains(DuelDesk.blocked) }, "duel: a hushed friend turns the invitation down without a word")
+        quiet = false
+        func card() -> DuelCard? { NSApp.windows.compactMap { $0 as? DuelCard }.first { $0.isVisible } }
+        func says(_ text: String) -> Bool { allWords(deskA.window?.contentView ?? NSView()).contains(text) }
+        func budget(_ closed: Bool) { _ = finish { try await Room.call("PATCH", invite.url("", ""), Room.json(["duelBudget/closed": closed] as [String: Any])) } }
+        // 수락 전에 무료 한도가 닫히면 신청만 거두고 고른 것은 그대로 둡니다. 풀려도 저절로 다시 보내지 않습니다.
+        press(deskA.window, " 신청"); check(waitFor { card() != nil }, "duel: an invitation before the limit"); budget(true); deskA.askShut()
+        check(waitFor { deskA.window?.at == .setup && deskA.shut && says(DuelDesk.withdrawn) && card() == nil }, "duel: the limit takes back what was not accepted"); shot(deskA.window, out, "duel-shut.png")
+        budget(false); deskA.askShut(); check(waitFor { !deskA.shut } && deskA.link == nil, "duel: it opens again, and nothing is sent by itself")
+        // 서로 동시에 신청: 하나만 남습니다.
+        deskB.open(); press(deskB.window, "포스터"); press(deskA.window, " 신청"); press(deskB.window, " 신청")
+        check(waitFor { (deskA.link != nil) != (deskB.link != nil) && card() != nil }, "duel: two crossing invitations leave one")
+        press(card(), "거절"); check(waitFor { deskA.link == nil && deskB.link == nil }, "duel: turning it down ends it"); deskB.window?.forceClose()
+        press(deskA.window, " 신청")
+        guard waitFor({ card() != nil }) else { check(false, "duel: the invitation shows at the friend's"); return }
+        shot(deskA.window, out, "duel-waiting.png"); shot(card(), out, "duel-card.png")
+        check(card()?.canBecomeKey == false, "duel: the card takes no key, so no Return accepts it")
+        press(card(), "수락")
+        check(waitFor { deskA.window?.at == .play && deskB.window?.at == .play }, "duel: both are on the stage")
+        shot(deskA.window, out, "duel-ready.png")
+        press(deskA.window, "준비"); press(deskB.window, "준비")
+        check(waitFor { begunA == 1 && begunB == 1 }, "duel: the countdown tells the study timer, once")
+        check(waitFor { deskA.link?.phase == 3 && deskB.link?.phase == 3 }, "duel: both play")
+        let until = Date().addingTimeInterval(4)
+        while Date() < until {
+            for desk in [deskA, deskB] {
+                guard let link = desk.link, link.phase == 3, link.game.sealTick(0) < 0, Int.random(in: 0..<3) == 0 else { continue }
+                link.game.botSeed = Int.random(in: 1..<1_000_000_000)
+                let v = link.game.botInput(link.side, link.game.tick); if v >= 0 { link.game.emit(v, 0) }
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+        }
+        shot(deskA.window, out, "duel-play.png")
+        deskA.leave()
+        check(waitFor { deskA.window?.at == .result && deskB.window?.at == .result }, "duel: both see the result")
+        check(deskB.link?.game.fn[DuelGame.FW] == 2 && deskB.link?.game.fn[DuelGame.FWHY] == DuelGame.QUIT && endedA == 1 && endedB == 1, "duel: leaving hands it to the other, and the study timer hears it once")
+        shot(deskB.window, out, "duel-result.png")
+        press(deskA.window, "다른 종목"); press(deskA.window, "한 판"); press(deskA.window, "종이공"); press(deskA.window, "잠깐 연습")
+        check(deskA.window?.at == .practice && !deskA.busy, "duel: practice needs no friend")
+        RunLoop.main.run(until: Date().addingTimeInterval(3.6))
+        deskA.window?.press(124, true); RunLoop.main.run(until: Date().addingTimeInterval(0.6)); shot(deskA.window, out, "duel-practice.png")
+        press(deskA.window, "연습 끝내고"); press(deskA.window, "친구별 전적"); RunLoop.main.run(until: Date().addingTimeInterval(0.5)); shot(deskA.window, out, "duel-scores.png")
     }
 }

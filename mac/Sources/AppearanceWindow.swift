@@ -147,9 +147,9 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         preview.wantsLayer = true; preview.layer?.backgroundColor = Self.paper.cgColor; page.addSubview(preview)
 
         tools.frame = NSRect(x: 0, y: preview.frame.maxY + 4, width: width, height: 34); page.addSubview(tools)
-        let find = PixelTheme.label("검색"); find.setFrameOrigin(NSPoint(x: 12, y: 7)); tools.addSubview(find)
-        search.frame = NSRect(x: find.frame.maxX + 6, y: 1, width: 196, height: 30); search.delegate = self; search.setAccessibilityLabel("상품 이름 검색")
-        global = ClosureButton("전체 검색", checkbox: true) { [weak self] in self?.rebuild() }; global.state = .on
+        let find = PixelTheme.label("상품 검색"); find.setFrameOrigin(NSPoint(x: 12, y: 7)); tools.addSubview(find)
+        search.frame = NSRect(x: find.frame.maxX + 6, y: 1, width: 180, height: 30); search.delegate = self; search.setAccessibilityLabel("상품 이름 검색")
+        global = ClosureButton("캐릭터·책상·교실", checkbox: true) { [weak self] in self?.rebuild() }; global.state = .on; global.setAccessibilityLabel("캐릭터·책상·교실에서 모두 찾기")
         global.setFrameOrigin(NSPoint(x: search.frame.maxX + 6, y: 3)); global.toolTip = "끄면 지금 탭에서만 찾아요"
         filter.frame = NSRect(x: global.frame.maxX + 6, y: 1, width: 100, height: 30); filter.addItems(withTitles: ["전체", "신상품", "미보유", "살 수 있음", "♥ 찜"]); filter.setAccessibilityLabel("조건")
         filter.target = self; filter.action = #selector(picked)
@@ -179,7 +179,17 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     private static func slot(_ key: String?) -> String { String((key ?? "").prefix { !$0.isNumber }) }
     private func open(_ key: String) {
-        group = key; part = 0; detail = "hair"; combined = false; seasonalOnly = false; clearFilter()
+        group = key == "wish" ? "character" : key; part = 0; detail = "hair"; combined = false; seasonalOnly = false; clearFilter()
+        if key == "wish" { global.state = .on; filter.selectItem(at: 4); filter.needsDisplay = true; rebuild() } // ♥ 찜, from all three
+    }
+    /// A present put on to look at: its tab and shelf, tried on; nothing is saved until 적용.
+    private func tryOn(_ item: String) {
+        for tab in ["character", "desk", "classroom"] {
+            for (i, chip) in parts(tab).enumerated() {
+                guard let option = chip.sections.flatMap({ $0.options }).first(where: { $0.key == item }) else { continue }
+                open(tab); part = i; if !option.worn() { option.apply() }; rebuild(); return
+            }
+        }
     }
     private func clearFilter() {
         search.stringValue = ""; filter.selectItem(at: 0); setID = 0; ownedOnly.state = .off
@@ -887,7 +897,7 @@ final class AppearanceWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     func testCart() -> NSWindow { cartWindow() }
     static func choose(_ classroom: PetWindow, minutes: Int = 0, friend: Look? = nil, tab: String = "sets") -> Look? {
         let window = AppearanceWindow(classroom.look, classroom: classroom, minutes: minutes, friend: friend)
-        if friend == nil && tab != "sets" { window.open(tab) }
+        if friend == nil && tab.hasPrefix("try:") { window.tryOn(String(tab.dropFirst(4))) } else if friend == nil && tab != "sets" { window.open(tab) }
         NSApp.activate(ignoringOtherApps: true); NSApp.runModal(for: window); window.orderOut(nil)
         return window.applied ? window.selected : nil
     }

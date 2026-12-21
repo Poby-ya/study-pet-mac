@@ -15,7 +15,10 @@ final class DeviceLinkWindow: NSWindow {
     private var timer: Timer?
     private var busy = false
     private let finishForLink: () -> Bool
-    private var source: PixelCard?, target: PixelCard?
+    private var source: PixelCard?, target: PixelCard?, devices: PixelCard?, wrong: PixelCard?
+    /// This device's own link is gone.
+    var lost: () -> Void = {}
+    var toRoomCode: () -> Void = {}
     init(connected: @escaping () -> Void, finishForLink: @escaping () -> Bool) {
         self.connected = connected; self.finishForLink = finishForLink
         super.init(contentRect:NSRect(x:0,y:0,width:500,height:404),styleMask:[.titled,.closable],backing:.buffered,defer:false)
@@ -41,6 +44,11 @@ final class DeviceLinkWindow: NSWindow {
         code.placeholderString = "받은 코드 10자리"; code.setAccessibilityLabel("다른 기기에서 받은 연결 코드"); target.addSubview(code)
         let use = ClosureButton("연결 요청") { [weak self] in self?.useCode() }
         use.setFrameOrigin(NSPoint(x:16,y:82)); target.addSubview(use)
+        let wrong = section("친구 방에 들어가려고 한다면",y:340,height:118)
+        let hint = PixelTheme.label("연결 코드는 내 기록을 다른 컴퓨터에서 이어 쓸 때만 써요.\n친구에게 받은 방 초대 코드는 아래 버튼을 눌러 넣으세요.", font: PixelTheme.smallFont(), wraps: true)
+        hint.frame = NSRect(x:16,y:38,width:432,height:30); wrong.addSubview(hint)
+        let there = ClosureButton("방 초대 코드 입력으로") { [weak self] in self?.close(); self?.toRoomCode() }
+        there.setFrameOrigin(NSPoint(x:16,y:74)); wrong.addSubview(there); self.wrong = wrong
         status.frame = NSRect(x:20,y:340,width:460,height:50); page.addSubview(status)
         status.stringValue = Settings.get("cloudSync") == "1" ? "연결된 기기예요. 책상은 지금 쓰는 기기 한 대에만 나오고, 다른 기기에서 열면 그쪽으로 옮겨 가요."
             : "연결하면 기록과 자리를 함께 써요. 책상은 지금 쓰는 기기 한 대에만 나와요."
@@ -51,7 +59,52 @@ final class DeviceLinkWindow: NSWindow {
         guard let source, let target else { return }
         source.frame.size.height = issued.stringValue.isEmpty ? 118 : 160
         target.frame.origin.y = source.frame.maxY + 12
-        status.frame.origin.y = target.frame.maxY + 12
+        var last = target.frame.maxY
+        if let devices { devices.frame.origin.y = last + 12; last = devices.frame.maxY }
+        if let wrong { wrong.frame.origin.y = last + 12; last = wrong.frame.maxY }
+        status.frame.origin.y = last + 12
+        let height = max(404, last + 12 + 50 + 14), top = frame.maxY
+        guard contentLayoutRect.height != height else { return }
+        setContentSize(NSSize(width: 500, height: height)); setFrameTopLeftPoint(NSPoint(x: frame.minX, y: top))
+    }
+    /// Reads the account's devices each time the window comes up.
+    func list() { if Settings.get("cloudSync") == "1" { run { try await self.readDevices() } } }
+    private func readDevices() async throws {
+        try await prepare(); guard let sync else { return }
+        showDevices(try await sync.devices(), account: sync.account, mine: sync.device)
+    }
+    private static let when: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "ko_KR"); f.dateFormat = "M월 d일 HH:mm"; return f }()
+    /// Each device of the account and when it last opened, with a button to take its link away. The first one is the account itself.
+    func showDevices(_ all: [(id: String, kind: String, seen: Int64)], account: String, mine: String) {
+        devices?.removeFromSuperview(); devices = nil
+        if !all.isEmpty {
+            let card = PixelCard(frame: NSRect(x: 18, y: 0, width: 464, height: 0)); var y: CGFloat = 42
+            let head = PixelTheme.label("연결된 기기", color: PetText.board); head.setFrameOrigin(NSPoint(x: 16, y: 14)); card.addSubview(head)
+            for (id, system, seen) in all {
+                let kind = system == "Android" ? "휴대폰" : system
+                let who = "\(kind) · \(id.prefix(6))" + (id == mine ? " · 이 기기" : "") + (id == account ? " · 처음 만든 기기" : "")
+                let at = Self.when.string(from: Date(timeIntervalSince1970: Double(seen) / 1000)) + "에 켬"
+                let l = PixelTheme.label(who + "\n" + at, font: PixelTheme.smallFont(), wraps: true); l.frame = NSRect(x: 16, y: y, width: 270, height: 30); card.addSubview(l)
+                if id != account {
+                    let b = ClosureButton(id == mine ? "이 기기 연결 풀기" : "연결 풀기") { [weak self] in self?.unlink(id, kind, id == mine) }
+                    b.setFrameOrigin(NSPoint(x: 448 - b.frame.width, y: y - 2)); card.addSubview(b)
+                }
+                y += 40
+            }
+            let note = PixelTheme.label("2.6부터 켠 적이 있는 기기만 보여요.", font: PixelTheme.smallFont(), color: PixelTheme.quiet); note.setFrameOrigin(NSPoint(x: 16, y: y)); card.addSubview(note)
+            card.frame.size.height = y + 28; contentView?.addSubview(card); devices = card
+        }
+        fit()
+    }
+    private func unlink(_ id: String, _ kind: String, _ mine: Bool) {
+        let said = mine ? "방과 방장 화면이 닫히고, 공부 기록은 이 기기에 남아요." : "그 기기에서는 방과 기록을 더 볼 수 없어요. 다시 쓰려면 새 코드로 연결해야 해요."
+        guard PixelAlert.ask(mine ? "이 기기의 계정 연결을 풀까요?" : "\(kind) · \(id.prefix(6)) 기기의 연결을 풀까요?", said, ["연결 풀기", "취소"]) == 0 else { return }
+        run {
+            if self.sync == nil { try await self.prepare() }
+            try await self.sync?.unlink(id)
+            if mine { self.close(); self.lost(); return }
+            self.status.stringValue = "연결을 풀었어요."; try await self.readDevices()
+        }
     }
     required init?(coder: NSCoder) { fatalError("not used") }
     private func copyCode() {

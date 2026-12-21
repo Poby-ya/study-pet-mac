@@ -1,6 +1,6 @@
 // A stand-in for the Firebase Realtime Database REST API, for testing sharing on one
 // machine without a Firebase project: GET/PUT/PATCH/DELETE on <path>.json, streaming GET
-// (server-sent events) and {".sv":"timestamp"}. No rules, no auth, memory only.
+// (server-sent events) and {".sv":"timestamp"} or, in a PATCH, {".sv":{"increment":n}}. No rules, no auth, memory only.
 //
 //   node tools/mock-firebase.js            # listens on http://127.0.0.1:8790
 //   invite: http://127.0.0.1:8790/rooms/<16+ lowercase letters or digits>
@@ -36,8 +36,8 @@ function setAt(keys, value) {
   if (value === null) delete node[last]; else node[last] = value;
 }
 
-function send(res, path, data) {
-  res.write(`event: put\ndata: ${JSON.stringify({ path, data })}\n\n`);
+function send(res, path, data, event = 'put') {
+  res.write(`event: ${event}\ndata: ${JSON.stringify({ path, data })}\n\n`);
 }
 
 // Tell every listener whose subtree the write touched, the way Firebase does.
@@ -48,6 +48,16 @@ function notify(keys) {
     } else if (keys.every((k, i) => at[i] === k)) {
       send(res, '/', valueAt(at));
     }
+  }
+}
+
+// A PATCH reaches each listener as one `patch` event with every changed path in it (checked against the emulator).
+function notifyPatch(keys, changed) {
+  for (const { keys: at, res } of listeners) {
+    if (changed.some(path => path.length < at.length && path.every((k, i) => at[i] === k))) { send(res, '/', valueAt(at)); continue; }
+    const inside = changed.filter(path => at.every((k, i) => path[i] === k)), from = Math.max(at.length, keys.length);
+    if (inside.some(path => path.length === at.length)) send(res, '/', valueAt(at));
+    else if (inside.length) send(res, '/' + keys.slice(at.length).join('/'), Object.fromEntries(inside.map(path => [path.slice(from).join('/'), valueAt(path)])), 'patch');
   }
 }
 
@@ -75,9 +85,11 @@ http.createServer((req, res) => {
     if (keys.join('/') === '__test/fail-next') { failNext = body; return res.end('true'); }
     if (failNext === req.method || failNext.startsWith(req.method+':')) { const code=Number(failNext.split(':')[1]); failNext = ''; res.statusCode = [401,403,503].includes(code)?code:503; return res.end(JSON.stringify({ error: 'injected failure' })); }
     const value = req.method === 'DELETE' ? null : resolve(JSON.parse(body || 'null'));
+    // 무료 한도가 닫혔을 때 규칙이 하는 일: 새 신청과 수락만 거절합니다.
+    if (req.method === 'PATCH' && root?.duelBudget?.closed === true && Object.keys(value || {}).some(key => /^duels\/[^/]+\/(meta\/at|accept)$/.test(key))) { res.statusCode = 401; return res.end('{"error":"Permission denied"}'); }
     if (req.method === 'PATCH') {
-      const changed = Object.entries(value || {}).map(([key, child]) => { const path = [...keys, ...key.split('/')]; setAt(path, child); return path; });
-      for (const path of changed) notify(path);
+      const changed = Object.entries(value || {}).map(([key, child]) => { const path = [...keys, ...key.split('/')], more = child?.['.sv']?.increment; setAt(path, more === undefined ? child : (valueAt(path) ?? 0) + more); return path; });
+      notifyPatch(keys, changed);
     } else {
       setAt(keys, value);
       notify(keys);
