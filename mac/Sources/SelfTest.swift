@@ -2430,10 +2430,14 @@ extension SelfTest {
     private static func allButtons(_ view: NSView) -> [NSButton] { view.subviews.flatMap { [$0].compactMap { $0 as? NSButton } + allButtons($0) } }
     private static func allWords(_ view: NSView) -> String { view.subviews.map { (($0 as? NSTextField)?.stringValue ?? "") + " " + allWords($0) }.joined() }
     private static func press(_ window: NSWindow?, _ text: String) {
-        guard let content = window?.contentView else { check(false, "duel: no window for " + text); return }
-        let buttons = allButtons(content)
+        guard let window else { check(false, "duel: no window for " + text); return }
         // A game's name is also in "민지에게 포스터 수선 신청".
-        guard let b = buttons.first(where: { $0.title == text }) ?? buttons.first(where: { $0.title.contains(text) && $0.title.hasSuffix(" 신청") == text.hasSuffix(" 신청") }) else { check(false, "duel: no button " + text); return }
+        func find() -> NSButton? {
+            let buttons = window.contentView.map(allButtons) ?? []
+            return buttons.first { $0.title == text } ?? buttons.first { $0.title.contains(text) && $0.title.hasSuffix(" 신청") == text.hasSuffix(" 신청") }
+        }
+        // 준비 lights up with the stage's first frame.
+        guard waitFor({ find()?.isEnabled == true }), let b = find() else { check(false, "duel: no button " + text); return }
         b.performClick(nil); RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
     private static func shot(_ window: NSWindow?, _ out: URL, _ name: String) { if let view = window?.contentView { view.layoutSubtreeIfNeeded(); save(capture(view), out, name) } }
