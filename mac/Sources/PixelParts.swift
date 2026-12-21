@@ -222,6 +222,7 @@ final class PixelTable: NSView, NSTableViewDataSource, NSTableViewDelegate {
     private let titled: Bool
     var rows: [[String]] = [] { didSet { table.reloadData() } }
     var marked: (Int) -> Bool = { _ in false } // a long record keeps its pink
+    var ink: (_ row: Int, _ column: Int) -> NSColor? = { _, _ in nil }
     var picked: () -> Void = {}, opened: () -> Void = {}
     var selected: Int? { rows.indices.contains(table.selectedRow) ? table.selectedRow : nil }
     override var isFlipped: Bool { true }
@@ -257,6 +258,7 @@ final class PixelTable: NSView, NSTableViewDataSource, NSTableViewDelegate {
         let cell = NSTableCellView(frame: NSRect(x: 0, y: 0, width: column.width, height: table.rowHeight))
         let label = PixelTheme.label(rows[row][i], font: PixelTheme.smallFont(15)); label.lineBreakMode = .byTruncatingTail
         label.frame = NSRect(x: 8, y: ((table.rowHeight - label.frame.height) / 2).rounded(.down), width: max(1, column.width - 12), height: label.frame.height)
+        if let colour = ink(row, i) { label.textColor = colour }
         label.autoresizingMask = [.width]; cell.addSubview(label); cell.textField = label
         return cell
     }

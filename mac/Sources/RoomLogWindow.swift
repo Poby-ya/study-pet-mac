@@ -10,6 +10,7 @@ final class RoomLogWindow: NSWindow, NSTextFieldDelegate {
     private var typedOnly: ClosureButton!, notMe: ClosureButton!, table: PixelTable!
     private let status = PixelTheme.label("", color: PixelTheme.quiet)
     private var entries: [Room.LogEntry] = [], people: [(uid: String, name: String)] = [], owned: [(id: String, name: String)] = []
+    private var senders: [String] = [] // of the lines on screen
     private var shown = "", turn = 0 // the room these lines are from; a reply for a room left meanwhile is dropped
     private(set) var room = ""
     var rows: [[String]] { table.rows }
@@ -27,6 +28,7 @@ final class RoomLogWindow: NSWindow, NSTextFieldDelegate {
         typedOnly = ClosureButton("직접 쓴 말만", checkbox: true) { [weak self] in self?.refill() }; put(typedOnly, 16, 52)
         notMe = ClosureButton("나 제외", checkbox: true) { [weak self] in self?.refill() }; put(notMe, typedOnly.frame.maxX + 8, 52)
         table = PixelTable(frame: NSRect(x: 14, y: 90, width: 732, height: 392), columns: [(title: "시간", width: 100), (title: "누가 → 누구에게", width: 220), (title: "내용", width: 400)])
+        table.ink = { [weak self] row, column in column == 1 ? self.map { Self.nameColor($0.senders[row]) } : nil } // one colour per sender, so a person's lines are easy to follow
         table.autoresizingMask = [.width, .height]; page.addSubview(table)
         status.frame = NSRect(x: 16, y: 490, width: 720, height: 20); status.autoresizingMask = [.width, .minYMargin]; page.addSubview(status)
         center()
@@ -83,12 +85,16 @@ final class RoomLogWindow: NSWindow, NSTextFieldDelegate {
             if others && (e.from == me || e.to == me) { return false }
             return find.isEmpty || e.message.range(of: find, options: .caseInsensitive) != nil
         }
+        senders = lines.map(\.from)
         table.rows = lines.map { e in
             let at = Self.when.string(from: Date(timeIntervalSince1970: Double(e.at) / 1000))
-            return [at, label(e.from, e.name) + " → " + label(e.to, e.toName), e.message]
+            return [at, "● " + label(e.from, e.name) + " → " + label(e.to, e.toName), e.message]
         }
         if !shown.isEmpty { status.stringValue = "쪽지는 7일, 나머지는 \(Room.logDays)일 · \(lines.count)개" + (lines.count < entries.count ? " / 전체 \(entries.count)개" : "") }
     }
+    private static let dots = [0xD04A6A, 0x3A7AC0, 0x2E8A5A, 0xB06A10, 0x7A4AB0, 0x1A8A9A]
+    static func nameDot(_ uid: String) -> Int { Int(uid.utf16.reduce(Int32(0)) { $0 &* 31 &+ Int32($1) } & 0x7FFF_FFFF) % dots.count } // the same colour as on Windows
+    private static func nameColor(_ uid: String) -> NSColor { Sprites.color(dots[nameDot(uid)]) }
     func choose(person name: String) { person.selectItem(withTitle: name); refill() } // the self-test's hand
 }
 

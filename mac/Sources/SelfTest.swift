@@ -523,6 +523,7 @@ enum SelfTest {
         let log = RoomLogWindow(me: "me0000000000") { id in id == "ownedroom0000000001" ? lines : [] }
         log.allow(mine); check(log.rows.isEmpty && log.room.isEmpty, "log window: with several rooms it waits to be told which")
         log.allow(mine, "ownedroom0000000001"); check(waitFor { log.rows.count == 2 } && log.names.filter { $0.hasPrefix("민지 (") }.count == 2, "log window: two people called 민지 are told apart")
+        check(RoomLogWindow.nameDot("Xk29fQbbbbVt7Lm01PzR") == 4 && RoomLogWindow.nameDot("me0000000000") == 0, "log window: a person has the same colour as on Windows")
         log.choose(person: "민지 (bbbb)"); check(log.rows.map { $0[2] } == ["스무아흐레"], "log window: one of them alone")
         window(log, "owner-log.png")
         log.go("ownedroom0000000002"); check(log.rows.isEmpty && log.names.isEmpty, "log window: another room keeps nothing of the last one")
