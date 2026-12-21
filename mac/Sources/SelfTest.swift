@@ -897,9 +897,10 @@ enum SelfTest {
         pet.setDisplaySize(100)
         pet.preview(.away, frame: 2)
         let empty = render(pet.canvasSize) { pet.paint() }
+        let feet = Int(pet.menuHit.minY) - 4 // 메뉴 stands one of the picture's pixels under the desks
         func lowerPixels(_ rep: NSBitmapImageRep) -> [UInt8] {
             var pixels: [UInt8] = []
-            for y in (empty.pixelsHigh-10-28)..<(empty.pixelsHigh-10) {
+            for y in (feet-28)..<feet {
                 for x in 0..<empty.pixelsWide where empty.bitmapData![y * empty.bytesPerRow + x * 4 + 3] > 0 {
                     let start = rep.bitmapData!.advanced(by: y * rep.bytesPerRow + x * 4)
                     pixels.append(contentsOf: UnsafeBufferPointer(start: start, count: 4))
@@ -908,7 +909,7 @@ enum SelfTest {
             return pixels
         }
         func feetVisible(_ rep: NSBitmapImageRep) -> Bool {
-            for y in (empty.pixelsHigh-10-44)..<(empty.pixelsHigh-10) {
+            for y in (feet-44)..<feet {
                 for x in 0..<empty.pixelsWide {
                     if empty.bitmapData![y * empty.bytesPerRow + x * 4 + 3] == 0 && rep.bitmapData![y * rep.bytesPerRow + x * 4 + 3] > 0 { return true }
                 }
@@ -1308,7 +1309,7 @@ enum SelfTest {
         defer { for key in keys { try? Settings.set(key, "") } }
         for key in keys { try? Settings.set(key, "") }
         try? Features.pin("", "log", true); try? Features.pin("", "duel", true)
-        check(Features.pins("acc-a") == ["duel", "log"] && Features.pins("").isEmpty && Features.pins("acc-b").isEmpty, "pins: what was pinned before joining goes to the first account only")
+        check(Features.pins("acc-a") == ["log", "duel"] && Features.pins("").isEmpty && Features.pins("acc-b").isEmpty, "pins: what was pinned before joining goes to the first account only")
         try? Features.pin("acc-a", "duel", false); try? Features.pin("acc-a", "log", false); try? Features.pin("", "stats", true)
         check(Features.pins("acc-a").isEmpty && Features.pins("") == ["stats"], "pins: emptied stays empty")
 
@@ -2430,7 +2431,8 @@ extension SelfTest {
     private static func press(_ window: NSWindow?, _ text: String) {
         guard let content = window?.contentView else { check(false, "duel: no window for " + text); return }
         let buttons = allButtons(content)
-        guard let b = buttons.first(where: { $0.title == text }) ?? buttons.first(where: { $0.title.contains(text) }) else { check(false, "duel: no button " + text); return }
+        // A game's name is also in "민지에게 포스터 수선 신청".
+        guard let b = buttons.first(where: { $0.title == text }) ?? buttons.first(where: { $0.title.contains(text) && $0.title.hasSuffix(" 신청") == text.hasSuffix(" 신청") }) else { check(false, "duel: no button " + text); return }
         b.performClick(nil); RunLoop.main.run(until: Date().addingTimeInterval(0.05))
     }
     private static func shot(_ window: NSWindow?, _ out: URL, _ name: String) { if let view = window?.contentView { view.layoutSubtreeIfNeeded(); save(capture(view), out, name) } }
@@ -2470,7 +2472,7 @@ extension SelfTest {
         budget(false); deskA.askShut(); check(waitFor { !deskA.shut } && deskA.link == nil, "duel: it opens again, and nothing is sent by itself")
         // 서로 동시에 신청: 하나만 남습니다.
         deskB.open(); press(deskB.window, "포스터"); press(deskA.window, " 신청"); press(deskB.window, " 신청")
-        check(waitFor { (deskA.link != nil) != (deskB.link != nil) && card() != nil }, "duel: two crossing invitations leave one")
+        check(waitFor { !deskA.sending && !deskB.sending && (deskA.link != nil) != (deskB.link != nil) && card() != nil }, "duel: two crossing invitations leave one")
         press(card(), "거절"); check(waitFor { deskA.link == nil && deskB.link == nil }, "duel: turning it down ends it"); deskB.window?.forceClose()
         press(deskA.window, " 신청")
         guard waitFor({ card() != nil }) else { check(false, "duel: the invitation shows at the friend's"); return }

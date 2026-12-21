@@ -7,16 +7,18 @@ const tools=path.dirname(fileURLToPath(import.meta.url)), root=path.dirname(tool
 fs.mkdirSync(obj,{recursive:true});
 const base=JSON.parse(fs.readFileSync(path.join(root,'firebase-test.json'),'utf8'));
 const files=fs.readdirSync(tools).filter(f=>/rules\.test\.cjs$/.test(f)&&f.includes(process.argv[2]||''));
+// Fetched once first: started together on a fresh machine, one copied the emulator over the file another was already running.
+await (await import('./node_modules/firebase-tools/lib/emulator/downloadableEmulators.js')).default.downloadIfNecessary('database');
 const run=(file,i)=>new Promise(done=>{
   const port=19000+i*10, config=path.join(root,`firebase-test-${port}.json`);
   fs.writeFileSync(config,JSON.stringify({...base,emulators:{...base.emulators,database:{port},hub:{port:port+1},logging:{port:port+2}}}));
   const child=spawn(process.execPath,[path.join(tools,'node_modules/firebase-tools/lib/bin/firebase.js'),'emulators:exec','--only','database',
-    '--project','demo-study-pet','--config',config,`node --test ${file}`],{cwd:tools,windowsHide:true,
+    '--project','demo-study-pet','--config',config,`node --test ${file}`],{cwd:tools,windowsHide:true,timeout:300_000,
     // Java 25 cannot make its socket under a Korean temp path (CLAUDE.md).
     env:{...process.env,NO_UPDATE_NOTIFIER:'1',JAVA_TOOL_OPTIONS:'-Djdk.net.unixdomain.tmpdir=../obj'}});
   let out=''; child.stdout.on('data',d=>out+=d); child.stderr.on('data',d=>out+=d);
   child.on('close',code=>{fs.rmSync(config,{force:true});fs.writeFileSync(path.join(obj,file+'.log'),out);
     const count=k=>out.match(new RegExp('ℹ '+k+' (\\d+)'))?.[1]??'?';
-    console.log(`${code?'FAIL':'PASS'} ${file} pass ${count('pass')} fail ${count('fail')}`); done(code);});
+    console.log(`${code!==0?'FAIL':count('pass')==='0'?'SKIP':'PASS'} ${file} pass ${count('pass')} fail ${count('fail')}`); if(code!==0)console.log(out.slice(-3000)); done(code!==0);});
 });
 const codes=await Promise.all(files.map(run)); process.exitCode=codes.some(Boolean)?1:0;

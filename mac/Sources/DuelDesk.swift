@@ -33,7 +33,8 @@ final class DuelDesk {
     /// 끝난 판: 종목, 내 점수, 상대 점수, 결과(1 이김, 2 짐, 3 비김).
     private(set) var played: [(game: Int, mine: String, theirs: String, result: Int)] = []
     private var card: DuelCard?
-    private var begun = false, ended = false, sending = false
+    private var begun = false, ended = false
+    private(set) var sending = false
     private var clock: Timer?
     static let blocked = "지금은 대결을 신청할 수 없어요"
     static let closed = "무료 사용 한도에 가까워져 새 대결 신청을 잠시 쉬어요"
