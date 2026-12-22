@@ -59,6 +59,7 @@ function translate(lang, duel, golden) {
       }
       if (/\b(let|const) .*:/.test(line) && !/\?/.test(line) && cs) throw Error('옮길 수 없는 줄: ' + raw);
       if (!cs && (/for \((let|var) /.test(line) || /stride\(.*(&&|\|\|)/.test(line))) throw Error('Swift로 옮길 수 없는 반복문(하나씩 늘려야 함): ' + raw);
+      if (!cs && /\} (?!else\b)\w/.test(line)) throw Error('Swift는 } 뒤에 이어 쓸 수 없음(줄을 나누세요): ' + raw);
       if (/^\s*(if|while|for) \(.*[^{};]\s*$/.test(line)) throw Error('중괄호가 필요한 줄: ' + raw);
     }
     line = line.replace(/!==/g, '!=').replace(/===/g, '==').replace(/\.length\b/g, cs ? '.Length' : '.count');

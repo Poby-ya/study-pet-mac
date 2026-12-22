@@ -3466,7 +3466,13 @@ final class DuelGame {
       if (which == 14) { box(9, 2, 30, 26, Self.WHITE, Self.INK); line(12, 8, 24, 20, 2, 0x5c4636); line(24, 20, 36, 10, 2, 0x5c4636); line(12, 8, 22, 18, 4, 0xffe28a); pic(Self.TAPEART, 24, 6, 1, false); }
       if (which == 15) { scarf(0, 12, 4, 1); scarf(1, 32, 4, 1); scarf(2, 22, 16, 2); }
       if (which == 16) { rect(0, 25, 48, 5, Self.WOOD); rect(0, 25, 48, 1, Self.INK); rubber(12, 17, 8, Self.MINE); rubber(34, 12, 8, Self.THEIRS); line(21, 15, 25, 14, 1, Self.INK); line(21, 19, 24, 20, 1, Self.INK); }
-      if (which == 17) { rect(0, 27, 48, 3, Self.DARKWOOD); for i in stride(from: 0, to: 6, by: 1) { if (i != 3) { spine(i * 8, 19, Self.BOOKC[1 + i]); } } spine(24, 3, Self.BOOKC[2]); spine(24, 11, Self.BOOKC[2]); spine(16, 3, Self.BOOKC[2]); spine(8, 11, Self.BOOKC[6]); }
+      if (which == 17) {
+        rect(0, 27, 48, 3, Self.DARKWOOD)
+        for i in stride(from: 0, to: 6, by: 1) {
+          if (i != 3) { spine(i * 8, 19, Self.BOOKC[1 + i]); }
+        }
+        spine(24, 3, Self.BOOKC[2]); spine(24, 11, Self.BOOKC[2]); spine(16, 3, Self.BOOKC[2]); spine(8, 11, Self.BOOKC[6])
+      }
     }
     /** 그림이 두 플랫폼에서 같은지 견주는 값. */
     @discardableResult func inkDigest() -> Int {
