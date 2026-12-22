@@ -83,8 +83,9 @@ const until = async (check, ms, what) => { const end = Date.now() + ms; while (!
 const state = c => JSON.stringify(c.map(k => ({phase: k.p.phase(k.now()), match: k.p.d.loaded, tick: k.p.d.tick, refused: k.refused.slice(-2)})));
 /** 비기면 다른 종목이 이어지므로 거기서 첫 사람이 기권해 검사를 짧게 끝냅니다. */
 const finished = (c, ms) => until(() => { if (c[0].p.d.loaded > 0) c[0].p.d.setQuit(true); return c.every(k => k.p.d.done()); }, ms, () => state(c));
-/** 거절되면 안 되는데 거절된 쓰기. 답이 늦어 같은 것을 다시 보냈거나, 결과가 난 뒤에 도착한 ‘살아 있음’ 신호는 거절되는 것이 맞습니다. */
-const refusals = async c => { const over = await get('owner', `duels/${c[0].id}/final/at`) ?? Infinity; return c.flatMap(k => k.refused.filter(([at, , keys]) => !(keys.length ? keys.every(x => k.keys.get(x) > 1) : at + k.p.base >= over))); };
+/** 거절되면 안 되는데 거절된 쓰기. 답이 늦어 같은 것을 다시 보냈거나, 결과가 난 뒤에 도착한 ‘살아 있음’ 신호이거나,
+    상대가 끊긴 줄 알고 둘이 함께 멈춘 것(하나만 받음)은 거절되는 것이 맞습니다. 입력·비공개 답·결과는 한 번도 거절되면 안 됩니다. */
+const refusals = async c => { const over = await get('owner', `duels/${c[0].id}/final/at`) ?? Infinity; return c.flatMap(k => k.refused.filter(([at, , keys]) => !(keys.length ? keys.every(x => k.keys.get(x) > 1) || keys.some(x => x.endsWith('/by')) : at + k.p.base >= over))); };
 
 async function permissions() {
   const d = await loadDuel();
@@ -195,11 +196,11 @@ async function dodge() {
 async function snack() {
   const b = await begin('gg', 'hh', [9]); const c = await pair(b, 'gg', 'hh', () => ({delay: () => 10 + Math.floor(Math.random() * 60)}));
   // 두 답을 다 받은 뒤의 화면을 틱마다 적어, 양쪽에 있는 틱끼리 견줍니다(늦게 온 답은 그때 다시 셈합니다).
-  const seen = [new Map(), new Map()]; let early = 0;
+  const seen = [new Map(), new Map()], end = []; let early = 0;
   // 내 답을 내기 전에 상대 답을 알게 되는 일이 없어야 합니다(서버가 막는 것은 '권한과 신청'에서 확인).
-  for (const [i, k] of c.entries()) k.each = () => { const d = k.p.d, turn = Math.floor(d.tick / 90) * 2, known = d.answers[turn] && d.answers[turn + 1]; if (d.loaded === 0 && known && k.knew === turn && d.tick % 90 > 70) seen[i].set(d.tick, d.digest()); k.knew = known ? turn : -1; for (let t = 0; t < 6; t++) if (d.answers[t * 2 + 1 - k.p.side] !== 0 && d.answers[t * 2 + k.p.side] === 0) early++; };
+  for (const [i, k] of c.entries()) k.each = () => { const d = k.p.d, turn = Math.floor(d.tick / 90) * 2, known = d.answers[turn] && d.answers[turn + 1]; if (d.loaded === 0 && known && k.knew === turn) seen[i].set(d.tick, d.digest()); if (d.loaded === 0 && d.settledCount > 0) end[i] = d.digest(); k.knew = known ? turn : -1; for (let t = 0; t < 6; t++) if (d.answers[t * 2 + 1 - k.p.side] !== 0 && d.answers[t * 2 + k.p.side] === 0) early++; };
   await finished(c, 60000); const same = [...seen[0]].filter(([t]) => seen[1].has(t)).map(([t, v]) => v === seen[1].get(t) || t + '틱');
-  assert.ok(same.length > 5, `견준 화면 ${same.length} (${seen.map(m => m.size)})`); assert.deepEqual(same.filter(s => s !== true), [], '두 화면이 다름'); assert.equal(early, 0); assert.deepEqual(await refusals(c), []); assert.equal(c[0].p.d.fn[8], c[1].p.d.fn[8]);
+  assert.ok(end[0] !== undefined && end[0] === end[1], '판이 끝났을 때 두 화면이 다름: ' + end); assert.deepEqual(same.filter(s => s !== true), [], '두 화면이 다름'); assert.equal(early, 0); assert.deepEqual(await refusals(c), []); assert.equal(c[0].p.d.fn[8], c[1].p.d.fn[8]);
   c.forEach(k => k.close());
 }
 
