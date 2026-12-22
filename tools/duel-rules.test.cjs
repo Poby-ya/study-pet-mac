@@ -21,7 +21,7 @@ test('1대1 대결', {concurrency: true}, async t => {
   await fetch(url('', 'owner'), {method: 'DELETE', headers: owner});
   // aa의 계정은 두 기기(aa, aaPhone), 나머지는 기기 하나씩입니다. zz는 방 친구가 아닙니다.
   await send('owner', {[`rooms/${room}/approved`]: Object.fromEntries(['aa','bb','cc','dd','ee','ff','gg','hh','ii','jj','kk','ll'].map(w => [w, true])), 'deviceAccounts/aaPhone/account': 'aa'});
-  await Promise.all([t.test('권한과 신청', permissions), t.test('쪽지 피구 한 판: 전송량·지연·제3자', dodge), t.test('매점 눈치싸움: 공개 전에는 읽을 수 없다', snack),
+  await Promise.all([t.test('권한과 신청', permissions), t.test('쪽지 피구 한 판: 전송량·지연·제3자', dodge), t.test('죄수의 딜레마: 공개 전에는 읽을 수 없다', snack),
       t.test('끊김 29초 복귀와 30초 기권', leaving), t.test('둘 다 끊기면 보류', bothGone)]);
 });
 
@@ -36,7 +36,7 @@ async function begin(a, b, order, best = 1, more = {}) {
 }
 /** 한 기기: 스트림 하나와 PATCH. net.delay로 보내기·받기를 늦춥니다. */
 class Device {
-  static async open(who, id, meta, side, net = {}) { const c = new Device(); Object.assign(c, {who, id, net, bytes: 0, sent: 0, writes: 0, keys: new Map(), refused: [], lagSeen: [], up: true}); c.p = await Peer.create(id, meta, side); c.listen(); c.loop(); return c; }
+  static async open(who, id, meta, side, net = {}) { const c = new Device(); Object.assign(c, {who, id, net, bytes: 0, sent: 0, writes: 0, keys: new Map(), refused: [], lagSeen: [], up: true}); c.p = await Peer.create(id, meta, side); c.p.d.SECONDS.forEach((n, g, all) => all[g] = Math.min(n, 33)); /* 실제 시간으로 도는 검사라 한 판을 짧게 */ c.listen(); c.loop(); return c; }
   now() { return Date.now(); } // 에뮬레이터와 같은 PC라 시계 차이가 없습니다.
   async listen() {
     while (!this.closed) {
@@ -115,11 +115,17 @@ async function permissions() {
   const seg = await get('owner', at + 'seg/s0'), origin = Math.max(seg.r0, seg.r1) + 3000, tickNow = () => Math.round((Date.now() - origin) * 3 / 100);
   assert.equal(await send('cc', {[at + 'in/s0/p0/i0']: 200}), false, '아직 오지 않은 때의 입력');
   await wait(origin + 1000 - Date.now());
-  const v = tickNow() + 3 + 1024 * 16;
+  const v = tickNow() + 3 + 4096 * 16;
   assert.ok(await send('cc', {[at + 'in/s0/p0/i0']: v})); assert.ok(await send('cc', {[at + 'in/s0/p0/i0']: v}), '같은 입력이 두 번 도착해도 됨');
-  assert.equal(await send('cc', {[at + 'in/s0/p0/i0']: v + 1024}), false, '보낸 입력 고치기');
+  assert.equal(await send('cc', {[at + 'in/s0/p0/i0']: v + 4096}), false, '보낸 입력 고치기');
   assert.equal(await send('cc', {[at + 'in/s0/p1/i0']: v}), false, '상대 입력 흉내'); assert.equal(await send('ee', {[at + 'in/s0/p0/i1']: v}), false, '제3자 입력');
   assert.equal(await send('aaPhone', {[at + 'in/s0/p0/i1']: v}), false, '다른 기기 입력'); assert.equal(await send('cc', {[at + 'in/s1/p0/i0']: v}), false, '다른 구간 입력');
+  // 2분 경기의 늦은 틱(1024를 넘음)도 받고, 2분을 넘은 틱은 받지 않습니다. 업데이트하지 않은 두 사람(규칙 2)은 1024로 묶어 보냅니다.
+  const since = async (seconds, v) => { await send('owner', {[at + 'seg/s0/r0']: Date.now() - 3000 - seconds * 1000, [at + 'seg/s0/r1']: Date.now() - 3000 - seconds * 1000, [at + 'meta/v']: v}); return seconds * 30; };
+  let t = await since(100, d.RULES); assert.ok(await send('cc', {[at + 'in/s0/p0/i900']: t + 4096 * 16}), '100초째 입력'); assert.equal(await send('cc', {[at + 'in/s0/p0/i901']: t % 1024 + 4096 * 16}), false, '옛 묶음');
+  t = await since(121, d.RULES); assert.equal(await send('cc', {[at + 'in/s0/p0/i902']: t + 4096 * 16}), false, '2분을 넘은 입력');
+  t = await since(20, 2); assert.ok(await send('cc', {[at + 'in/s0/p0/i903']: t + 1024 * 16}), '옛 버전끼리의 입력'); assert.equal(await send('cc', {[at + 'in/s0/p0/i904']: t + 4096 * 16 + 512}), false, '옛 버전의 틀린 시각');
+  await send('owner', {[at + 'seg/s0/r0']: seg.r0, [at + 'seg/s0/r1']: seg.r1, [at + 'meta/v']: d.RULES, ...Object.fromEntries([900, 903].map(i => [at + 'in/s0/p0/i' + i, null]))});
   assert.equal(await send('cc', {[at + 'now']: 1, [at + 'seg/s1/k']: 1, [at + 'seg/s1/tick']: 0}), false, '결과 없이 다음 경기로');
   assert.equal(await send('cc', {[at + 'final']: {w: 1, why: 1, at: NOW, a: 1, b: 0}}), false, '혼자 이겼다고 쓰기'); assert.equal(await send('cc', {[at + 'final']: {w: 1, why: 3, at: NOW, a: 1, b: 0}}), false, '기다리지 않고 기권승');
   assert.equal(await send('cc', {[at + 'final']: {w: 0, why: 4, at: NOW, a: 0, b: 0}}), false, '시작한 뒤 취소');
@@ -198,7 +204,7 @@ async function snack() {
   // 두 답을 다 받은 뒤의 화면을 틱마다 적어, 양쪽에 있는 틱끼리 견줍니다(늦게 온 답은 그때 다시 셈합니다).
   const seen = [new Map(), new Map()], end = []; let early = 0;
   // 내 답을 내기 전에 상대 답을 알게 되는 일이 없어야 합니다(서버가 막는 것은 '권한과 신청'에서 확인).
-  for (const [i, k] of c.entries()) k.each = () => { const d = k.p.d, turn = Math.floor(d.tick / 90) * 2, known = d.answers[turn] && d.answers[turn + 1]; if (d.loaded === 0 && known && k.knew === turn) seen[i].set(d.tick, d.digest()); if (d.loaded === 0 && d.settledCount > 0) end[i] = d.digest(); k.knew = known ? turn : -1; for (let t = 0; t < 6; t++) if (d.answers[t * 2 + 1 - k.p.side] !== 0 && d.answers[t * 2 + k.p.side] === 0) early++; };
+  for (const [i, k] of c.entries()) k.each = () => { const d = k.p.d, turn = Math.max(0, [...Array(20).keys()].filter(i => d.sealTick(i) >= 0 && d.sealTick(i) <= d.tick).length - 1) * 2, known = d.answers[turn] && d.answers[turn + 1]; if (d.loaded === 0 && known && k.knew === turn) seen[i].set(d.tick, d.digest()); if (d.loaded === 0 && d.settledCount > 0) end[i] = d.digest(); k.knew = known ? turn : -1; for (let t = 0; t < 14; t++) if (d.answers[t * 2 + 1 - k.p.side] !== 0 && d.answers[t * 2 + k.p.side] === 0) early++; };
   await finished(c, 60000); const same = [...seen[0]].filter(([t]) => seen[1].has(t)).map(([t, v]) => v === seen[1].get(t) || t + '틱');
   assert.ok(end[0] !== undefined && end[0] === end[1], '판이 끝났을 때 두 화면이 다름: ' + end); assert.deepEqual(same.filter(s => s !== true), [], '두 화면이 다름'); assert.equal(early, 0); assert.deepEqual(await refusals(c), []); assert.equal(c[0].p.d.fn[8], c[1].p.d.fn[8]);
   c.forEach(k => k.close());

@@ -76,6 +76,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     // ---- 화면 바꾸기 -----------------------------------------------------------------------------------------------
     private var canvas: DuelCanvas?
     private var line: NSTextField?, sub: NSTextField?, study: NSTextField?
+    private var primary: ClosureButton?, columns = 4
     private var ready: ClosureButton?, inviteButton: ClosureButton?, leaveButton: ClosureButton?, rehearse: ClosureButton?
     private weak var list: NSScrollView?
     private func go(_ page: Page) {
@@ -86,7 +87,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     private func refill() {
         let kept = at == .setup ? list?.contentView.bounds.origin : nil
         body.subviews.forEach { $0.removeFromSuperview() }
-        canvas = nil; line = nil; sub = nil; study = nil; ready = nil; inviteButton = nil; leaveButton = nil; rehearse = nil; shown = ""
+        canvas = nil; line = nil; sub = nil; study = nil; ready = nil; primary = nil; inviteButton = nil; leaveButton = nil; rehearse = nil; shown = ""
         switch at {
         case .setup, nil: setup()
         case .waiting: waiting()
@@ -115,6 +116,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     }
     private func button(_ text: String, _ kind: PixelKind = .normal, on: Bool = false, _ run: @escaping () -> Void) -> ClosureButton {
         let b = ClosureButton(text, kind: kind, run); b.state = on ? .on : .off
+        if kind == .primary { primary = b } // 엔터로도 누릅니다
         b.setAccessibilityLabel(text.replacingOccurrences(of: "\n", with: " ") + (on ? ", 고름" : ""))
         return b
     }
@@ -182,7 +184,8 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
 
         let scroll = NSScrollView(frame: NSRect(x: 12, y: y, width: wide - 18, height: max(60, bottom - y - 6))), page = FlippedView()
         scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.scrollerStyle = .overlay
-        let room = scroll.frame.width - 14, columns = room >= 560 ? 4 : room >= 400 ? 3 : 2, w = ((room - 6 * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
+        let room = scroll.frame.width - 14; columns = room >= 560 ? 4 : room >= 400 ? 3 : 2
+        let w = ((room - 6 * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
         var i = 0
         for g in 0..<DuelGame.GAMES where group < 0 || g / 4 == group {
             let on = best == 1 ? order[0] == g : mode != 1 && order[slot] == g, round = order.prefix(best).firstIndex(of: g), name = DuelGame.TITLES[g]
@@ -257,7 +260,6 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     }
     private func stage(_ practice: Bool) {
         let view = DuelCanvas(frame: NSRect(x: 0, y: 0, width: wide, height: max(180, high - 96))); view.autoresizingMask = [.width, .height]
-        view.mouse = { [weak self] kind, x, y in if let self, self.playing { self.game?.uiMouse(kind, x, y) } }
         body.addSubview(view); canvas = view
         line = words(" ", 12, high - 88, wide - 24, PixelTheme.font()); sub = words(" ", 12, high - 64, wide - 24)
         var foot: [ClosureButton] = []
@@ -273,7 +275,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         for (i, b) in foot.enumerated() { b.setFrameOrigin(NSPoint(x: i == 0 ? 12 : foot[i - 1].frame.maxX + 6, y: high - 40)); body.addSubview(b) }
         foot.forEach { $0.autoresizingMask = [.minYMargin] } // 뒤집힌 좌표에서 아래에 붙음
         line?.autoresizingMask = [.minYMargin, .width]; sub?.autoresizingMask = [.minYMargin, .width]
-        drawnAt = 0; wasPlaying = false
+        wasPlaying = false
         makeFirstResponder(nil)
     }
     private func quit() {
@@ -288,7 +290,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         case 124: return 2
         case 126: return 4
         case 125: return 8
-        case 49: return 16
+        case 49, 36, 76: return 16 // 스페이스, 엔터
         case 18, 83: return 101
         case 19, 84: return 102
         case 20, 85: return 103
@@ -304,8 +306,17 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         if event.type == .keyDown, event.modifierFlags.intersection([.command, .control, .option]).isEmpty, capturing, Self.code(event.keyCode) > 0 {
             press(event.keyCode, true, again: event.isARepeat); return
         }
+        if event.type == .keyDown, event.modifierFlags.intersection([.command, .control, .option]).isEmpty, !(firstResponder is NSControl), browse(event.keyCode) { return }
         if event.type == .keyUp, held.contains(event.keyCode) { press(event.keyCode, false); return }
         super.sendEvent(event)
+    }
+    /// 경기 밖에서도 키보드로: 엔터는 가장 큰 버튼, 고르는 화면의 방향키는 종목.
+    private func browse(_ key: UInt16) -> Bool {
+        if key == 36 || key == 76 { guard let primary, primary.isEnabled, !primary.isHidden else { return false }; primary.performClick(nil); return true }
+        guard at == .setup, best == 1 || mode != 1, let by = [123: -1, 124: 1, 126: -columns, 125: columns][Int(key)] else { return false }
+        let shown = (0..<DuelGame.GAMES).filter { group < 0 || $0 / 4 == group }, now = shown.firstIndex(of: order[slot]) ?? 0
+        if shown.indices.contains(now + by) { pick(shown[now + by]) }
+        return true
     }
     /// 누르고 있으면 되풀이해 오는 신호는 한 번만 셉니다.
     func press(_ key: UInt16, _ down: Bool, again: Bool = false) {
@@ -315,7 +326,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     private func releaseKeys() { if playing { for k in held { game?.uiKey(Self.code(k), false) } }; held = [] }
     override func cancelOperation(_ sender: Any?) { if at == .scores || at == .practice { solo = nil; follow() } }
 
-    private var drawnAt = 0.0, friendsAt = 0.0, wasPlaying = false, shown = ""
+    private var friendsAt = 0.0, wasPlaying = false, shown = ""
     /// 화면마다(약 15ms) DuelDesk가 부릅니다.
     func frameTick() {
         let now = ProcessInfo.processInfo.systemUptime
@@ -324,11 +335,8 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             // 카운트다운 동안 누르고 있던 방향키는 시작할 때 넣습니다.
             if playing && !wasPlaying { for k in held where Self.code(k) < 16 { g.uiKey(Self.code(k), true) } }
             wasPlaying = playing
-            if now - drawnAt >= 0.03 {
-                drawnAt = now
-                if at == .practice { g.soloScene(soloTime) } else if let link = desk.link { g.scene(link.clock) }
-                canvas.show(g); say(g)
-            }
+            if at == .practice { g.soloScene(soloTime) } else if let link = desk.link { g.scene(link.clock) }
+            canvas.show(g); say(g)
         }
         if at == .waiting, let link = desk.link {
             if link.game.accepted { go(.play) }

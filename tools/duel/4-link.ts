@@ -3,7 +3,7 @@
 // 서버의 duels/<대결>을 그대로 옮겨 담은 뒤, 그 내용만으로 지금 장면과 보낼 것을 정합니다. 그래서 앱을 다시 켜도 이어집니다.
 //   now                      지금 구간 번호 n
 //   seg/s<n>                 구간: k 몇 번째 경기, tick 이어 갈 틱, by 기다린 사람(1/2), at 멈춘 때, r0·r1 준비한 때
-//   in/s<n>/p<사람>/i<번호>   입력: 틱 + 1024 × 값
+//   in/s<n>/p<사람>/i<번호>   입력: 틱 + 4096 × 값
 //   beat/p<사람>              살아 있음: at, seg, tick 여기까지는 입력을 다 보냈음, n 그 구간에서 보낸 입력 수
 //   lock/m<k>/t<차례>/p<사람>  비공개 답을 냈다는 표시. 답은 duelSecrets에 있고 내 답을 낸 뒤에만 읽힙니다
 //   out/m<k>/p<사람>          경기 결과 × 확인값. 둘이 같아야 인정합니다
@@ -145,10 +145,22 @@ function put(kind: int, a: int, b: int, c: int, value: int, at: int): void {
   if (kind === 6 && a < 16) { fn[a] = value; }
   if (kind === 7) { accepted = true; }
 }
+function doubled(list: int[]): int[] {
+  const more = zeros(list.length * 2);
+  for (let i = 0; i < list.length; i++) { more[i] = list[i]; }
+  return more;
+}
 function logInput(segment: int, side: int, seq: int, value: int, at: int): void {
-  if (logCount >= LOGS) { return; }
   for (let i = 0; i < logCount; i++) {
     if (logSeq[i] === seq && logSide[i] === side && logSeg[i] === segment) { return; }
+  }
+  // 2분 경기를 여러 판 하면 처음 잡은 칸을 넘을 수 있습니다. 하나라도 버리면 두 화면이 갈라지므로 늘립니다.
+  if (logCount >= logSeg.length) {
+    logSeg = doubled(logSeg);
+    logSide = doubled(logSide);
+    logSeq = doubled(logSeq);
+    logTick = doubled(logTick);
+    logValue = doubled(logValue);
   }
   logSeg[logCount] = segment;
   logSide[logCount] = side;
@@ -260,10 +272,12 @@ function takeLog(): void {
     }
   }
 }
+/** 지금 틱에서 다음 틱까지 얼마나 왔는지(%). 그림만 매끄럽게 잇습니다. 답을 기다리며 멈춘 동안은 100입니다. */
+function between100(ms: int): int { return tick < duration && s[OVER] === 0 && !waiting() ? max(0, ms) * 3 % 100 : 100; }
 function tickAt(now: int): int {
   const from = startsAt();
   const at = sg[nowSeg * 8 + FTICK];
-  return from === 0 || now <= from ? at : at + div(min(60000, now - from) * 3, 100);
+  return from === 0 || now <= from ? at : at + div(min(130000, now - from) * 3, 100);
 }
 /** 내 신호가 3초 넘게 서버에 닿지 않았는지. */
 function offline(now: int): boolean { return begun() && !done() && heardAt > 0 && now - heardAt > SILENT; }
@@ -494,7 +508,7 @@ function poll(now: int): string {
   return '';
 }
 //#region native
-function join(at: int, value: int): string { return String(at + 1024 * value); }
+function join(at: int, value: int): string { return String(at + 4096 * value); }
 //#endregion
 function addBeat(now: int): void {
   beatAt = now;
@@ -634,6 +648,7 @@ function winText(): string { return '나 ' + str(me === 0 ? winsA : winsB) + ' :
 function scene(now: int): void {
   const what = phase(now);
   if (loaded < 0) { clear(PAPER); return; }
+  part = what === 3 && tick === tickAt(now) ? between100(now - startsAt()) : 100;
   draw(what === 3 || what === 4 ? min(duration, tickAt(now)) : tick);
   if (what === 2) { say(str(clamp(div(startsAt() - now + 999, 1000), 1, 3)), TITLES[game] + ' · ' + GOALS[game]); }
   if (what === 6) { say('연결이 끊겼어요', '상대의 복귀까지 ' + str(clamp(div(sg[nowSeg * 8 + FAT] + WAIT - now + 999, 1000), 0, 30)) + '초'); }
@@ -644,6 +659,7 @@ function scene(now: int): void {
   }
 }
 function soloScene(now: int): void {
+  part = now >= COUNTDOWN && tick === div((now - COUNTDOWN) * 3, 100) ? between100(now - COUNTDOWN) : 100;
   draw(tick);
   if (now < COUNTDOWN) { say(str(clamp(div(COUNTDOWN - now + 999, 1000), 1, 3)), GOALS[game]); }
   if (s[OVER] !== 0) { say(s[OVER] === 3 ? '비겼어요' : s[OVER] === 1 ? '이겼어요!' : '연습 상대가 이겼어요', '연습은 전적에 남지 않아요'); }

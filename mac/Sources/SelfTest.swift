@@ -899,6 +899,7 @@ enum SelfTest {
         pet.rightSeatmate = { PetWindow.Seat(name: "준혁", look: Look.parse("b120310", girl: false), here: true, dozing: false, text: "영어\n공부 시작!") }
         pet.setDisplaySize(100)
         pet.preview(.away, frame: 2)
+        check(pet.menuHit == .zero, "desk menu: no button until the mouse is on my desk"); pet.menuShown = true
         let empty = render(pet.canvasSize) { pet.paint() }
         let feet = Int(pet.menuHit.minY) - 4 // 메뉴 stands one of the picture's pixels under the desks
         func lowerPixels(_ rep: NSBitmapImageRep) -> [UInt8] {
@@ -2396,7 +2397,7 @@ extension SelfTest {
         let g = DuelGame()
         g.petPx = (0..<2040).map { $0 % 3 == 0 ? -1 : $0 * 7919 % 16_777_216 }
         var play: [Int] = [], ink: [Int] = []
-        for game in 0..<DuelGame.GAMES { for seed in 1...4 { play.append(g.rehearse(game, seed, 2000, 0)) } }
+        for game in 0..<DuelGame.GAMES { for seed in 1...4 { play.append(g.rehearse(game, seed, 4000, 0)) } }
         for game in 0..<DuelGame.GAMES { for side in 0..<2 { g.rehearse(game, 9, DuelGame.SECONDS[game] * 12, side); g.draw(g.tick); ink.append(g.inkDigest()) } }
         for (i, value) in play.enumerated() { check(value == DuelGame.golden[i], "duel: \(DuelGame.TITLES[i / 4]) seed \(i % 4 + 1) plays \(value), the source plays \(DuelGame.golden[i])") }
         for (i, value) in ink.enumerated() { check(value == DuelGame.goldenInk[i], "duel: \(DuelGame.TITLES[i / 2]) side \(i % 2) draws \(value), the source draws \(DuelGame.goldenInk[i])") }
@@ -2440,13 +2441,13 @@ extension SelfTest {
         check(AppController.DuelPause.parse(mine.encoded).map { $0.encoded } == mine.encoded && AppController.DuelPause.parse("2|math|12") == nil, "duel timer: kept across a restart, an older line is dropped")
 
         let meta = DuelMeta.parse("x", ["room": "r", "host": "a", "guest": "b", "v": 1, "seed": 5, "best": 5, "order": "0,4,8,12,3", "at": 1] as [String: Any])
-        check(meta.map { DuelMeta.length($0.seconds) } == "2분 15초", "duel: the invitation adds the five games up to 2분 15초")
+        check(meta.map { DuelMeta.length($0.seconds) } == "4분 50초", "duel: the invitation adds the five games up to 4분 50초")
         check(DuelMeta.parse("x", ["room": "r", "host": "a", "guest": "b", "v": 1, "seed": 5, "best": 3, "order": "0,4", "at": 1] as [String: Any]) == nil, "duel: a broken invitation is not read")
         func friend(_ version: String, _ state: String, _ seen: Int64, _ viewing: Int64 = 0, phone: Bool = false) -> Member { var m = Member(); m.version = version; m.state = state; m.updated = seen; m.viewingAt = viewing; m.desktopAt = phone ? 0 : viewing; return m }
         let now: Int64 = 10_000_000
-        check(DuelDesk.able(friend("2.6.0", "studying", now), now, now) && DuelDesk.able(friend("2.7.1", "off", 0, now - 60_000), now, now), "duel: a friend at a desk, or at the screen, can be asked")
+        check(DuelDesk.able(friend("2.7.0", "studying", now), now, now) && DuelDesk.able(friend("2.7.1", "off", 0, now - 60_000), now, now), "duel: a friend at a desk, or at the screen, can be asked")
         check(!DuelDesk.able(friend("2.7.1", "off", 0, now - 60_000, phone: true), now, now), "duel: one who only has the phone open cannot")
-        check(!DuelDesk.able(friend("2.5.0", "studying", now), now, now) && !DuelDesk.able(friend("1.0.0", "studying", now), now, now) && !DuelDesk.able(friend("2.6.0", "off", now), now, now), "duel: not one on an older version, on the phone only, or away")
+        check(!DuelDesk.able(friend("2.6.0", "studying", now), now, now) && !DuelDesk.able(friend("1.0.0", "studying", now), now, now) && !DuelDesk.able(friend("2.7.0", "off", now), now, now), "duel: not one on an older version, on the phone only, or away")
     }
 
     private static func allButtons(_ view: NSView) -> [NSButton] { view.subviews.flatMap { [$0].compactMap { $0 as? NSButton } + allButtons($0) } }

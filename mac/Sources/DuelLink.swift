@@ -31,7 +31,7 @@ final class DuelLink {
     /// 이 버전부터 대결할 수 있습니다. 휴대폰 앱은 이보다 낮은 번호를 씁니다.
     static func able(_ version: String) -> Bool {
         let parts = version.split(separator: ".").map { Int($0) ?? -1 }
-        return parts.count == 3 && !parts.contains(-1) && !parts.lexicographicallyPrecedes([2, 6, 0])
+        return parts.count == 3 && !parts.contains(-1) && !parts.lexicographicallyPrecedes([2, 7, 0])
     }
 
     // 서버 시각: 보낸 뒤 가장 빨리 돌아온 답에 적힌 시각으로 맞춥니다.
@@ -131,7 +131,7 @@ final class DuelLink {
         for part in at.dropFirst() { n.append(DuelGame.FIELDS.firstIndex(of: part) ?? Int(String(part.dropFirst())) ?? 0) }
         while n.count < 3 { n.append(0) }
         var v = (value as? NSNumber)?.int64Value ?? 1, tick = 0
-        if kind == 2 { tick = Int(v % 1024); v /= 1024 } else if v > 1_000_000_000_000 { v -= basis }
+        if kind == 2 { tick = Int(v % 4096); v /= 4096 } else if v > 1_000_000_000_000 { v -= basis }
         guard v >= Int64(Int32.min), v <= Int64(Int32.max) else { return }
         game.put(kind, n[0], n[1], n[2], Int(v), tick)
     }

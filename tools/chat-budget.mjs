@@ -26,7 +26,7 @@ export function decideBudget({ now, usage, limit, observed, previousDays, previo
 // New 1:1 duels. No count per day and no latch: a late or missing sample never closes them by itself, the last one is
 // carried forward with the duels accepted since, and they open again as soon as there is room. The transfer and the
 // connections are two reasons of their own: one that cannot be measured now stays as it last was.
-export const DUEL_BYTES = 250_000; // measured 4-9 KB received per person and match; five matches with ties, twice over
+export const DUEL_BYTES = 1_000_000; // 2-minute games: measured 3-100 KB received per person and match; five of the busiest, for both
 export function decideDuelBudget({ now, limit, usage, observed, perDay, since = 0, running = 0, connections, previous }) {
   const was = previous?.by ?? {}, counted = Number.isFinite(connections);
   const measured = [now, limit, usage, observed, perDay].every(Number.isFinite) && limit > 0 && usage >= 0 && perDay >= 0 && observed <= now;

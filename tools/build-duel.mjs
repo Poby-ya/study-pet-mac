@@ -58,6 +58,7 @@ function translate(lang, duel, golden) {
         line = line.replace(/\bconst (\w+) = (?!zeros\()/g, 'LET $1 = ').replace(/\bconst (?=\w+ = zeros\()/g, 'var ').replace(/\blet (\w+) = /g, 'var $1 = ').replace(/\bLET /g, 'let ');
       }
       if (/\b(let|const) .*:/.test(line) && !/\?/.test(line) && cs) throw Error('옮길 수 없는 줄: ' + raw);
+      if (!cs && /for \((let|var) /.test(line)) throw Error('Swift로 옮길 수 없는 반복문(하나씩 늘려야 함): ' + raw);
       if (/^\s*(if|while|for) \(.*[^{};]\s*$/.test(line)) throw Error('중괄호가 필요한 줄: ' + raw);
     }
     line = line.replace(/!==/g, '!=').replace(/===/g, '==').replace(/\.length\b/g, cs ? '.Length' : '.count');
@@ -76,7 +77,7 @@ internal sealed class DuelGame
     private static string str(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
     private static int[] zeros(int n) => new int[n];
     private static string[] blank(int n) => new string[n];
-    private static string join(int at, int value) => str(at + 1024L * value);
+    private static string join(int at, int value) => str(at + 4096L * value);
     private static string str(long n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
     /// 원본을 Node에서 돌린 값(종목 × 씨앗 4개)과 그림의 값. 자체 검사가 견줍니다.
     public static readonly int[] Golden = { ${golden.play.join(', ')} };
@@ -93,7 +94,7 @@ final class DuelGame {
     private func str(_ n: Int) -> String { String(n) }
     private func zeros(_ n: Int) -> [Int] { [Int](repeating: 0, count: n) }
     private func blank(_ n: Int) -> [String] { [String](repeating: "", count: n) }
-    private func join(_ at: Int, _ value: Int) -> String { String(at + 1024 * value) }
+    private func join(_ at: Int, _ value: Int) -> String { String(at + 4096 * value) }
     /// 원본을 Node에서 돌린 값(종목 × 씨앗 4개)과 그림의 값. 자체 검사가 견줍니다.
     static let golden: [Int] = [${golden.play.join(', ')}]
     static let goldenInk: [Int] = [${golden.ink.join(', ')}]
@@ -107,7 +108,7 @@ ${body.replace(/;(\s*)$/gm, '$1').replace(/;(\s*)(\/\/.*)$/gm, '$1$2')}
 export function goldenOf(d) {
   const play = [], ink = [];
   d.setPets(Array.from({length: 2040}, (_, i) => i % 3 === 0 ? -1 : i * 7919 % 16777216));
-  for (let g = 0; g < d.GAMES; g++) for (let seed = 1; seed <= 4; seed++) play.push(d.rehearse(g, seed, 2000, 0));
+  for (let g = 0; g < d.GAMES; g++) for (let seed = 1; seed <= 4; seed++) play.push(d.rehearse(g, seed, 4000, 0));
   for (let g = 0; g < d.GAMES; g++) for (let side = 0; side < 2; side++) {
     d.rehearse(g, 9, d.SECONDS[g] * 12, side);
     d.draw(d.tick);

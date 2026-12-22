@@ -197,14 +197,18 @@ final class PetWindow: NSPanel {
     private var deskGap: CGFloat { 6 * scale }
     /// Points on the screen for one of the picture's.
     private var zoom: CGFloat = 1
-    // ---- 메뉴 on my desk only: always there, in focus mode and at the smallest size too (Windows: DrawMenuButton) ----
+    // ---- 메뉴 on my desk only, while the mouse is on it: in focus mode and at the smallest size too (Windows: DrawMenuButton) ----
     private(set) var menuHit = NSRect.zero
+    var menuShown = false
+    /// From my desk to the button: on the way there the mouse is still "on my desk".
+    private var menuReach = NSRect.zero
     private var hoveredMenu = false, pressedAt = NSPoint.zero
     var menuClicked: () -> Void = {}
     private var menuHeight: CGFloat { max(20, ceil(18 / zoom)) }
     /// Under the desk's right corner. Where that is off the screen, or over a bubble or an open note, the first free place of:
     /// the left corner, beside my head on the right, then on the left. `edge`: how far down the bubbles under a front-row desk reach.
     private func drawMenuButton(_ edge: CGFloat) {
+        guard menuShown else { menuHit = .zero; return }
         let h = menuHeight, gap = max(2, (h / 5).rounded(.down)), font = NSFont.boldSystemFont(ofSize: h * 0.56)
         let square = gap, icon = square * 2 + max(1, (square / 2).rounded(.down)), w = icon + 3 * gap + ceil(textWidth("메뉴", font))
         let top = baseFloor + CGFloat(myRow) * rowDrop, legs = top + CGFloat(Sprites.height) * scale + scale
@@ -218,6 +222,7 @@ final class PetWindow: NSPanel {
         }
         let box = NSRect(origin: places.first(where: free) ?? places[2], size: NSSize(width: w, height: h)), lit = hoveredMenu
         menuHit = box
+        menuReach = box.union(NSRect(x: myX, y: top + 28 * scale, width: deskWidth, height: 12 * scale))
         stamped(["menu", box.minX, box.minY, h, lit], area: box) {
             let line = scale / 2, inner = NSRect(x: box.minX + line, y: box.minY + line, width: w - 2 * line, height: h - 3 * line) // a lip under it
             PetWindow.ink.setFill(); box.fill()
@@ -1846,8 +1851,9 @@ final class PetWindow: NSPanel {
         let quick = p.flatMap { point in quickHits.firstIndex { $0.contains(point) } } ?? -1
         let cell = quick >= 0 ? hoveredCell : p.map { cellUnder($0) } ?? -1
         let menu = p.map { menuHit.contains($0) } ?? false
-        if button != hoveredNoteButton || cell != hoveredCell || quick != hoveredQuick || menu != hoveredMenu {
-            hoveredMenu = menu; hoveredNoteButton = button; hoveredCell = cell; hoveredQuick = quick; redraw()
+        let shown = p.map { cell == myCell || menuShown && menuReach.contains($0) } ?? false
+        if button != hoveredNoteButton || cell != hoveredCell || quick != hoveredQuick || menu != hoveredMenu || shown != menuShown {
+            hoveredMenu = menu; menuShown = shown; hoveredNoteButton = button; hoveredCell = cell; hoveredQuick = quick; redraw()
         }
         let clickable = menu || p.map { point in
             feedbackHit.contains(point) || (note != nil && noteHit.contains(point)) || bellHit.contains(point) || windowGlass.contains(point)

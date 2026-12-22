@@ -1,129 +1,142 @@
-
 // ---- 이 기기의 조작 -------------------------------------------------------------------------------------------
-// 보낼 입력은 outValue에 쌓입니다. outTurn이 0보다 크면 비공개 선택(차례 + 1)입니다.
+// 모두 키보드로 합니다. 보낼 입력은 outValue에 쌓입니다. outTurn이 0보다 크면 비공개 선택(차례 + 1)입니다.
 let outCount: int = 0;
 let outValue: int[] = [];
 let outTurn: int[] = [];
 let sealedTurns: int = 0;
-let mouseX: int = -1;
-let mouseY: int = -1;
 let myTick: int = 0;
 
 const UMASK: int = 0;
-const UPICK: int = 1; // 고른 바구니·통로
-const UMOP: int = 2;
+const UPICK: int = 1; // 죄수의 딜레마에서 고른 것
+const ULANE: int = 2; // 청소할 구역
 const UCOUNT: int = 3;
 const UHAND: int = 4; // 들고 있는 문구 + 1
-const UDRAG: int = 5;
-const UX0: int = 6;
-const UY0: int = 7;
-const UAIM: int = 8;
+const UCURSOR: int = 5; // 기억력: 0~11 칸, 12~19 필통, 20 제출
+const USENT: int = 6; // 제출함
+const UUSED: int = 7; // 제출하기까지 걸린 틱
+const UHELD: int = 8; // 방향키 넷을 누르고 있는 틱
+const UANGLE: int = 12;
+const UPOWER: int = 13;
+const UBACK: int = 14; // 필통에서 돌아갈 칸
 const UPLACE: int = 16; // 문구를 놓은 칸 + 1
+const UPUT: int = 24; // 구역마다 보낼 펫
+const SUBMIT: int = 20;
 
 function uiStart(): void {
   outCount = 0;
   outValue = zeros(64);
   outTurn = zeros(64);
   sealedTurns = 0;
-  mouseX = -1;
-  mouseY = -1;
   myTick = -1;
   u = zeros(64);
+  u[UANGLE] = 45;
+  u[UPOWER] = 65;
+  u[UHAND] = 1;
+  for (let i = 0; i < 3; i++) { u[UPUT + i] = 2; }
 }
 function emit(value: int, turn: int): void {
   if (outCount < 64) { outValue[outCount] = value; outTurn[outCount] = turn; outCount += 1; }
 }
-/** 만화책 단속에서 지금 내 역할: 0 독자, 1 단속자. 누르는 순간의 시각으로 정합니다. */
-function comicSide(): int { return on((myTick >= 450) === (me === 0)); }
 /** 방향키와 스페이스는 1·2·4·8·16, 숫자 1·2·3은 101·102·103입니다. */
 function uiKey(code: int, down: boolean): void {
+  if (code > 100) {
+    if (down && game === 9 && code < 103) { u[UPICK] = code - 100; }
+    return;
+  }
   let key = code;
   if (me === 1 && (MIRROR[game] === 1 || game === 0)) { key = code === LEFT ? RIGHT : code === RIGHT ? LEFT : code; }
-  if (key < 100) {
-    const mask = down ? u[UMASK] | key : u[UMASK] & (31 - key);
-    if (mask === u[UMASK]) { return; }
-    u[UMASK] = mask;
-    if (game < 9) { emit(mask, 0); }
-    if (game === 10) {
-      if (comicSide() === 0) { emit(mask, 0); } else if (down && key === SPACE) { emit(100, 0); } else if (down && key === DOWN) { emit(101, 0); }
+  const mask = down ? u[UMASK] | key : u[UMASK] & (31 - key);
+  if (mask === u[UMASK]) { return; }
+  u[UMASK] = mask;
+  if (OPENLY[game] === 1) { emit(mask, 0); } else if (down && key === SPACE) { uiPress(); } else if (down) { uiMove(key); }
+}
+/** 방향키를 누르고 있으면 0.3초 뒤부터 되풀이하고, 오래 누를수록 빨라집니다. */
+function uiRepeat(): void {
+  for (let k = 0; k < 4; k++) {
+    const key = 1 << k;
+    if ((u[UMASK] & key) !== 0) {
+      u[UHELD + k] += 1;
+      if (u[UHELD + k] > 8 && (u[UHELD + k] > 30 || u[UHELD + k] % 3 === 0)) { uiMove(key); }
+    } else {
+      u[UHELD + k] = 0;
     }
   }
-  if (!down) { return; }
-  if (game === 9 || game === 11) {
-    if (code > 100 && code < 104) { u[UPICK] = code - 100; }
-    if (game === 11 && key === SPACE) { uiMop(); }
+}
+function uiMove(key: int): void {
+  if (game === 9 && (key === LEFT || key === RIGHT)) { u[UPICK] = key === LEFT ? 1 : 2; }
+  if (game === 11) {
+    if (key === UP) { u[ULANE] = max(0, u[ULANE] - 1); }
+    if (key === DOWN) { u[ULANE] = min(2, u[ULANE] + 1); }
+    if (key === LEFT) { u[UPUT + u[ULANE]] = max(0, u[UPUT + u[ULANE]] - 1); }
+    if (key === RIGHT && u[UPUT] + u[UPUT + 1] + u[UPUT + 2] < CREW) { u[UPUT + u[ULANE]] += 1; }
   }
-  if (game === 15) {
+  if (game === 12) { memoryMove(key); }
+  if (game === 13) {
+    if (key === UP) { u[UANGLE] = min(65, u[UANGLE] + 1); }
+    if (key === DOWN) { u[UANGLE] = max(20, u[UANGLE] - 1); }
+    if (key === RIGHT) { u[UPOWER] = min(100, u[UPOWER] + 1); }
+    if (key === LEFT) { u[UPOWER] = max(30, u[UPOWER] - 1); }
+  }
+  if (game === 15 && u[USENT] === 0) {
     if (key === UP) { u[UCOUNT] = min(30, u[UCOUNT] + 1); }
     if (key === DOWN) { u[UCOUNT] = max(0, u[UCOUNT] - 1); }
   }
 }
-function uiMop(): void { u[UMOP] = s[MOP + me] > 0 ? 1 - u[UMOP] : 0; }
-/** kind: 0 누름, 1 움직임, 2 뗌, 3 우클릭. 좌표는 320 × 180 칸입니다. */
-function uiMouse(kind: int, x: int, y: int): void {
-  mouseX = x;
-  mouseY = y;
-  if (kind === 0 && game === 9) {
-    for (let i = 0; i < 3; i++) {
-      if (x >= 43 + i * 82 && x < 113 + i * 82 && y >= 58 && y < 134) { u[UPICK] = i + 1; }
-    }
-  }
-  if (kind === 0 && game === 11) {
-    for (let i = 0; i < 3; i++) {
-      if (y >= 28 + i * 40 && y < 66 + i * 40) { u[UPICK] = i + 1; }
-    }
-    if (y >= 152 && x >= 112 && x < 208) { uiMop(); }
-  }
-  if (game === 10 && comicSide() === 1) {
-    if (kind === 0) { emit(x >= 222 && y >= 152 ? 101 : 100, 0); }
-    if (kind === 3) { emit(101, 0); }
-  }
-  if (game === 12 && kind === 0 && myTick >= VIEW) { memoryClick(x, y); }
-  if (game === 13) {
-    if (kind === 0) { u[UDRAG] = 1; u[UX0] = x; u[UY0] = y; }
-    if (kind === 2 && u[UDRAG] === 1) { u[UDRAG] = 0; u[UAIM] = planeAim(x, y); }
-  }
-  if (game === 14) {
-    if (kind === 0 && x >= 16 && x < 144 && y >= 34 && y < 162) { u[UDRAG] = 1; u[UX0] = x - 16; u[UY0] = y - 34; }
-    if (kind === 2 && u[UDRAG] === 1) {
-      u[UDRAG] = 0;
-      const end = posterEnd(x, y);
-      if (end !== u[UX0] + u[UY0] * 128) { emit(u[UX0] + u[UY0] * 128 + end * 16384, 0); }
-    }
-  }
+function uiPress(): void {
+  if (game === 12) { memoryPress(); }
+  if (game === 15 && u[USENT] === 0 && myTick % ROLL >= ASK && myTick % ROLL < CALL) { u[USENT] = 1; u[UUSED] = myTick % ROLL - ASK; }
 }
-/** 끈 만큼이 힘입니다. 위로 끌수록 높이, 오른쪽으로 끌수록 멀리 갑니다. */
-function planeAim(x: int, y: int): int { return clamp(x - u[UX0], 0, 120) + clamp(u[UY0] - y, 0, 120) * 128; }
-/** 남은 길이를 넘지 않게 테이프 끝을 당깁니다. x + y × 128. */
-function posterEnd(x: int, y: int): int {
-  let ex = clamp(x - 16, 0, 127);
-  let ey = clamp(y - 34, 0, 127);
-  const dx = ex - u[UX0];
-  const dy = ey - u[UY0];
-  const length = isqrt(dx * dx + dy * dy) + 1;
-  if (length > s[TAPE + me]) {
-    ex = u[UX0] + div(dx * s[TAPE + me], length);
-    ey = u[UY0] + div(dy * s[TAPE + me], length);
+function memoryMove(key: int): void {
+  if (myTick < VIEW || u[USENT] > 0) { return; }
+  const c = u[UCURSOR];
+  let to = c;
+  if (c < SPOTS) {
+    if (key === LEFT && c % 6 > 0) { to = c - 1; }
+    if (key === RIGHT && c % 6 < 5) { to = c + 1; }
+    if (key === UP && c >= 6) { to = c - 6; }
+    if (key === DOWN) { to = c < 6 ? c + 6 : SPOTS + div(c % 6 * 7, 5); }
+    u[UBACK] = to < SPOTS ? to : c;
+  } else if (c < SUBMIT) {
+    if (key === LEFT) { to = max(SPOTS, c - 1); }
+    if (key === RIGHT) { to = min(SUBMIT - 1, c + 1); }
+    if (key === UP) { to = u[UBACK]; }
+    if (key === DOWN) { to = SUBMIT; }
+  } else if (key === UP) {
+    to = memoryFree() > 0 ? SPOTS + memoryFree() - 1 : u[UBACK];
   }
-  return ex + ey * 128;
+  u[UCURSOR] = to;
 }
-function memoryCellX(k: int): int { return 46 + k % 5 * 46; }
-function memoryCellY(k: int): int { return 40 + div(k, 5) * 46; }
-function memoryClick(x: int, y: int): void {
-  if (sealedTurns > 0) { return; }
+/** 아직 놓지 않은 첫 문구 + 1, 다 놓았으면 0. */
+function memoryFree(): int {
   for (let i = 0; i < THINGS; i++) {
-    if (y >= 144 && y < 174 && x >= 24 + i * 34 && x < 56 + i * 34 && u[UPLACE + i] === 0) { u[UHAND] = i + 1; return; }
+    if (u[UPLACE + i] === 0) { return i + 1; }
   }
-  for (let k = 0; k < 10; k++) {
-    if (x >= memoryCellX(k) && x < memoryCellX(k) + 44 && y >= memoryCellY(k) && y < memoryCellY(k) + 44) {
-      let there = 0;
-      for (let i = 0; i < THINGS; i++) {
-        if (u[UPLACE + i] === k + 1) { there = i + 1; }
-      }
-      if (there > 0) { u[UPLACE + there - 1] = 0; }
-      if (u[UHAND] > 0) { u[UPLACE + u[UHAND] - 1] = k + 1; u[UHAND] = 0; } else if (there > 0) { u[UHAND] = there; }
-      return;
-    }
+  return 0;
+}
+/** 그 칸에 놓은 문구 + 1. */
+function memoryAt(cell: int): int {
+  for (let i = 0; i < THINGS; i++) {
+    if (u[UPLACE + i] === cell + 1) { return i + 1; }
+  }
+  return 0;
+}
+function memoryPress(): void {
+  const c = u[UCURSOR];
+  if (myTick < VIEW || u[USENT] > 0) { return; }
+  if (c === SUBMIT) { u[USENT] = 1; emit(100, 0); return; }
+  if (c >= SPOTS) {
+    // 필통에서 고른 문구를 들고 놓던 자리로 돌아갑니다.
+    if (u[UPLACE + c - SPOTS] === 0) { u[UHAND] = c - SPOTS + 1; u[UCURSOR] = u[UBACK]; }
+    return;
+  }
+  const there = memoryAt(c);
+  if (there > 0) { u[UPLACE + there - 1] = 0; }
+  if (u[UHAND] > 0) {
+    u[UPLACE + u[UHAND] - 1] = c + 1;
+    u[UHAND] = there > 0 ? there : memoryFree();
+    if (u[UHAND] === 0) { u[UCURSOR] = SUBMIT; }
+  } else {
+    u[UHAND] = there;
   }
 }
 /** 화면을 그릴 때마다 부릅니다. now는 공통 시계의 틱입니다. 마감이 되면 고른 답을 비공개로 냅니다. */
@@ -131,30 +144,27 @@ function uiTick(now: int): void {
   const before = myTick;
   if (now <= before) { return; }
   myTick = now;
-  // 역할이 바뀌는 순간 누르고 있던 키는 놓은 것으로 칩니다.
-  if (game === 10 && before < 450 && now >= 450) { u[UMASK] = 0; emit(0, 0); }
+  for (let i = max(before, now - 6); i < now; i++) { uiRepeat(); }
   if (game === 15 && now < duration) {
-    if (before < 0 || div(before, 240) !== div(now, 240)) { u[UCOUNT] = s[FIRST + div(now, 240)]; }
+    if (before < 0 || div(before, ROLL) !== div(now, ROLL)) { u[UCOUNT] = s[FIRST + div(now, ROLL)]; }
   }
   let due = sealTick(sealedTurns);
   while (due >= 0 && now >= due) {
     emit(uiAnswer(), sealedTurns + 1);
     sealedTurns += 1;
     u[UPICK] = 0;
-    u[UMOP] = 0;
-    u[UAIM] = 0;
-    u[UDRAG] = 0;
+    if (game === 15) { u[USENT] = 0; }
     due = sealTick(sealedTurns);
   }
 }
 function uiAnswer(): int {
   if (game === 9) { return u[UPICK]; }
-  if (game === 11) { return u[UPICK] + (u[UPICK] > 0 ? u[UMOP] * 4 : 0); }
-  if (game === 13) { return u[UDRAG] === 1 ? planeAim(mouseX, mouseY) : u[UAIM]; }
-  if (game === 15) { return u[UCOUNT]; }
+  if (game === 11) { return u[UPUT] + u[UPUT + 1] * 7 + u[UPUT + 2] * 49; }
+  if (game === 13) { return u[UANGLE] + u[UPOWER] * 128; }
+  if (game === 15) { return u[UCOUNT] + (u[USENT] > 0 ? u[UUSED] : CALL - ASK) * 64; }
   if (game === 12) {
     let answer = 0;
-    for (let i = 0; i < THINGS; i++) { answer = answer * 11 + u[UPLACE + THINGS - 1 - i]; }
+    for (let i = 0; i < THINGS; i++) { answer = answer * 13 + u[UPLACE + THINGS - 1 - i]; }
     return answer;
   }
   return 0;
@@ -164,10 +174,9 @@ function uiResume(now: int, turns: int): void {
   myTick = now;
   sealedTurns = turns;
   outCount = 0;
-  u[UDRAG] = 0;
   u[UMASK] = 0;
-  if (game === 15 && now < duration) { u[UCOUNT] = s[FIRST + div(max(0, now), 240)]; }
-  if (game < 9 || game === 10) { emit(0, 0); }
+  if (game === 15 && now < duration) { u[UCOUNT] = s[FIRST + div(max(0, now), ROLL)]; }
+  if (OPENLY[game] === 1) { emit(0, 0); }
 }
 
 // ---- 연습 상대이자 검사용 무작위 조작 -------------------------------------------------------------------------
@@ -180,28 +189,24 @@ function botRnd(n: int): int {
 }
 /** 연습 상대가 이 틱에 낼 입력. 낼 것이 없으면 -1입니다. */
 function botInput(side: int, at: int): int {
-  if (game === 14) { return at % 40 === 20 ? botTape() : -1; }
-  if (sealTick(0) >= 0) { return -1; }
-  if (game === 10 && on(at >= 450) !== side) { return botRnd(90) === 0 ? 100 + div(botRnd(4), 3) : -1; }
-  if (botRnd(9) !== 0) { return -1; }
+  if (game === 12) { return at === VIEW + 501 + side * 39 ? 100 : -1; }
+  if (OPENLY[game] === 0 || botRnd(9) !== 0) { return -1; }
   const next = botRnd(32);
   if (next === botMask) { return -1; }
   botMask = next;
   return next;
 }
-function botTape(): int {
-  const i = botRnd(80);
-  const a = TEAR + i * 2;
-  const b = TEAR + (i + 12 + botRnd(8)) * 2;
-  return s[a] + s[a + 1] * 128 + s[b] * 16384 + s[b + 1] * 2097152;
-}
 function botSeal(turn: int): int {
-  if (game === 9) { return 1 + botRnd(3); }
-  if (game === 11) { return 1 + botRnd(3) + (botRnd(5) === 0 ? 4 : 0); }
-  if (game === 13) { return 60 + botRnd(40) + (70 + botRnd(40)) * 128; }
-  if (game === 15) { return max(0, s[RIGHTS + turn] + botRnd(5) - 2); }
+  if (game === 9) { return 1 + botRnd(2); }
+  if (game === 11) {
+    const a = botRnd(CREW + 1);
+    const b = botRnd(CREW + 1 - a);
+    return a + b * 7 + (CREW - a - b) * 49;
+  }
+  if (game === 13) { return 35 + botRnd(20) + (60 + botRnd(30)) * 128; }
+  if (game === 15) { return max(0, s[RIGHTS + turn] + botRnd(5) - 2) + botRnd(CALL - ASK) * 64; }
   let answer = 0;
-  for (let i = 0; i < THINGS; i++) { answer = answer * 11 + (botRnd(2) === 0 ? s[SPOT + THINGS - 1 - i] + 1 : 0); }
+  for (let i = 0; i < THINGS; i++) { answer = answer * 13 + (botRnd(2) === 0 ? s[SPOT + THINGS - 1 - i] + 1 : 0); }
   return answer;
 }
 /** 씨앗 하나로 두 사람을 무작위로 움직여 끝까지 돌린 결과. 두 플랫폼의 계산이 같은지 견줍니다. */

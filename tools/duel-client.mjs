@@ -21,7 +21,7 @@ export class Peer {
     const kind = this.d.KINDS.indexOf(at[0]); if (kind < 0) return;
     const n = at.slice(1).map(p => { const f = this.d.FIELDS.indexOf(p); return f >= 0 ? f : +p.slice(1) || 0; });
     let v = typeof value === 'number' ? value : 1, tick = 0;
-    if (kind === 2) { tick = v % 1024; v = Math.floor(v / 1024); } else if (v > 1e12) v -= this.base;
+    if (kind === 2) { tick = v % 4096; v = Math.floor(v / 4096); } else if (v > 1e12) v -= this.base;
     this.d.put(kind, n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, v, tick);
   }
   /** 한 화면. 보낼 JSON이 있으면 [번호, 글]을 돌려줍니다. */
@@ -36,7 +36,7 @@ export function fidget(p, now, seed) {
   if (d.phase(now - p.base) !== 3) return;
   p.rand ??= seed * 7919 + p.side * 31 + 5;
   const r = n => (p.rand = p.rand * 48271 % 2147483647) % n;
-  if (d.sealTick(0) >= 0) { d.u[d.UPICK] = 1 + r(3); d.u[d.UAIM] = 60 + r(40) + (60 + r(50)) * 128; if (r(9) === 0) d.u[d.UPLACE + r(8)] = 1 + r(10); if (r(9) === 0) d.u[d.UMOP] = r(2); return; }
+  if (d.sealTick(0) >= 0) { const key = [d.LEFT, d.RIGHT, d.UP, d.DOWN, d.SPACE][r(5)]; d.uiKey(key, true); d.uiKey(key, false); return; }
   if (r(6)) return;
   d.botSeedSet(1 + r(1e9));
   const v = d.botInput(p.side, d.tick);

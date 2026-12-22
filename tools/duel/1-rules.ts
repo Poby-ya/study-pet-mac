@@ -11,7 +11,7 @@ function div(a: int, b: int): int { return Math.trunc(a / b); }
 function str(n: int): string { return String(n); }
 function zeros(n: int): int[] { return new Array(n).fill(0); }
 const PALETTE: Record<string, int> = { k: 0x4a3426, w: 0xfffdf5, p: 0xf6ebd3, y: 0xffd34d, o: 0xe8913a, r: 0xd9534f, b: 0x4a7fb5, g: 0x5a9a5f, l: 0xcfd3d6,
-  d: 0x7d8489, n: 0xa8744a, m: 0xc99668, c: 0xf4a6b0, t: 0x2f5d50, e: 0xa9d3ee, s: 0xeadfcb, v: 0x9a7cc0, q: 0x3a6f5f };
+  d: 0x7d8489, n: 0xa8744a, m: 0xc99668, c: 0xf4a6b0, t: 0x2f5d50, e: 0xa9d3ee, s: 0xeadfcb, v: 0x9a7cc0, q: 0x3a6f5f, f: 0xf8d3b0, h: 0x5b3a2a, H: 0x7a5240, i: 0x5b6bb0, j: 0x46548f };
 function art(...rows: string[]): int[] { return [rows[0].length, rows.length, ...rows.flatMap(r => [...r].map(c => c === '.' ? -1 : PALETTE[c]))]; }
 //#endregion
 
@@ -20,14 +20,15 @@ const W: int = 320;
 const H: int = 180;
 const GAMES: int = 16;
 /** 규칙이 바뀌면 올립니다. 규칙 버전이 다른 두 기기는 대결을 시작하지 않습니다. */
-const RULES: int = 2;
+const RULES: int = 3;
 
 // ---- 종목표 ---------------------------------------------------------------------------------------------------
-const TITLES: string[] = ['쪽지 피구', '종이공 배구', '전자석 줄다리기', '왕관 뺏기', '장애물 경주', '분필 꼬리잡기', '사라지는 책갈피', '문구 낚시', '땅따먹기', '매점 눈치싸움', '만화책 단속', '청소 당번', '기억력 대결', '종이비행기 착륙', '포스터 수선', '펫 출석 체크'];
-const SECONDS: int[] = [25, 25, 20, 30, 30, 25, 30, 30, 30, 18, 30, 30, 20, 24, 15, 24];
+const TITLES: string[] = ['쪽지 피구', '종이공 배구', '전자석 줄다리기', '왕관 뺏기', '장애물 경주', '분필 꼬리잡기', '사라지는 책갈피', '문구 낚시', '땅따먹기', '죄수의 딜레마', '몰래 만화책', '청소 당번', '기억력 대결', '종이비행기 착륙', '포스터 수선', '펫 출석 체크'];
+/** 제한 시간(초). 한 경기는 길어도 2분입니다. */
+const SECONDS: int[] = [60, 90, 45, 45, 75, 90, 75, 60, 60, 105, 60, 66, 50, 58, 60, 80];
 const GROUPS: string[] = ['맞대결', '순발력', '심리전', '집중력'];
-const GOALS: string[] = ['먼저 3번 맞히면 승리', '먼저 3점을 내면 승리', '필통을 내 선까지 끌어오면 승리', '왕관을 더 오래 쓰면 승리', '먼저 완주하면 승리', '먼저 3점을 내면 승리', '실수가 적으면 승리', '문구 점수가 높으면 승리', '칸을 더 많이 차지하면 승리', '간식을 더 모으면 승리', '더 많이 읽으면 승리', '통로 두 곳을 먼저 치우면 승리', '제자리를 더 많이 찾으면 승리', '표적에 더 가까우면 승리', '더 꼼꼼히 고치면 승리', '센 수의 오차가 적으면 승리'];
-const CONTROLS: string[] = ['← → 이동 · 스페이스 던지기 (닿기 직전엔 받아치기)', '← → 이동 · 스페이스 짧게 넘기기, 길게 강타 (↓와 함께 떼면 짧은 공)', '스페이스를 눌러 당기고, 뜨거워지면 떼서 식히기', '방향키 이동 · 스페이스 돌진해서 왕관 뺏기', '↑ 필통 뛰어넘기 · ↓ 자 아래로 미끄러지기', '← → 방향 전환 · 스페이스 지우개 (한 번)', '← → 이동 · ↓ 아래로 내려가기 (금 간 발판은 접혀요)', '스페이스로 자석 내리기 · 클립 1점, 금색 집게 3점', '방향키로 선을 그어 내 땅으로 돌아오기', '1 · 2 · 3 바구니 고르기 (겹치면 둘 다 빈손)', '읽을 땐 스페이스 유지 · 단속할 땐 클릭 (우클릭은 속임수)', '1 · 2 · 3 통로 고르기 · 스페이스 대걸레 (한 번)', '문구를 누르고, 원래 있던 칸을 누르기', '끌어서 방향과 힘 정하기 (바람을 보세요)', '찢어진 선을 따라 테이프 끌어 붙이기 (글자는 피하기)', '우리 반이 들어오면 ↑ · 나가면 ↓'];
+const GOALS: string[] = ['먼저 5번 맞히면 승리', '먼저 5점을 내면 승리', '필통을 내 선까지 끌어오면 승리', '왕관을 더 오래 쓰면 승리', '먼저 완주하면 승리', '먼저 3점을 내면 승리', '먼저 다섯 번 놓치면 패배', '문구 점수가 높으면 승리', '칸을 더 많이 차지하면 승리', '형량이 적으면 승리 (같으면 전과가 적은 쪽)', '선생님 몰래 더 많이 읽으면 승리', '먼지를 더 많이 치우면 승리', '제자리를 더 많이 찾으면 승리 (같으면 먼저 낸 쪽)', '표적에 더 가까우면 승리', '더 꼼꼼히 고치면 승리', '오차가 적으면 승리 (같으면 먼저 낸 쪽)'];
+const CONTROLS: string[] = ['← → 이동 · 스페이스 던지기 (닿기 직전엔 받아치기)', '← → 이동 · 스페이스 짧게 넘기기, 길게 강타 (↓와 함께 떼면 짧은 공)', '스페이스를 눌러 당기고, 뜨거워지면 떼서 식히기', '방향키 이동 · 스페이스 돌진해서 왕관 뺏기', '↑ 뛰기 (책탑은 두 번) · ↓ 미끄러지기 · 게이지가 차면 스페이스 질주', '방향키 네 개로 꺾기 (선과 벽에 닿으면 상대 점수)', '← → 이동 · ↓ 금 간 책갈피에서 내려가기 (파란 것은 옆으로만 · 압정 조심)', '스페이스로 자석 내리기 · 클립 1 · 금색 집게 3 · 물고기 5 · 압정 -2', '방향키로 선을 그어 내 땅으로 돌아오기', '← 침묵 · → 자백 (벽 너머로 먼저 말하고, 진짜는 몰래 고르기)', '스페이스를 누르는 동안 읽기 · 분필이 멈추면 얼른 떼기', '↑ ↓ 구역 고르기 · → 펫 보내기 · ← 불러오기', '방향키 이동 · 스페이스 놓기와 집기 · 다 놓으면 이렇게 제출하기', '↑ ↓ 각도 · ← → 힘 (바람과 움직이는 표적을 보세요)', '방향키로 조금씩 움직이기 · 스페이스를 누르는 동안 붙이기 (글자는 피하기)', '우리 반이 들어오면 ↑ · 나가면 ↓ · 스페이스로 제출'];
 
 function seconds(which: int): int { return SECONDS[which]; }
 function category(which: int): int { return div(which, 4); }
@@ -52,7 +53,9 @@ const UP: int = 4;
 const DOWN: int = 8;
 const SPACE: int = 16;
 /** 두 사람이 마주 보는 종목은 둘째 사람 화면을 좌우로 뒤집어 누구나 왼쪽에서 겨룹니다. 피구는 위아래로 봅니다. */
-const MIRROR: int[] = [0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0];
+const MIRROR: int[] = [0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0];
+/** 누르는 대로 상대에게 보내는 종목. 나머지는 고른 답만 마감 때 비공개로 냅니다. */
+const OPENLY: int[] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0];
 
 function rnd(n: int): int {
   let x = s[RNG];
@@ -83,14 +86,17 @@ function isqrt(n: int): int {
 }
 
 // ---- 입력 기록 ------------------------------------------------------------------------------------------------
-// 입력은 틱 번호와 함께 남기고, 늦게 온 입력이 있으면 처음부터 다시 계산합니다(한 경기 900틱이라 충분히 빠릅니다).
-const INPUTS: int = 1500;
+// 입력은 틱 번호와 함께 남기고, 늦게 온 입력이 있으면 처음부터 다시 계산합니다(한 경기는 길어도 3600틱).
+const INPUTS: int = 3601; // 한 틱에 하나씩만 남으므로 쉬지 않고 눌러도 넘치지 않습니다
 let inTick: int[] = [];
 let inValue: int[] = [];
 let inCount: int[] = [];
 let sealValue: int[] = [];
 let feedFrom: int[] = [];
 let stale: boolean = false;
+// 그림이 한 틱 사이를 매끄럽게 잇도록 남겨 두는 바로 앞 틱의 상태. 승부에는 쓰지 않습니다.
+const KEPTBACK: int = 128;
+let was: int[] = [];
 
 function start(which: int, seed: int, side: int): void {
   game = which;
@@ -110,6 +116,7 @@ function reset(): void {
   feedFrom = zeros(2);
   s = zeros(STATE[game]);
   s[RNG] = startSeed;
+  was = zeros(KEPTBACK);
   for (let i = 0; i < 5; i++) { rnd(2); }
   if (game === 0) { dodgeStart(); }
   if (game === 1) { volleyStart(); }
@@ -119,8 +126,9 @@ function reset(): void {
   if (game === 6) { pageStart(); }
   if (game === 7) { fishStart(); }
   if (game === 8) { landStart(); }
-  if (game === 9) { snackStart(); }
-  if (game === 11) { s[MOP] = 1; s[MOP + 1] = 1; }
+  if (game === 9) { jailStart(); }
+  if (game === 10) { comicStart(); }
+  if (game === 11) { cleanStart(); }
   if (game === 12) { memoryStart(); }
   if (game === 13) { planeStart(); }
   if (game === 14) { posterStart(); }
@@ -151,17 +159,18 @@ function unseal(side: int, turn: int, value: int): void { sealValue[turn * 2 + s
 function hasSeal(side: int, turn: int): boolean { return sealValue[turn * 2 + side] !== 0; }
 /** 비공개 선택을 마감하는 틱. 그런 차례가 없으면 -1입니다. */
 function sealTick(turn: int): int {
-  if (game === 9 && turn < 6) { return turn * 90 + 66; }
-  if (game === 11 && turn < 15) { return turn * 60 + 42; }
-  if (game === 12 && turn < 1) { return 585; }
-  if (game === 13 && turn < 3) { return turn * 240 + 150; }
-  if (game === 15 && turn < 3) { return turn * 240 + 216; }
+  if (game === 9 && turn < DEALS * 2) { return div(turn, 2) * DEAL + (turn % 2 === 0 ? TALK : CHOOSE); }
+  if (game === 11 && turn < SHIFTS) { return turn * SHIFT + SEND; }
+  if (game === 12 && turn < 1) { return s[DUE]; }
+  if (game === 13 && turn < THROWS) { return turn * FLIGHTS + THROW; }
+  if (game === 15 && turn < ROLLS) { return turn * ROLL + CALL; }
   return -1;
 }
 function sealTurn(): int {
-  if (game === 9) { return div(tick, 90); }
-  if (game === 11) { return div(tick, 60); }
-  if (game === 13 || game === 15) { return div(tick, 240); }
+  if (game === 9) { return div(tick, DEAL) * 2 + on(tick % DEAL > TALK); }
+  if (game === 11) { return div(tick, SHIFT); }
+  if (game === 13) { return div(tick, FLIGHTS); }
+  if (game === 15) { return div(tick, ROLL); }
   return 0;
 }
 /** 지금 틱이 공개를 기다리는 자리인지. */
@@ -186,11 +195,12 @@ function rewind(target: int): void {
   while (tick < target && s[OVER] === 0 && !waiting()) { step(); }
 }
 function step(): void {
+  for (let i = 0; i < KEPTBACK && i < s.length; i++) { was[i] = s[i]; }
   for (let p = 0; p < 2; p++) {
     while (feedFrom[p] < inCount[p] && inTick[p * INPUTS + feedFrom[p]] <= tick) {
       const value = inValue[p * INPUTS + feedFrom[p]];
       feedFrom[p] += 1;
-      if (game === 14) { posterTape(p, value); } else if (value < 100) { s[KEY + p] = value; } else if (game === 10) { comicLook(p, value - 100); }
+      if (value < 100) { s[KEY + p] = value; } else if (game === 12) { memoryHand(p); }
     }
   }
   if (game === 0) { dodgeStep(); }
@@ -202,7 +212,7 @@ function step(): void {
   if (game === 6) { pageStep(); }
   if (game === 7) { fishStep(); }
   if (game === 8) { landStep(); }
-  if (game === 9) { snackStep(); }
+  if (game === 9) { jailStep(); }
   if (game === 10) { comicStep(); }
   if (game === 11) { cleanStep(); }
   if (game === 12) { memoryStep(); }
@@ -215,7 +225,7 @@ function step(): void {
   if (tick >= duration) { timeUp(); }
 }
 function timeUp(): void {
-  if (game === 2) { finish(-s[ROPE], s[ROPE], false); } else if (game === 4) { finish(s[DIST], s[DIST + 1], false); } else { finish(s[0], s[1], game === 6 || game === 15); }
+  if (game === 2) { finish(-s[ROPE], s[ROPE], false); } else if (game === 4) { finish(s[DIST], s[DIST + 1], false); } else if (game === 15) { finish(rollRank(0), rollRank(1), true); } else if (game === 9) { finish(jailRank(0), jailRank(1), true); } else { finish(s[0], s[1], game === 6); }
 }
 /** 0 진행 중, 1 첫째 승, 2 둘째 승, 3 비김. */
 function result(): int { return s[OVER]; }
@@ -226,7 +236,7 @@ function digest(): int {
   return (h * 31 + tick) % 1000003;
 }
 
-const STATE: int[] = [64, 32, 16, 32, 72, 2080, 560, 96, 1632, 32, 32, 32, 24, 48, 480, 128];
+const STATE: int[] = [64, 32, 16, 32, 176, 2072, 2336, 104, 1632, 48, 16, 24, 24, 32, 1240, 192];
 
 // ---- 0 쪽지 피구 ----------------------------------------------------------------------------------------------
 const DLANE: int = 8;
@@ -287,7 +297,7 @@ function dodgeStep(): void {
       }
     }
   }
-  if (s[0] >= 3 || s[1] >= 3) { finish(s[0], s[1], false); }
+  if (s[0] >= 5 || s[1] >= 5) { finish(s[0], s[1], false); }
 }
 
 // ---- 1 종이공 배구 --------------------------------------------------------------------------------------------
@@ -353,7 +363,7 @@ function volleyStep(): void {
     const lost = s[VSIDE];
     s[1 - lost] += 1;
     s[VLAST] = 2 - lost;
-    if (s[1 - lost] >= 3) { finish(s[0], s[1], false); return; }
+    if (s[1 - lost] >= 5) { finish(s[0], s[1], false); return; }
     volleyServe(lost);
   }
 }
@@ -469,48 +479,103 @@ function crownStep(): void {
 // ---- 4 장애물 경주 --------------------------------------------------------------------------------------------
 const DIST: int = 8;
 const PACE: int = 10;
-const AIR: int = 12;
-const SLIDE: int = 14;
-const TRIP: int = 16;
-const NEXT: int = 18;
-const BLOCK: int = 24; // 위치(칸)
-const BLOCKKIND: int = 48; // 0 필통(뛰기), 1 자(미끄러지기)
-const COURSE: int = 2700;
-const BLOCKS: int = 18;
+const RISE: int = 12; // 뛰어오른 높이
+const RISING: int = 14;
+const SLIDE: int = 16;
+const TRIP: int = 18;
+const NEXT: int = 20;
+const LEAPS: int = 22; // 이번에 뛴 횟수 (두 번까지)
+const EARLY: int = 24; // 내려앉기 직전에 누른 ↑를 기억
+const CHARGE: int = 26; // 질주 게이지 0~100
+const RUSH: int = 28;
+const NICE: int = 30; // 아슬아슬하게 피한 표시
+const BLOCK: int = 32; // 위치(칸)
+const BLOCKKIND: int = 104; // 0 필통, 1 매달린 자, 2 책탑(두 번 뛰기), 3 굴러오는 공, 4 날아오는 비행기, 5·6 깜짝 상자(뛰기·미끄러지기)
+const COURSE: int = 7600;
+const BLOCKS: int = 72;
+const SPRINT: int = 60;
+const PEEK: int = 100; // 깜짝 상자가 열리는 거리
 
 function raceStart(): void {
-  let x = 180;
+  let x = 260;
+  let last = 0;
   for (let i = 0; i < BLOCKS; i++) {
-    s[BLOCK + i] = x;
-    s[BLOCKKIND + i] = rnd(2);
-    x += 108 + rnd(64);
+    const far = div(x * 100, COURSE);
+    let kind = rnd(2);
+    if (far > 14 && rnd(100) < 22) { kind = 2; }
+    if (far > 26 && rnd(100) < 34) { kind = 3 + rnd(2); }
+    if (far > 44 && rnd(100) < 30) { kind = 5 + rnd(2); }
+    // 다음 장애물까지의 틱. 갈수록 촘촘하고, 가끔 바로 이어집니다.
+    let gap = 30 - div(far, 9) + rnd(14);
+    if (far > 32 && rnd(100) < 34) { gap = 13 + rnd(5); }
+    if (kind === 2 || last === 2) { gap = max(gap, 21); }
+    if (kind > 4) { gap = max(gap, 24); }
+    x += div(gap * (440 + far * 2), 100);
+    last = kind;
+    s[BLOCK + i] = x < COURSE - 90 ? x : 99999;
+    s[BLOCKKIND + i] = kind;
   }
-  s[PACE] = 330;
-  s[PACE + 1] = 330;
+  s[PACE] = 430;
+  s[PACE + 1] = 430;
+}
+/** 이 장애물을 지금 자세로 지나갈 수 있는지. */
+function raceClear(p: int, kind: int): boolean {
+  if (kind === 2) { return s[RISE + p] >= 2300; }
+  if (kind === 1 || kind === 4 || kind === 6) { return s[SLIDE + p] > 0 && s[RISE + p] < 600; }
+  return s[RISE + p] >= 800;
+}
+function raceLeap(p: int): void {
+  s[LEAPS + p] += 1;
+  s[RISING + p] = s[LEAPS + p] === 1 ? 400 : 370;
+  s[SLIDE + p] = 0;
+  s[EARLY + p] = 0;
 }
 function raceStep(): void {
   for (let p = 0; p < 2; p++) {
-    s[AIR + p] = max(0, s[AIR + p] - 1);
     s[SLIDE + p] = max(0, s[SLIDE + p] - 1);
+    s[EARLY + p] = max(0, s[EARLY + p] - 1);
+    s[NICE + p] = max(0, s[NICE + p] - 1);
     if (s[TRIP + p] > 0) {
       s[TRIP + p] -= 1;
     } else {
-      if (pressed(p, UP) && s[AIR + p] === 0) { s[AIR + p] = 20; s[SLIDE + p] = 0; }
-      if (pressed(p, DOWN)) { s[SLIDE + p] = 18; s[AIR + p] = 0; }
-      s[DIST + p] += s[PACE + p];
+      if (pressed(p, UP)) {
+        if (s[LEAPS + p] < 2) { raceLeap(p); } else { s[EARLY + p] = 5; }
+      }
+      if (pressed(p, DOWN)) {
+        s[SLIDE + p] = 16;
+        if (s[LEAPS + p] > 0) { s[RISING + p] = -900; }
+      }
+      if (pressed(p, SPACE) && s[CHARGE + p] >= 100) { s[CHARGE + p] = 0; s[RUSH + p] = SPRINT; }
+      if (s[LEAPS + p] > 0) {
+        s[RISE + p] += s[RISING + p];
+        s[RISING + p] -= 48;
+        if (s[RISE + p] <= 0) {
+          s[RISE + p] = 0;
+          s[LEAPS + p] = 0;
+          if (s[EARLY + p] > 0) { raceLeap(p); }
+        }
+      }
+      // 미끄러지면 조금 느려서 계속 엎드려 있으면 손해입니다.
+      let go = s[SLIDE + p] > 0 ? div(s[PACE + p] * 88, 100) : s[PACE + p];
+      if (s[RUSH + p] > 0) { s[RUSH + p] -= 1; go = div(go * 14, 10); }
+      s[DIST + p] += go;
       const n = s[NEXT + p];
       if (n < BLOCKS && s[DIST + p] >= s[BLOCK + n] * 100) {
         s[NEXT + p] += 1;
-        const clear = s[BLOCKKIND + n] === 0 ? s[AIR + p] >= 3 && s[AIR + p] <= 18 : s[SLIDE + p] > 0;
-        if (clear) {
-          // 바로 앞에서 아슬아슬하게 피하면 더 빨라집니다.
-          const close = s[BLOCKKIND + n] === 0 ? s[AIR + p] >= 14 : s[SLIDE + p] >= 13;
-          s[PACE + p] = min(450, s[PACE + p] + (close ? 14 : 6));
+        const kind = s[BLOCKKIND + n];
+        if (raceClear(p, kind)) {
+          // 바로 앞에서 아슬아슬하게 피할수록 빨라지고 질주 게이지도 많이 찹니다.
+          const close = kind === 2 ? s[RISING + p] > 0 : s[SLIDE + p] > 0 ? s[SLIDE + p] >= 11 : s[RISING + p] > 130;
+          s[PACE + p] = min(640, s[PACE + p] + (close ? 11 : 5));
+          s[CHARGE + p] = min(100, s[CHARGE + p] + (close ? 22 : 9));
+          if (close) { s[NICE + p] = 14; }
         } else {
-          s[PACE + p] = 330;
-          s[TRIP + p] = 22;
-          s[AIR + p] = 0;
+          s[PACE + p] = max(430, s[PACE + p] - 110);
+          s[TRIP + p] = 26;
+          s[RISE + p] = 0;
+          s[LEAPS + p] = 0;
           s[SLIDE + p] = 0;
+          s[RUSH + p] = 0;
         }
       }
     }
@@ -521,27 +586,44 @@ function raceStep(): void {
   if (a || b) { finish(on(a), on(b), false); }
 }
 
-// ---- 5 분필 꼬리잡기 ------------------------------------------------------------------------------------------
+// ---- 네 방향 조종 (꼬리잡기·땅따먹기) --------------------------------------------------------------------------
 const HX: int = 8;
 const HY: int = 10;
-const DIR: int = 12; // 0 위, 1 오른쪽, 2 아래, 3 왼쪽
-const RUB: int = 14;
-const TURNS: int = 16;
-const PAUSE: int = 18;
-const BEAT: int = 19;
-const CRASH: int = 20; // 부딪힌 사람 비트
-const AGE: int = 21; // 이번 차례가 시작하고 지난 틱
-const BOARD: int = 24;
-const CW: int = 64;
-const CH: int = 32;
+const DIR: int = 12; // 0 위, 1 오른쪽, 2 아래, 3 왼쪽, 4 멈춤
+const TURNS: int = 14; // 미리 눌러 둔 방향 둘 (5진수, 0은 없음)
 const DX4: int[] = [0, 1, 0, -1];
 const DY4: int[] = [-1, 0, 1, 0];
 
-function chalkStart(): void {
-  s[RUB] = 1;
-  s[RUB + 1] = 1;
-  chalkRound();
+function steerAdd(p: int, way: int): void { s[TURNS + p] = s[TURNS + p] === 0 ? way + 1 : s[TURNS + p] % 5 + (way + 1) * 5; }
+/** 누른 방향을 줄 세웁니다. 마주 보는 두 키를 함께 누르면 고르지 않은 것입니다. 그래야 두 자리가 똑같이 유리합니다. */
+function steer(p: int): void {
+  const dy = on(pressed(p, DOWN)) - on(pressed(p, UP));
+  const dx = on(pressed(p, RIGHT)) - on(pressed(p, LEFT));
+  if (dy !== 0) { steerAdd(p, 1 + dy); }
+  if (dx !== 0) { steerAdd(p, 2 - dx); }
 }
+/** 한 칸 움직이기 직전에 방향 하나를 꺼냅니다. 뒤로 돌기는 back일 때만 됩니다. */
+function steerTurn(p: int, back: boolean): void {
+  let look = true;
+  while (look && s[TURNS + p] > 0) {
+    const want = s[TURNS + p] % 5 - 1;
+    s[TURNS + p] = div(s[TURNS + p], 5);
+    if (want !== s[DIR + p] && (back || s[DIR + p] === 4 || (want + 2) % 4 !== s[DIR + p])) { s[DIR + p] = want; look = false; }
+  }
+}
+
+// ---- 5 분필 꼬리잡기 ------------------------------------------------------------------------------------------
+const PAUSE: int = 16;
+const BEAT: int = 17;
+const CRASH: int = 18; // 부딪힌 사람 비트
+const AGE: int = 19; // 이번 차례가 시작하고 지난 틱
+const RING: int = 20; // 지워진 가장자리의 두께
+const BOARD: int = 24; // 0 빈칸, 1·2 분필 선, 3 지워진 가장자리
+const CW: int = 64;
+const CH: int = 32;
+const CLOSING: int = 420;
+
+function chalkStart(): void { chalkRound(); }
 function chalkRound(): void {
   for (let i = 0; i < CW * CH; i++) { s[BOARD + i] = 0; }
   const y = 10 + rnd(12);
@@ -555,64 +637,64 @@ function chalkRound(): void {
   s[TURNS + 1] = 0;
   s[BOARD + y * CW + s[HX]] = 1;
   s[BOARD + y * CW + s[HX + 1]] = 2;
-  s[PAUSE] = 24;
+  s[PAUSE] = 30;
   s[BEAT] = 0;
   s[AGE] = 0;
+  s[RING] = 0;
+}
+/** 한 칸 가는 틱: 6초 뒤부터 빨라집니다. */
+function chalkPace(): int { return s[AGE] < 180 ? 3 : 2; }
+/** 가장자리를 한 줄 지웁니다. 그 줄에 있던 머리는 부딪힌 것입니다. */
+function chalkClose(): void {
+  const r = s[RING];
+  for (let i = 0; i < CW * CH; i++) {
+    const x = i % CW;
+    const y = div(i, CW);
+    if (min(min(x, CW - 1 - x), min(y, CH - 1 - y)) === r) { s[BOARD + i] = 3; }
+  }
+  s[RING] = r + 1;
 }
 function chalkStep(): void {
-  for (let p = 0; p < 2; p++) {
-    for (let k = 0; k < 2; k++) {
-      if (pressed(p, k === 0 ? LEFT : RIGHT) && !pressed(p, k === 0 ? RIGHT : LEFT)) {
-        if (s[TURNS + p] === 0) { s[TURNS + p] = k + 1; } else if (s[TURNS + p] < 3) { s[TURNS + p] += (k + 1) * 3; }
-      }
-    }
-  }
+  for (let p = 0; p < 2; p++) { steer(p); }
   if (s[PAUSE] > 0) {
     s[PAUSE] -= 1;
     if (s[PAUSE] === 0 && s[CRASH] !== 0) { s[CRASH] = 0; chalkRound(); }
     return;
   }
-  for (let p = 0; p < 2; p++) {
-    if (pressed(p, SPACE) && s[RUB + p] > 0) {
-      s[RUB + p] = 0;
-      const d = s[DIR + p];
-      for (let i = 1; i < 6; i++) {
-        for (let k = -1; k < 2; k++) {
-          const x = s[HX + p] + DX4[d] * i + DY4[d] * k;
-          const y = s[HY + p] + DY4[d] * i + DX4[d] * k;
-          if (x >= 0 && x < CW && y >= 0 && y < CH) { s[BOARD + y * CW + x] = 0; }
-        }
-      }
-    }
-  }
   s[BEAT] += 1;
   s[AGE] += 1;
-  // 4초마다 빨라집니다. 피하기만 하면 25초 안에 승부가 나지 않습니다.
-  if (s[BEAT] < max(1, 3 - div(s[AGE], 120))) { return; }
-  s[BEAT] = 0;
-  for (let p = 0; p < 2; p++) {
-    const turn = s[TURNS + p] % 3;
-    s[TURNS + p] = div(s[TURNS + p], 3);
-    if (turn === 1) { s[DIR + p] = (s[DIR + p] + 3) % 4; }
-    if (turn === 2) { s[DIR + p] = (s[DIR + p] + 1) % 4; }
-    s[HX + p] += DX4[s[DIR + p]];
-    s[HY + p] += DY4[s[DIR + p]];
+  let crash = 0;
+  // 14초부터 가장자리가 1초에 한 줄씩 지워져 피하기만 할 수는 없습니다.
+  if (s[AGE] >= CLOSING && s[AGE] % 30 === 0 && s[RING] < 15) {
+    chalkClose();
+    for (let p = 0; p < 2; p++) {
+      if (s[BOARD + s[HY + p] * CW + s[HX + p]] === 3) { crash = crash | (p + 1); }
+    }
   }
-  let crash = s[HX] === s[HX + 1] && s[HY] === s[HY + 1] ? 3 : 0;
-  for (let p = 0; p < 2; p++) {
-    if (s[HX + p] < 0 || s[HX + p] >= CW || s[HY + p] < 0 || s[HY + p] >= CH) { crash = crash | (p + 1); } else if (s[BOARD + s[HY + p] * CW + s[HX + p]] !== 0) { crash = crash | (p + 1); }
-  }
-  for (let p = 0; p < 2; p++) {
-    s[HX + p] = clamp(s[HX + p], 0, CW - 1);
-    s[HY + p] = clamp(s[HY + p], 0, CH - 1);
-    if ((crash & (p + 1)) === 0) { s[BOARD + s[HY + p] * CW + s[HX + p]] = p + 1; }
+  if (crash === 0) {
+    if (s[BEAT] < chalkPace()) { return; }
+    s[BEAT] = 0;
+    for (let p = 0; p < 2; p++) {
+      steerTurn(p, false);
+      s[HX + p] += DX4[s[DIR + p]];
+      s[HY + p] += DY4[s[DIR + p]];
+    }
+    if (s[HX] === s[HX + 1] && s[HY] === s[HY + 1]) { crash = 3; }
+    for (let p = 0; p < 2; p++) {
+      if (s[HX + p] < 0 || s[HX + p] >= CW || s[HY + p] < 0 || s[HY + p] >= CH) { crash = crash | (p + 1); } else if (s[BOARD + s[HY + p] * CW + s[HX + p]] !== 0) { crash = crash | (p + 1); }
+    }
+    for (let p = 0; p < 2; p++) {
+      s[HX + p] = clamp(s[HX + p], 0, CW - 1);
+      s[HY + p] = clamp(s[HY + p], 0, CH - 1);
+      if ((crash & (p + 1)) === 0) { s[BOARD + s[HY + p] * CW + s[HX + p]] = p + 1; }
+    }
   }
   if (crash !== 0) {
     // 동시에 부딪히면 그 차례는 무득점입니다.
     if (crash === 1) { s[1] += 1; }
     if (crash === 2) { s[0] += 1; }
     s[CRASH] = crash;
-    s[PAUSE] = 26;
+    s[PAUSE] = 30;
     if (s[0] >= 3 || s[1] >= 3) { finish(s[0], s[1], false); }
   }
 }
@@ -624,51 +706,64 @@ const PDY: int = 12;
 const PROW: int = 14; // 서 있는 줄 + 1, 떨어지는 중이면 0
 const PSAFE: int = 16;
 const SCROLL: int = 18;
-const PAGE: int = 24; // 48줄 × 5칸: 0 없음, 1 단단함, 2 금 감
-const CREAK: int = 264; // 밟고 선 틱
-const SOLID: int = 504; // 줄마다 남겨 둔 단단한 칸
-const ROWS: int = 48;
+const POUCH: int = 20; // 방금 실수한 까닭 (0 없음, 1 압정, 2 화면 밖)
+const COLS: int = 8;
+const ROWS: int = 136;
+const PAGE: int = 24; // 줄 × 8칸: 0 없음, 1 단단한 파란 책갈피, 2 금 감, 3 압정
+const CREAK: int = 1112; // 밟고 선 틱
+const SOLID: int = 2200; // 줄마다 왼쪽 절반에 남겨 둔 안전한 칸 (오른쪽 절반은 거울)
+const HEARTS: int = 5;
+const FOLD: int = 26;
 
+function pageSet(row: int, col: int, kind: int): void { s[PAGE + row * COLS + col] = kind; s[PAGE + row * COLS + COLS - 1 - col] = kind; }
 function pageStart(): void {
-  let path = 2;
   for (let r = 0; r < ROWS; r++) {
-    path = r === 2 ? 2 : clamp(path + rnd(3) - 1, 0, 4);
-    s[SOLID + r] = path;
-    for (let k = 0; k < 5; k++) {
+    // 두 사람의 길은 거울처럼 똑같습니다. 갈수록 압정이 늘고 단단한 칸이 줄어듭니다.
+    const tack = min(30, 6 + div(r, 3));
+    for (let k = 0; k < 4; k++) {
       const roll = rnd(100);
-      s[PAGE + r * 5 + k] = k === path ? 1 : roll < 38 ? 0 : 2;
+      pageSet(r, k, roll < tack ? 3 : roll < tack + 24 ? 2 : roll < tack + 44 ? 1 : 0);
     }
   }
-  s[PAGE + 11] = 1;
-  s[PAGE + 13] = 1;
-  s[PX] = 9600;
-  s[PX + 1] = 22400;
+  let path = 2;
+  for (let r = 0; r < ROWS; r++) {
+    // 안전한 길: 이 칸에 서서 옆 칸으로 나가 떨어지면 다음 줄의 안전한 칸입니다.
+    s[SOLID + r] = path;
+    pageSet(r, path, r < 4 || rnd(100) < 62 ? 1 : 2);
+    const next = r < 2 ? path : path === 0 ? 1 : path === 3 ? 2 : path + rnd(2) * 2 - 1;
+    if (next !== path) { pageSet(r, next, rnd(100) < 70 ? 0 : 2); }
+    path = next;
+  }
+  s[PX] = 10000;
+  s[PX + 1] = 22000;
   s[PY] = 6000;
   s[PY + 1] = 6000;
   s[PROW] = 3;
   s[PROW + 1] = 3;
 }
-/** 그 줄에서 발밑의 칸. 발판 사이 틈이면 -1입니다. */
+function pageLane(p: int, row: int): int { return p === 0 ? s[SOLID + row] : COLS - 1 - s[SOLID + row]; }
+/** 그 줄에서 발밑의 칸. 빈칸이면 -1입니다. 나란한 책갈피 사이는 그냥 걸어 지나갑니다. */
 function pageUnder(row: int, x: int): int {
-  const k = div(x, 6400);
-  const inside = x - k * 6400;
-  return x >= 0 && k < 5 && row >= 0 && row < ROWS && inside >= 300 && inside <= 6100 && s[PAGE + row * 5 + k] !== 0 ? k : -1;
+  const k = div(x, 4000);
+  return x >= 0 && k < COLS && row >= 0 && row < ROWS && s[PAGE + row * COLS + k] !== 0 ? k : -1;
 }
 function pageStep(): void {
-  s[SCROLL] += 60 + div(tick, 6);
+  s[SCROLL] += 76 + div(tick, 14);
   const fold = zeros(2);
   for (let p = 0; p < 2; p++) {
     s[PSAFE + p] = max(0, s[PSAFE + p] - 1);
     const was = s[PROW + p] - 1;
-    const slot = was >= 0 ? div(s[PX + p], 6400) : 0;
+    const slot = was >= 0 ? div(s[PX + p], 4000) : 0;
     const dx = on(held(p, RIGHT)) - on(held(p, LEFT));
-    s[PX + p] = clamp(s[PX + p] + dx * 280, 1200, 30800);
+    s[PX + p] = clamp(s[PX + p] + dx * 330, 1000, 31000);
     if (was >= 0) {
-      if (pressed(p, DOWN)) { s[PROW + p] = 0; s[PDY + p] = 200; s[PY + p] += 100; } else if (pageUnder(was, s[PX + p]) < 0) { s[PROW + p] = 0; s[PDY + p] = 0; s[PY + p] += 1; }
-      const now = s[PROW + p] === 0 ? -1 : div(s[PX + p], 6400);
-      if (now !== slot && s[PAGE + was * 5 + slot] === 2) { fold[p] = was * 5 + slot + 1; }
+      const here = pageUnder(was, s[PX + p]);
+      // 파란 책갈피는 단단해서 ↓로 못 빠져나갑니다. 옆으로 걸어 나가야 합니다.
+      if (here < 0) { s[PROW + p] = 0; s[PDY + p] = 0; s[PY + p] += 1; } else if (pressed(p, DOWN) && s[PAGE + was * COLS + here] === 2) { s[PROW + p] = 0; s[PDY + p] = 200; s[PY + p] += 100; }
+      const now = s[PROW + p] === 0 ? -1 : div(s[PX + p], 4000);
+      if (now !== slot && s[PAGE + was * COLS + slot] === 2) { fold[p] = was * COLS + slot + 1; }
     } else {
-      s[PDY + p] = min(620, s[PDY + p] + 45);
+      s[PDY + p] = min(700, s[PDY + p] + 58);
       const row = div(s[PY + p] + 2999, 3000);
       s[PY + p] += s[PDY + p];
       if (s[PY + p] >= row * 3000 && pageUnder(row, s[PX + p]) >= 0) {
@@ -681,96 +776,144 @@ function pageStep(): void {
   // 접히는 일은 두 사람이 다 움직인 뒤에 한꺼번에 합니다. 같은 틱의 착지와 접힘이 순서를 타지 않습니다.
   for (let p = 0; p < 2; p++) {
     if (fold[p] > 0) { s[PAGE + fold[p] - 1] = 0; }
+    fold[p] = 0;
   }
   for (let p = 0; p < 2; p++) {
     const row = s[PROW + p] - 1;
     if (row >= 0) {
-      const at = row * 5 + div(s[PX + p], 6400);
+      const at = row * COLS + div(s[PX + p], 4000);
       if (s[PAGE + at] === 2) {
         s[CREAK + at] += 1;
-        if (s[CREAK + at] >= 40) { s[PAGE + at] = 0; }
+        if (s[CREAK + at] >= FOLD) { s[PAGE + at] = 0; }
       }
+      if (s[PAGE + at] === 3 && s[PSAFE + p] === 0) { fold[p] = at + 1; }
     }
+  }
+  for (let p = 0; p < 2; p++) {
+    if (fold[p] > 0) { s[PAGE + fold[p] - 1] = 0; s[p] += 1; s[PSAFE + p] = 30; s[POUCH + p] = 1; }
   }
   for (let p = 0; p < 2; p++) {
     const row = s[PROW + p] - 1;
     if (row >= 0 && pageUnder(row, s[PX + p]) < 0) { s[PROW + p] = 0; s[PDY + p] = 0; s[PY + p] += 1; }
     const y = s[PY + p] - s[SCROLL];
-    if (y < 600 || y > 16000) {
+    if (y < 500 || y > 16000) {
       s[p] += 1;
       let back = 0;
       while (back < ROWS - 1 && back * 3000 - s[SCROLL] < 6500) { back += 1; }
+      const col = pageLane(p, back);
+      s[PAGE + back * COLS + col] = 1; // 돌아올 자리는 늘 단단합니다.
       s[PROW + p] = back + 1;
       s[PY + p] = back * 3000;
-      s[PX + p] = s[SOLID + back] * 6400 + 3200;
+      s[PX + p] = col * 4000 + 2000;
       s[PDY + p] = 0;
-      s[PSAFE + p] = 30;
+      s[PSAFE + p] = 36;
+      s[POUCH + p] = 2;
     }
   }
+  if (s[0] >= HEARTS || s[1] >= HEARTS) { finish(s[0], s[1], true); }
 }
 
 // ---- 7 문구 낚시 ----------------------------------------------------------------------------------------------
-const SWING: int = 8;
+const SWING: int = 8; // 0~440
 const SDIR: int = 10;
 const ROD: int = 12;
 const FMODE: int = 14; // 0 흔들림, 1 내려감, 2 올라옴
 const LOAD: int = 16; // 물건 번호 + 1
 const MISS: int = 18; // 겹쳐서 놓친 표시
-const ITEM: int = 20; // 14개 × [x, y, 종류 1/2, 다시 나올 틱(-1 끌려가는 중)]
-const ITEMS: int = 14;
+const GOT: int = 20; // 방금 낚은 점수와 보이는 틱
+const GOTAT: int = 22;
+const ITEM: int = 24; // 16개 × [x, y, 종류, 다시 나올 틱(-1 끌려가는 중), 헤엄치는 빠르기]
+const ITEMS: int = 16;
+const IS: int = 5;
+const WORTH: int[] = [0, 1, 3, 5, -2]; // 1 클립, 2 금색 집게, 3 지우개 물고기, 4 압정
+const HEAVY: int[] = [820, 480, 230, 270, 330]; // 끌어 올리는 빠르기
+const GRAB: int[] = [0, 800, 1000, 950, 750];
 const SIN: int[] = [-914, -891, -866, -839, -809, -777, -743, -707, -669, -629, -588, -545, -500, -454, -407, -358, -309, -259, -208, -156, -105, -52, 0, 52, 105, 156, 208, 259, 309, 358, 407, 454, 500, 545, 588, 629, 669, 707, 743, 777, 809, 839, 866, 891, 914];
 const COS: int[] = [407, 454, 500, 545, 588, 629, 669, 707, 743, 777, 809, 839, 866, 891, 914, 934, 951, 966, 978, 988, 995, 999, 1000, 999, 995, 988, 978, 966, 951, 934, 914, 891, 866, 839, 809, 777, 743, 707, 669, 629, 588, 545, 500, 454, 407];
 
+/** 각도표 사이를 이어 읽습니다. at은 0~440(-66도~66도)입니다. */
+function lean(table: int[], at: int): int {
+  const k = min(43, div(at, 10));
+  return table[k] + div((table[k + 1] - table[k]) * (at - k * 10), 10);
+}
 function fishStart(): void {
-  for (let i = 0; i < 7; i++) {
-    const x = 18 + i * 20 + rnd(10);
-    const y = 84 + rnd(4) * 22 + rnd(8);
-    const kind = i === 2 || i === 5 ? 2 : 1;
-    fishPut(i * 2, x, y, kind);
-    fishPut(i * 2 + 1, W - x, y, kind);
+  for (let i = 0; i < 8; i++) {
+    const kind = i < 3 ? 1 : i < 5 ? 2 : i === 5 ? 3 : 4;
+    const x = 1800 + rnd(130) * 100;
+    const y = kind === 1 ? 8200 + rnd(40) * 100 : 10500 + rnd(56) * 100;
+    const v = kind === 1 ? 0 : kind === 3 ? 170 : 35 + rnd(30);
+    fishPut(i * 2, x, y, kind, v);
+    fishPut(i * 2 + 1, W * 100 - x, y, kind, -v);
   }
-  s[SWING + 1] = 44;
+  s[SWING + 1] = 440;
   s[SDIR] = 1;
   s[SDIR + 1] = -1;
 }
-function fishPut(i: int, x: int, y: int, kind: int): void {
-  s[ITEM + i * 4] = x;
-  s[ITEM + i * 4 + 1] = y;
-  s[ITEM + i * 4 + 2] = kind;
-  s[ITEM + i * 4 + 3] = 0;
+function fishPut(i: int, x: int, y: int, kind: int, v: int): void {
+  const o = ITEM + i * IS;
+  s[o] = x;
+  s[o + 1] = y;
+  s[o + 2] = kind;
+  s[o + 3] = 0;
+  s[o + 4] = v;
 }
-function hookX(p: int): int { return (p === 0 ? 10500 : 21500) + div(SIN[s[SWING + p]] * s[ROD + p], 1000); }
-function hookY(p: int): int { return 4000 + div(COS[s[SWING + p]] * s[ROD + p], 1000); }
+/** 물건의 높이: 헤엄치는 것은 위아래로 일렁입니다. */
+function fishY(i: int, at: int): int {
+  const o = ITEM + i * IS;
+  if (s[o + 2] === 1) { return s[o + 1]; }
+  const w = (at * (s[o + 2] === 3 ? 3 : 1) + div(i, 2) * 23) % 88;
+  return s[o + 1] + SIN[w < 44 ? w : 88 - w];
+}
+function hookX(p: int, swing: int, rod: int): int { return (p === 0 ? 10500 : 21500) + div(lean(SIN, swing) * rod, 1000); }
+function hookY(swing: int, rod: int): int { return 4000 + div(lean(COS, swing) * rod, 1000); }
 function fishStep(): void {
   const grab = zeros(2);
+  for (let i = 0; i < ITEMS; i++) {
+    const o = ITEM + i * IS;
+    if (s[o + 3] > 0) { s[o + 3] -= 1; }
+    if (s[o + 3] === 0 && s[o + 4] !== 0) {
+      s[o] += s[o + 4];
+      // 지우개 물고기는 갈수록 빨라지고, 가끔 갑자기 되돌아갑니다.
+      const fast = s[o + 2] === 3 ? 170 + div(tick, 20) : abs(s[o + 4]);
+      let way = s[o + 4] > 0 ? 1 : -1;
+      if (s[o + 2] === 3 && tick % 45 === div(i, 2) * 7 && rnd(3) === 0) { way = -way; }
+      if (s[o] < 1200) { way = 1; }
+      if (s[o] > 30800) { way = -1; }
+      s[o + 4] = way * fast;
+    }
+  }
   for (let p = 0; p < 2; p++) {
     s[MISS + p] = max(0, s[MISS + p] - 1);
+    s[GOTAT + p] = max(0, s[GOTAT + p] - 1);
     if (s[FMODE + p] === 0) {
       s[ROD + p] = 1200;
-      s[SWING + p] += s[SDIR + p];
-      if (s[SWING + p] <= 0) { s[SDIR + p] = 1; }
-      if (s[SWING + p] >= 44) { s[SDIR + p] = -1; }
+      s[SWING + p] += s[SDIR + p] * (11 + div(tick, 180));
+      if (s[SWING + p] <= 0) { s[SWING + p] = 0; s[SDIR + p] = 1; }
+      if (s[SWING + p] >= 440) { s[SWING + p] = 440; s[SDIR + p] = -1; }
       if (pressed(p, SPACE)) { s[FMODE + p] = 1; }
     } else if (s[FMODE + p] === 1) {
-      s[ROD + p] += 520;
-      const x = hookX(p);
-      const y = hookY(p);
+      s[ROD + p] += 560;
+      const x = hookX(p, s[SWING + p], s[ROD + p]);
+      const y = hookY(s[SWING + p], s[ROD + p]);
       for (let i = 0; i < ITEMS; i++) {
-        const o = ITEM + i * 4;
-        if (s[o + 3] === 0 && grab[p] === 0 && near(x - s[o] * 100, y - s[o + 1] * 100, s[o + 2] === 2 ? 1100 : 900)) { grab[p] = i + 1; }
+        const o = ITEM + i * IS;
+        if (s[o + 3] === 0 && grab[p] === 0 && near(x - s[o], y - fishY(i, tick), GRAB[s[o + 2]])) { grab[p] = i + 1; }
       }
       if (x < 600 || x > 31400 || y > 17600) { s[FMODE + p] = 2; }
     } else {
       const load = s[LOAD + p];
-      const kind = load > 0 ? s[ITEM + load * 4 - 2] : 0;
-      s[ROD + p] -= kind === 2 ? 170 : kind === 1 ? 420 : 760;
+      const kind = load > 0 ? s[ITEM + (load - 1) * IS + 2] : 0;
+      s[ROD + p] -= HEAVY[kind];
       if (s[ROD + p] <= 1200) {
         s[ROD + p] = 1200;
         s[FMODE + p] = 0;
         if (load > 0) {
-          s[p] += kind === 2 ? 3 : 1;
-          fishPut(load - 1, 16 + rnd(288), 84 + rnd(86), kind);
-          s[ITEM + load * 4 - 1] = 45;
+          s[p] = max(0, s[p] + WORTH[kind]);
+          s[GOT + p] = WORTH[kind];
+          s[GOTAT + p] = 30;
+          const v = (rnd(2) === 0 ? 1 : -1) * (kind === 1 ? 0 : kind === 3 ? 170 : 35 + rnd(30));
+          fishPut(load - 1, kind === 3 ? (v > 0 ? 1200 : 30800) : 1800 + rnd(284) * 100, kind === 1 ? 8200 + rnd(80) * 100 : 10500 + rnd(56) * 100, kind, v);
+          s[ITEM + (load - 1) * IS + 3] = kind === 3 ? 100 : 50;
           s[LOAD + p] = 0;
         }
       }
@@ -781,22 +924,23 @@ function fishStep(): void {
     for (let p = 0; p < 2; p++) { s[FMODE + p] = 2; s[MISS + p] = 20; }
   } else {
     for (let p = 0; p < 2; p++) {
-      if (grab[p] !== 0) { s[FMODE + p] = 2; s[LOAD + p] = grab[p]; s[ITEM + grab[p] * 4 - 1] = -1; }
+      if (grab[p] !== 0) { s[FMODE + p] = 2; s[LOAD + p] = grab[p]; s[ITEM + (grab[p] - 1) * IS + 3] = -1; }
     }
-  }
-  for (let i = 0; i < ITEMS; i++) {
-    if (s[ITEM + i * 4 + 3] > 0) { s[ITEM + i * 4 + 3] -= 1; }
   }
 }
 
 // ---- 8 땅따먹기 -----------------------------------------------------------------------------------------------
-const TRAIL: int = 14; // 그리는 중인 선의 길이
-const LBEAT: int = 16;
-const LCUT: int = 18; // 방금 선이 끊긴 표시
-const LAND: int = 24;
-const PATH: int = 824;
+const TRAIL: int = 16; // 그리는 중인 선의 길이
+const LBEAT: int = 18;
+const LCUT: int = 20; // 방금 선이 끊긴 표시
+const LGO: int = 22; // 마지막에 실제로 움직인 방향 + 1
+const LGAIN: int = 24; // 방금 넓힌 칸 수와 보이는 틱
+const LGAINAT: int = 26;
+const LAND: int = 32;
+const PATH: int = 832;
 const LW: int = 40;
 const LH: int = 20;
+const LPACE: int = 3;
 
 function landStart(): void {
   s[HX] = 3;
@@ -859,27 +1003,25 @@ function landOutside(p: int): int[] {
 function landStep(): void {
   for (let p = 0; p < 2; p++) {
     s[LCUT + p] = max(0, s[LCUT + p] - 1);
-    let want = s[DIR + p];
-    // 마주 보는 두 키를 함께 누르면 어느 쪽도 고르지 않습니다. 그래야 두 자리가 똑같이 유리합니다.
-    const dx = on(pressed(p, RIGHT)) - on(pressed(p, LEFT));
-    const dy = on(pressed(p, DOWN)) - on(pressed(p, UP));
-    if (dy !== 0) { want = 1 + dy; }
-    if (dx !== 0) { want = 2 - dx; }
-    // 선을 그리는 중에 바로 뒤로 돌면 내 선을 밟으므로 받지 않습니다.
-    if (s[TRAIL + p] === 0 || s[DIR + p] === 4 || (want + 2) % 4 !== s[DIR + p]) { s[DIR + p] = want; }
+    s[LGAINAT + p] = max(0, s[LGAINAT + p] - 1);
+    steer(p);
   }
   s[LBEAT] += 1;
-  if (s[LBEAT] < 4) { return; }
+  if (s[LBEAT] < LPACE) { return; }
   s[LBEAT] = 0;
   const cell = zeros(2);
   const moved = zeros(2);
   const closing = zeros(2);
   for (let p = 0; p < 2; p++) {
+    // 선을 그리는 중에 바로 뒤로 돌면 내 선을 밟으므로 받지 않습니다.
+    steerTurn(p, s[TRAIL + p] === 0);
     const d = s[DIR + p];
+    s[LGO + p] = 0;
     if (d < 4) {
       const x = clamp(s[HX + p] + DX4[d], 0, LW - 1);
       const y = clamp(s[HY + p] + DY4[d], 0, LH - 1);
       moved[p] = x !== s[HX + p] || y !== s[HY + p] ? 1 : 0;
+      s[LGO + p] = moved[p] * (d + 1);
       s[HX + p] = x;
       s[HY + p] = y;
     }
@@ -906,198 +1048,274 @@ function landStep(): void {
   }
   for (let p = 0; p < 2; p++) {
     if (closing[p] === 1) { landErase(p); }
-    if ((cut & (p + 1)) !== 0) { landErase(p); s[LCUT + p] = 15; }
+    if ((cut & (p + 1)) !== 0) { landErase(p); s[LCUT + p] = 20; }
   }
   for (let p = 0; p < 2; p++) {
     if (moved[p] === 1 && closing[p] === 0 && s[LAND + cell[p]] !== p + 1 && cell[0] !== cell[1]) { s[PATH + cell[p]] = p + 1; s[TRAIL + p] += 1; }
   }
   if (closed) {
+    const before = zeros(2);
+    before[0] = s[0];
+    before[1] = s[1];
     landCount();
     for (let p = 0; p < 2; p++) {
       if (s[p] === 0) { landPatch(p); }
     }
     landCount();
-  }
-}
-
-// ---- 9 매점 눈치싸움 ------------------------------------------------------------------------------------------
-const BASKET: int = 8;
-const PICK: int = 12;
-const GAIN: int = 14;
-
-function snackStart(): void {
-  const first = rnd(3);
-  const way = rnd(2) + 1;
-  for (let i = 0; i < 3; i++) { s[BASKET + (first + i * way) % 3] = i + 1; }
-}
-function snackStep(): void {
-  const turn = div(tick, 90);
-  if (tick === turn * 90) { s[PICK] = 0; s[PICK + 1] = 0; s[GAIN] = 0; s[GAIN + 1] = 0; }
-  if (tick !== sealTick(turn)) { return; }
-  const a = sealValue[turn * 2] - 1;
-  const b = sealValue[turn * 2 + 1] - 1;
-  s[PICK] = a;
-  s[PICK + 1] = b;
-  for (let i = 1; i < 4; i++) {
-    const o = BASKET + i - 1;
-    if (a === i && b === i) {
-      // 겹치면 둘 다 빈손이고 바구니는 그대로입니다.
-      s[GAIN] = 0;
-    } else if (a === i) {
-      s[GAIN] = s[o];
-      s[0] += s[o];
-      s[o] = 1;
-    } else if (b === i) {
-      s[GAIN + 1] = s[o];
-      s[1] += s[o];
-      s[o] = 1;
-    } else {
-      s[o] += 1;
+    for (let p = 0; p < 2; p++) {
+      if (closing[p] === 1) { s[LGAIN + p] = max(0, s[p] - before[p]); s[LGAINAT + p] = 30; }
     }
   }
 }
 
-// ---- 10 만화책 단속 -------------------------------------------------------------------------------------------
-const LOOKS: int = 8; // 남은 진짜
-const FAKES: int = 9;
-const LOOK: int = 10; // 돌아보기 진행: 0 없음, 양수면 남은 틱
-const REAL: int = 11;
-const LEAD: int = 12; // 어깨가 움직이는 틱
-const CAUGHT: int = 13;
-const STARE: int = 16;
+// ---- 9 죄수의 딜레마 ------------------------------------------------------------------------------------------
+// 따로 불려 간 두 사람이 사건 일곱 개를 치릅니다. 벽 너머로 말하기(거짓말 가능) → 침묵·자백 몰래 고르기 → 공개.
+//   둘 다 침묵 1년씩 · 나만 자백 나는 석방, 상대는 상대의 증거만큼 · 둘 다 자백 2년 + 내 전과 1범마다 2년
+// 증거는 나만 보이고, 두 사람이 1~7을 다른 순서로 한 번씩 받습니다. 모두 보이면 '몇 번 참고 그 뒤로 자백'이 정답이 되어
+// 버립니다. 전과(자백한 횟수)가 없으면 늘 자백해서 적어도 비길 수 있습니다.
+const EVID: int = 8; // 7사건 × 두 사람
+const PICK: int = 22; // 1 침묵, 2 자백
+const SAID: int = 24;
+const GAIN: int = 26;
+const PRIOR: int = 28;
+const PAST: int = 30; // 7사건 × 두 사람이 고른 것
+const TALK: int = 135;
+const CHOOSE: int = 315;
+const DEAL: int = 450;
+const DEALS: int = 7;
 
-function comicReader(): int { return tick < 450 ? 0 : 1; }
-function comicTurn(): void {
-  s[LOOKS] = 3;
-  s[FAKES] = 1;
-  s[LOOK] = 0;
-  s[CAUGHT] = 0;
+function jailStart(): void {
+  for (let p = 0; p < 2; p++) {
+    for (let i = 0; i < DEALS; i++) { s[EVID + i * 2 + p] = i + 1; }
+    for (let n = 1; n < DEALS; n++) {
+      const i = DEALS - n;
+      const k = rnd(i + 1);
+      const card = s[EVID + i * 2 + p];
+      s[EVID + i * 2 + p] = s[EVID + k * 2 + p];
+      s[EVID + k * 2 + p] = card;
+    }
+  }
 }
-function comicLook(p: int, fake: int): void {
-  if (tick % 450 === 0) { comicTurn(); }
-  if (p === comicReader() || s[LOOK] > 0 || tick % 450 > 416) { return; }
-  if (fake === 0 && s[LOOKS] > 0) { s[LOOKS] -= 1; s[REAL] = 1; } else if (fake === 1 && s[FAKES] > 0) { s[FAKES] -= 1; s[REAL] = 0; } else { return; }
-  // 어깨짓의 길이는 매번 달라 박자를 외울 수 없습니다. 진짜와 속임수의 시작은 똑같습니다.
-  s[LEAD] = 10 + rnd(8);
-  s[LOOK] = s[LEAD] + STARE;
-  s[CAUGHT] = 0;
+function jailYears(mine: int, theirs: int, evidence: int, prior: int): int {
+  if (mine === 1) { return theirs === 1 ? 1 : evidence; }
+  return theirs === 1 ? 0 : 2 + prior * 2;
+}
+/** 형량이 같으면 전과가 적은 쪽이 이깁니다. */
+function jailRank(p: int): int { return s[p] * 10 + s[PRIOR + p]; }
+function jailStep(): void {
+  const turn = div(tick, DEAL);
+  const at = tick % DEAL;
+  if (at === 0) {
+    for (let p = 0; p < 2; p++) { s[PICK + p] = 0; s[SAID + p] = 0; s[GAIN + p] = 0; }
+  }
+  if (at === TALK) {
+    s[SAID] = sealValue[turn * 4] - 1;
+    s[SAID + 1] = sealValue[turn * 4 + 1] - 1;
+  }
+  if (at === CHOOSE) {
+    for (let p = 0; p < 2; p++) {
+      s[PICK + p] = sealValue[turn * 4 + 2 + p] - 1 === 2 ? 2 : 1; // 못 고르면 묵비권
+      s[PAST + turn * 2 + p] = s[PICK + p];
+    }
+    for (let p = 0; p < 2; p++) {
+      s[GAIN + p] = jailYears(s[PICK + p], s[PICK + 1 - p], s[EVID + turn * 2 + p], s[PRIOR + p]);
+      s[p] += s[GAIN + p];
+    }
+    for (let p = 0; p < 2; p++) { s[PRIOR + p] += on(s[PICK + p] === 2); }
+  }
+}
+
+// ---- 10 몰래 만화책 -------------------------------------------------------------------------------------------
+const TMODE: int = 8; // 0 칠판에 쓰는 중, 1 분필을 멈춤, 2 돌아봄
+const TLEFT: int = 9;
+const TFAKE: int = 10;
+const CAUGHT: int = 12;
+const RUN: int = 14; // 이어서 읽은 틱
+const PAGES: int = 60; // 한 쪽
+const LOST: int = 240;
+
+function comicStart(): void { s[TLEFT] = 75; }
+/** 이어 읽을수록 빨리 넘깁니다: 1~4배. */
+function comicSpeed(p: int): int { return 1 + min(3, div(s[RUN + p], 36)); }
+function comicTeacher(): void {
+  s[TLEFT] -= 1;
+  if (s[TLEFT] > 0) { return; }
+  if (s[TMODE] === 0) {
+    // 진짜와 속임수의 시작은 똑같습니다. 멈추는 시간은 갈수록 짧아져 끝에는 0.2~0.5초입니다.
+    s[TMODE] = 1;
+    s[TFAKE] = on(tick > 200 && rnd(100) < 32);
+    s[TLEFT] = max(6, 20 - div(tick, 90)) + rnd(10);
+  } else if (s[TMODE] === 1 && s[TFAKE] === 0) {
+    s[TMODE] = 2;
+    s[TLEFT] = 24 + rnd(34);
+  } else {
+    s[TMODE] = 0;
+    // 가끔 돌아서자마자 다시 봅니다.
+    s[TLEFT] = tick > 300 && rnd(100) < 30 ? 12 + rnd(10) : 45 + rnd(75);
+  }
 }
 function comicStep(): void {
-  if (tick % 450 === 0 && s[LOOK] === 0) { comicTurn(); }
-  const p = comicReader();
-  const staring = s[LOOK] > 0 && s[REAL] === 1 && s[LOOK] <= STARE;
-  if (held(p, SPACE) && s[CAUGHT] === 0) {
-    if (staring) { s[p] = max(0, s[p] - 60); s[CAUGHT] = 1; } else { s[p] += 1; }
-  }
-  if (s[LOOK] > 0) {
-    s[LOOK] -= 1;
-    if (s[LOOK] === 0) { s[CAUGHT] = 0; }
+  comicTeacher();
+  for (let p = 0; p < 2; p++) {
+    s[CAUGHT + p] = max(0, s[CAUGHT + p] - 1);
+    if (held(p, SPACE) && s[CAUGHT + p] === 0) {
+      if (s[TMODE] === 2) {
+        s[p] = max(0, s[p] - LOST);
+        s[CAUGHT + p] = 50;
+        s[RUN + p] = 0;
+      } else {
+        s[p] += comicSpeed(p);
+        s[RUN + p] += 1;
+      }
+    } else {
+      s[RUN + p] = 0;
+    }
   }
 }
 
 // ---- 11 청소 당번 ---------------------------------------------------------------------------------------------
-const DUST: int = 8; // 통로 셋: 첫째가 밀면 +, 둘째가 밀면 -
-const MOP: int = 11;
-const CPICK: int = 13;
+// 펫 여섯 마리를 세 구역에 몰래 나눠 보냅니다. 더 많이 보낸 쪽이 그 구역의 먼지를 다 치우고, 같으면 다음 차례에 쌓입니다.
+const DUST: int = 8; // 구역 셋의 먼지
+const PUT: int = 12; // 사람 × 구역에 보낸 펫
+const TOOK: int = 18; // 구역을 차지한 사람 1/2, 3 비김
+const CREW: int = 6;
+const SEND: int = 225;
+const SHIFT: int = 330;
+const SHIFTS: int = 6;
 
+function cleanDust(turn: int): void {
+  // 가장 큰 구역도 나머지 둘을 합친 것보다 작습니다. 그래야 한 곳에 다 보내는 배치가 늘 이기지 않습니다.
+  // 비긴 구역의 먼지는 세 구역에 고루 날려 다음 차례에 얹힙니다.
+  let left = 0;
+  for (let i = 0; i < 3; i++) { left += s[TOOK + i] === 3 ? s[DUST + i] : 0; }
+  const least = 3 + rnd(3) + div(turn, 2) + div(left + 2, 3);
+  const first = rnd(3);
+  const way = rnd(2) + 1;
+  for (let i = 0; i < 3; i++) { s[DUST + (first + i * way) % 3] = least + div(i * 3, 2); }
+}
+function cleanStart(): void { cleanDust(0); }
 function cleanStep(): void {
-  const turn = div(tick, 60);
-  if (tick === turn * 60) { s[CPICK] = 0; s[CPICK + 1] = 0; }
-  if (tick !== sealTick(turn)) { return; }
-  const push = zeros(3);
+  const turn = div(tick, SHIFT);
+  const at = tick % SHIFT;
+  if (at === 0 && turn > 0) {
+    cleanDust(turn);
+    for (let i = 0; i < 3; i++) { s[TOOK + i] = 0; }
+  }
+  if (at !== SEND) { return; }
   for (let p = 0; p < 2; p++) {
-    const v = sealValue[turn * 2 + p] - 1;
-    const lane = v % 4;
-    const mop = v >= 4 && s[MOP + p] > 0;
-    s[CPICK + p] = lane + (mop ? 4 : 0);
-    if (lane > 0) {
-      if (abs(s[DUST + lane - 1]) < 2) {
-        if (mop) { s[MOP + p] = 0; }
-        push[lane - 1] += (p === 0 ? 1 : -1) * (mop ? 2 : 1);
-      }
-    }
+    const v = max(0, sealValue[turn * 2 + p] - 1);
+    const a = v % 7;
+    const b = div(v, 7) % 7;
+    const c = div(v, 49) % 7;
+    const fair = a + b + c <= CREW;
+    s[PUT + p * 3] = fair ? a : 0;
+    s[PUT + p * 3 + 1] = fair ? b : 0;
+    s[PUT + p * 3 + 2] = fair ? c : 0;
   }
-  s[0] = 0;
-  s[1] = 0;
   for (let i = 0; i < 3; i++) {
-    s[DUST + i] = clamp(s[DUST + i] + push[i], -2, 2);
-    if (s[DUST + i] === 2) { s[0] += 1; }
-    if (s[DUST + i] === -2) { s[1] += 1; }
+    const more = s[PUT + i] - s[PUT + 3 + i];
+    s[TOOK + i] = more > 0 ? 1 : more < 0 ? 2 : 3;
+    if (more !== 0) { s[more > 0 ? 0 : 1] += s[DUST + i]; }
   }
-  if (s[0] >= 2 || s[1] >= 2) { finish(s[0], s[1], false); }
 }
 
 // ---- 12 기억력 대결 -------------------------------------------------------------------------------------------
-const SPOT: int = 8; // 문구 8개가 놓인 칸 (0~9)
+const SPOT: int = 8; // 문구 8개가 놓인 칸 (0~11)
 const ANSWER: int = 16;
+const HANDED: int = 18; // 제출한 틱 + 1, 아직이면 0
+const DUE: int = 20; // 답을 여는 틱
 const THINGS: int = 8;
-const VIEW: int = 150;
+const SPOTS: int = 12;
+const VIEW: int = 180;
+const PLACE: int = 1200;
+const SHOWN: int = 110;
 
 function memoryStart(): void {
-  const used = zeros(10);
+  const used = zeros(SPOTS);
   for (let i = 0; i < THINGS; i++) {
-    let k = rnd(10);
-    while (used[k] !== 0) { k = (k + 1) % 10; }
+    let k = rnd(SPOTS);
+    while (used[k] !== 0) { k = (k + 1) % SPOTS; }
     used[k] = 1;
     s[SPOT + i] = k;
   }
+  s[DUE] = VIEW + PLACE;
 }
-/** 답은 문구마다 칸 + 1(안 놓았으면 0)을 11진수로 묶은 수입니다. */
+/** 다 놓았다고 냈습니다. 둘 다 내면 기다리지 않고 답을 엽니다. */
+function memoryHand(p: int): void {
+  if (tick < VIEW || s[HANDED + p] > 0 || tick >= s[DUE]) { return; }
+  s[HANDED + p] = tick + 1;
+  if (s[HANDED + 1 - p] > 0) { s[DUE] = min(s[DUE], tick + 15); }
+}
+/** 답은 문구마다 칸 + 1(안 놓았으면 0)을 13진수로 묶은 수입니다. */
 function memoryRight(answer: int): int {
   let right = 0;
   let rest = answer;
   for (let i = 0; i < THINGS; i++) {
-    if (rest % 11 === s[SPOT + i] + 1) { right += 1; }
-    rest = div(rest, 11);
+    if (rest % 13 === s[SPOT + i] + 1) { right += 1; }
+    rest = div(rest, 13);
   }
   return right;
 }
+/** 맞힌 수가 같으면 먼저 낸 쪽이 이깁니다. */
+function memoryRank(p: int): int { return s[p] * 4096 + (s[HANDED + p] > 0 ? 4000 - s[HANDED + p] : 0); }
 function memoryStep(): void {
-  if (tick !== sealTick(0)) { return; }
-  for (let p = 0; p < 2; p++) {
-    s[ANSWER + p] = sealValue[p] - 1;
-    s[p] = memoryRight(s[ANSWER + p]);
+  if (tick === s[DUE]) {
+    for (let p = 0; p < 2; p++) {
+      s[ANSWER + p] = sealValue[p] - 1;
+      s[p] = memoryRight(s[ANSWER + p]);
+    }
   }
+  if (tick === s[DUE] + SHOWN) { finish(memoryRank(0), memoryRank(1), false); }
 }
 
 // ---- 13 종이비행기 착륙 ---------------------------------------------------------------------------------------
 const WIND: int = 8;
-const AIM: int = 11; // 차례마다 표적의 기준 위치
-const AX: int = 14;
-const AY: int = 16;
-const ADX: int = 18;
-const ADY: int = 20;
-const FLY: int = 22; // 0 대기, 1 나는 중, 2 내림, 3 던지지 않음
-const OFF: int = 24;
-const SENT: int = 26; // 이번 차례의 방향과 힘 (공개 뒤)
+const AIM: int = 13; // 차례마다 표적의 기준 위치
+const AX: int = 18;
+const AY: int = 20;
+const ADX: int = 22;
+const ADY: int = 24;
+const FLY: int = 26; // 0 대기, 1 나는 중, 2 내림
+const OFF: int = 28;
+const SENT: int = 30; // 이번 차례의 각도와 힘 (공개 뒤)
 const SILL: int = 15600;
 const TOSS: int = 11700; // 던지는 높이
+const THROW: int = 210;
+const JUDGE: int = 322;
+const FLIGHTS: int = 348;
+const THROWS: int = 5;
+const BULL: int = 500; // 이 안이면 명중
+const SWAY: int[] = [0, 12, 22, 30, 36];
 
 function planeStart(): void {
-  for (let i = 0; i < 3; i++) {
-    const w = rnd(9) - 4;
-    s[WIND + i] = w === 0 ? 2 : w;
-    s[AIM + i] = 190 + rnd(60);
+  for (let i = 0; i < THROWS; i++) {
+    const w = 1 + rnd(2 + i);
+    s[WIND + i] = rnd(2) === 0 ? w : -min(w, 4);
+    s[AIM + i] = 165 + rnd(s[WIND + i] < -2 ? 45 : 85);
   }
 }
+/** 표적은 첫 차례에는 가만히 있고, 갈수록 크게 오갑니다. */
 function planeTarget(at: int): int {
-  const turn = min(2, div(at, 240));
-  const phase = at % 240 % 120;
+  const turn = min(THROWS - 1, div(at, FLIGHTS));
+  const phase = at % FLIGHTS % 120;
   const swing = phase < 60 ? phase - 30 : 90 - phase;
-  return s[AIM + turn] * 100 + swing * 130;
+  return s[AIM + turn] * 100 + div(swing * SWAY[turn] * 100, 30);
 }
+function planeRight(aim: int): int { return div(div(aim, 128) * 7 * lean(COS, 220 + div(aim % 128 * 10, 3)), 1000); }
+function planeUp(aim: int): int { return div(div(aim, 128) * -7 * lean(SIN, 220 + div(aim % 128 * 10, 3)), 1000); }
 function planeStep(): void {
-  const turn = div(tick, 240);
-  if (tick === turn * 240) {
+  const turn = div(tick, FLIGHTS);
+  const at = tick % FLIGHTS;
+  if (at === 0) {
     for (let p = 0; p < 2; p++) { s[FLY + p] = 0; s[OFF + p] = 0; s[AX + p] = 2600; s[AY + p] = TOSS; s[SENT + p] = 0; }
   }
-  if (tick === sealTick(turn)) {
+  if (at === THROW) {
     for (let p = 0; p < 2; p++) {
       const v = sealValue[turn * 2 + p] - 1;
-      s[FLY + p] = v === 0 ? 3 : 1;
+      s[FLY + p] = 1;
       s[SENT + p] = v;
-      s[ADX + p] = v % 128 * 5;
-      s[ADY + p] = div(v, 128) * -4;
+      s[ADX + p] = planeRight(v);
+      s[ADY + p] = planeUp(v);
     }
   }
   for (let p = 0; p < 2; p++) {
@@ -1113,123 +1331,165 @@ function planeStep(): void {
       }
     }
   }
-  if (tick === turn * 240 + 228) {
-    const a = s[FLY] === 2 ? s[OFF] : 99999;
-    const b = s[FLY + 1] === 2 ? s[OFF + 1] : 99999;
-    if (a < b) { s[0] += 1; }
-    if (b < a) { s[1] += 1; }
+  if (at === JUDGE) {
+    // 가까운 쪽이 1점, 한가운데에 꽂으면 누구든 1점 더.
+    if (s[OFF] < s[OFF + 1]) { s[0] += 1; }
+    if (s[OFF + 1] < s[OFF]) { s[1] += 1; }
+    for (let p = 0; p < 2; p++) { s[p] += on(s[OFF + p] <= BULL); }
   }
 }
 
 // ---- 14 포스터 수선 -------------------------------------------------------------------------------------------
-const TAPE: int = 8;
-const STRIPS: int = 10;
-const TEAR: int = 16; // 101점의 x, y
-const WORD: int = 220; // 글자 7개의 x, y
-const STRIP: int = 236; // 사람마다 12장 × 4
-const COVER: int = 332; // 100구간의 덮임 비트
-const WORDS: int = 7;
-const TAPES: int = 230;
+// 찢어진 선은 2칸 간격의 점들입니다: 큰 줄기 STEM개, 갈라진 가지 TWIG개. 테이프 롤을 방향키로 끌고 다니며 붙입니다.
+const TX: int = 8; // 1/100칸
+const TY: int = 10;
+const TVX: int = 12;
+const TVY: int = 14;
+const TAPE: int = 16;
+const STRIPS: int = 18; // 붙인 자국의 수
+const MENDED: int = 20;
+const HIDDEN: int = 22;
+const STUCK: int = 24; // 마지막 자국 뒤로 움직인 거리
+const TEAR: int = 32; // 점마다 x, y
+const COVER: int = 392; // 점마다 덮은 사람 비트
+const WORD: int = 572; // 글자 8개의 x, y, 가린 사람 비트
+const STRIP: int = 600; // 사람마다 자국 320개 (x + y × 256)
+const STEM: int = 120;
+const TWIG: int = 34;
+const WORDS: int = 8;
+const TAPES: int = 37000;
+const MARKS: int = 320;
 
 function posterStart(): void {
-  let x = 30 + rnd(20);
-  let y = 12;
-  let lean = 0;
-  for (let i = 0; i < 101; i++) {
-    s[TEAR + i * 2] = x;
-    s[TEAR + i * 2 + 1] = y;
-    if (i % 12 === 0) { lean = rnd(5) - 1; }
-    x = clamp(x + on(lean > 0 && i % 2 === 0) + on(lean > 1 && i % 3 === 0) - on(lean < 0), 8, 118);
-    y = min(116, y + 1 + on(i % 25 === 7));
+  let x = 900;
+  let y = 5000 + rnd(4000);
+  let tilt = 220;
+  let bend = 0;
+  for (let i = 0; i < STEM + TWIG; i++) {
+    if (i === STEM) {
+      // 가지는 큰 줄기 가운데에서 넓은 쪽으로 갈라집니다.
+      const from = 50 + rnd(24);
+      x = s[TEAR + from * 2] * 100;
+      y = s[TEAR + from * 2 + 1] * 100;
+      tilt = 120 + rnd(200);
+      bend = y < 7000 ? 1 : -1;
+    }
+    const twig = i >= STEM;
+    s[TEAR + i * 2] = div(x, 100);
+    s[TEAR + i * 2 + 1] = div(y, 100);
+    if (i % 9 === 0 && !twig) { bend = rnd(9) - 4; }
+    if (!twig) {
+      if (y < 2200) { bend = 4; }
+      if (y > 11800) { bend = -4; }
+      tilt = clamp(tilt + bend * 9 + rnd(21) - 10, 20, 420);
+      // 곧게 뻗어도 종이 안에서 끝나는 간격입니다.
+      x += div(lean(COS, tilt) * 10, 64);
+      y += div(lean(SIN, tilt) * 10, 64);
+    } else {
+      tilt = clamp(tilt + rnd(61) - 30, 40, 400);
+      x = clamp(x + div(lean(SIN, tilt), 5), 600, 19400);
+      y = clamp(y + bend * div(lean(COS, tilt), 5), 600, 13400);
+    }
   }
   for (let i = 0; i < WORDS; i++) {
-    const at = TEAR + (8 + i * 13) * 2;
-    s[WORD + i * 2] = clamp(s[at] + (rnd(2) === 0 ? -1 : 1) * (10 + rnd(5)), 8, 118);
-    s[WORD + i * 2 + 1] = s[at + 1];
+    // 글자는 찢어진 선 바로 위아래에 번갈아 있습니다.
+    const at = TEAR + (9 + i * 15) * 2;
+    s[WORD + i * 3] = s[at];
+    s[WORD + i * 3 + 1] = clamp(s[at + 1] + (i % 2 === 0 ? -1 : 1) * (11 + rnd(3)), 7, 133);
   }
-  s[TAPE] = TAPES;
-  s[TAPE + 1] = TAPES;
+  for (let p = 0; p < 2; p++) {
+    s[TX + p] = s[TEAR] * 100;
+    s[TY + p] = s[TEAR + 1] * 100;
+    s[TAPE + p] = TAPES;
+    s[STUCK + p] = 999;
+  }
 }
-/** 점이 테이프(선분)에서 reach 안에 있는지. */
-function posterOn(strip: int, x: int, y: int, reach: int): boolean {
-  const ax = s[strip];
-  const ay = s[strip + 1];
-  const dx = s[strip + 2] - ax;
-  const dy = s[strip + 3] - ay;
-  const len = dx * dx + dy * dy;
-  const dot = (x - ax) * dx + (y - ay) * dy;
-  if (dot < 0 || dot > len || len === 0) { return false; }
-  const cross = (x - ax) * dy - (y - ay) * dx;
-  return cross * cross <= reach * reach * len;
-}
-/** 양 끝의 좌표 넷(각 0~127)을 한 수로 묶은 테이프 한 장. */
-function posterTape(p: int, value: int): void {
+function posterStick(p: int): void {
   const n = s[STRIPS + p];
-  if (n >= 12) { return; }
-  const o = STRIP + p * 48 + n * 4;
-  s[o] = value % 128;
-  s[o + 1] = div(value, 128) % 128;
-  s[o + 2] = div(value, 16384) % 128;
-  s[o + 3] = div(value, 2097152) % 128;
-  const dx = s[o + 2] - s[o];
-  const dy = s[o + 3] - s[o + 1];
-  const length = isqrt(dx * dx + dy * dy);
-  if (length < 5 || length > s[TAPE + p]) { return; }
-  s[TAPE + p] -= length;
+  if (n >= MARKS) { return; }
+  const x = div(s[TX + p], 100);
+  const y = div(s[TY + p], 100);
+  s[STRIP + p * MARKS + n] = x + y * 256;
   s[STRIPS + p] = n + 1;
-  let score = 0;
-  for (let i = 0; i < 100; i++) {
-    const x = div(s[TEAR + i * 2] + s[TEAR + i * 2 + 2], 2);
-    const y = div(s[TEAR + i * 2 + 1] + s[TEAR + i * 2 + 3], 2);
-    if (posterOn(o, x, y, 5)) { s[COVER + i] = s[COVER + i] | (p + 1); }
-    if ((s[COVER + i] & (p + 1)) !== 0) { score += 1; }
+  s[STUCK + p] = 0;
+  for (let i = 0; i < STEM + TWIG; i++) {
+    if ((s[COVER + i] & (p + 1)) === 0 && near(x - s[TEAR + i * 2], y - s[TEAR + i * 2 + 1], 3)) { s[COVER + i] = s[COVER + i] | (p + 1); s[MENDED + p] += 1; }
   }
   for (let i = 0; i < WORDS; i++) {
-    if (posterHidden(p, i)) { score -= 3; }
+    const w = WORD + i * 3;
+    if ((s[w + 2] & (p + 1)) === 0 && abs(x - s[w]) < 7 && abs(y - s[w + 1]) < 7) { s[w + 2] = s[w + 2] | (p + 1); s[HIDDEN + p] += 1; }
   }
-  s[p] = score;
-}
-function posterHidden(p: int, word: int): boolean {
-  for (let k = 0; k < s[STRIPS + p]; k++) {
-    if (posterOn(STRIP + p * 48 + k * 4, s[WORD + word * 2], s[WORD + word * 2 + 1], 7)) { return true; }
-  }
-  return false;
 }
 function posterStep(): void {
-  if (s[TAPE] < 5 && s[TAPE + 1] < 5) { finish(s[0], s[1], false); }
+  for (let p = 0; p < 2; p++) {
+    const stick = held(p, SPACE) && s[TAPE + p] > 0;
+    // 붙일 때는 천천히, 들고 옮길 때는 빨리. 방향을 바꾸면 조금 미끄러집니다.
+    let speed = stick ? 72 : 170;
+    const dx = on(held(p, RIGHT)) - on(held(p, LEFT));
+    const dy = on(held(p, DOWN)) - on(held(p, UP));
+    if (dx !== 0 && dy !== 0) { speed = div(speed * 7, 10); }
+    s[TVX + p] += div((dx * speed - s[TVX + p]) * 3, 10);
+    s[TVY + p] += div((dy * speed - s[TVY + p]) * 3, 10);
+    if (dx === 0 && abs(s[TVX + p]) < 4) { s[TVX + p] = 0; }
+    if (dy === 0 && abs(s[TVY + p]) < 4) { s[TVY + p] = 0; }
+    s[TX + p] = clamp(s[TX + p] + s[TVX + p], 300, 19700);
+    s[TY + p] = clamp(s[TY + p] + s[TVY + p], 300, 13700);
+    if (stick) {
+      const gone = isqrt(s[TVX + p] * s[TVX + p] + s[TVY + p] * s[TVY + p]);
+      s[TAPE + p] = max(0, s[TAPE + p] - gone);
+      s[STUCK + p] += gone;
+      if (s[STUCK + p] >= 150) { posterStick(p); }
+    } else {
+      s[STUCK + p] = 999;
+    }
+    // 0.1점 단위: 고친 만큼에서 가린 글자마다 5점을 빼고, 거의 다 고쳤으면 아낀 테이프를 조금 더합니다.
+    s[p] = max(0, div(s[MENDED + p] * 1000, STEM + TWIG) - s[HIDDEN + p] * 50 + (s[MENDED + p] > 120 ? div(s[TAPE + p], 600) : 0));
+  }
+  if (s[TAPE] === 0 && s[TAPE + 1] === 0) { finish(s[0], s[1], false); }
 }
 
 // ---- 15 펫 출석 체크 ------------------------------------------------------------------------------------------
 const FIRST: int = 8; // 차례마다 처음 인원
-const CLASS: int = 11;
-const RIGHTS: int = 14; // 차례마다 정답
-const COUNTED: int = 18;
-const WALK: int = 24; // 3차례 × 10마리 × [나오는 틱, 방향 1/-1, 목도리]
-const WALKERS: int = 10;
+const CLASS: int = 12;
+const RIGHTS: int = 16; // 차례마다 정답
+const COUNTED: int = 20;
+const USED: int = 22; // 답을 내는 데 걸린 틱의 합
+const WALK: int = 24; // 4차례 × 14마리 × [나오는 틱, 방향 1/-1, 목도리]
+const WALKERS: int = 14;
+const ROLL: int = 600;
+const ASK: int = 400; // 여기서부터 답할 시간
+const CALL: int = 520;
+const ROLLS: int = 4;
 
+function rollCrowd(turn: int): int { return 8 + turn * 2; }
+/** 문에서 화면 끝까지 걷는 틱. */
+function rollPace(turn: int): int { return 84 - turn * 8; }
 function rollStart(): void {
-  for (let r = 0; r < 3; r++) {
+  for (let r = 0; r < ROLLS; r++) {
     s[FIRST + r] = 3 + rnd(5);
     s[CLASS + r] = rnd(3);
     let inside = s[FIRST + r];
-    let at = 32;
+    const gap = div(ASK - 60 - rollPace(r), rollCrowd(r));
     for (let i = 0; i < WALKERS; i++) {
       const o = WALK + (r * WALKERS + i) * 3;
-      const mine = rnd(100) < 58;
-      s[o] = at;
+      const mine = rnd(100) < 60;
+      s[o] = i < rollCrowd(r) ? 50 + i * gap + rnd(div(gap, 2)) : 9999;
       s[o + 1] = rnd(2) === 0 || inside < 2 ? 1 : -1;
       s[o + 2] = mine ? s[CLASS + r] : (s[CLASS + r] + 1 + rnd(2)) % 3;
-      if (mine) { inside += s[o + 1]; }
-      at += 9 + rnd(8 - r * 2);
+      if (mine && i < rollCrowd(r)) { inside += s[o + 1]; }
     }
     s[RIGHTS + r] = inside;
   }
 }
 function rollStep(): void {
-  const turn = div(tick, 240);
-  if (tick !== sealTick(turn)) { return; }
+  const turn = div(tick, ROLL);
+  if (tick % ROLL !== CALL) { return; }
   for (let p = 0; p < 2; p++) {
-    s[COUNTED + p] = sealValue[turn * 2 + p] - 1;
+    const v = max(0, sealValue[turn * 2 + p] - 1);
+    s[COUNTED + p] = v % 64;
+    s[USED + p] += min(CALL - ASK, div(v, 64));
     s[p] += abs(s[COUNTED + p] - s[RIGHTS + turn]);
   }
 }
+/** 오차가 같으면 답을 빨리 낸 쪽이 이깁니다. */
+function rollRank(p: int): int { return s[p] * 1024 + s[USED + p]; }

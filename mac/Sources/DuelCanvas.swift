@@ -4,11 +4,7 @@ import CoreText
 /// DuelGame이 그린 320×180칸을 화면 점에 맞는 배율로 보여 줍니다. Windows: DuelCanvas.cs.
 final class DuelCanvas: NSView {
     private var game: DuelGame?
-    /// 종류(0 누름, 1 움직임, 2 뗌, 3 오른쪽 누름), 칸 x, 칸 y.
-    var mouse: (Int, Int, Int) -> Void = { _, _, _ in }
-    private var tracking: NSTrackingArea?
     override var isFlipped: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -83,20 +79,4 @@ final class DuelCanvas: NSView {
             return true
         }
     }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(area); tracking = area
-    }
-    private func send(_ kind: Int, _ event: NSEvent) {
-        let at = convert(event.locationInWindow, from: nil), o = origin, k = zoom
-        mouse(kind, Int(((at.x - o.x) / k).rounded(.down)), Int(((at.y - o.y) / k).rounded(.down)))
-    }
-    override func mouseDown(with event: NSEvent) { send(0, event) }
-    override func mouseDragged(with event: NSEvent) { send(1, event) }
-    override func mouseMoved(with event: NSEvent) { send(1, event) }
-    override func mouseUp(with event: NSEvent) { send(2, event) }
-    override func rightMouseDown(with event: NSEvent) { send(3, event) }
 }
