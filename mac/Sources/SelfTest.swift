@@ -1124,16 +1124,20 @@ enum SelfTest {
 
     private static func checkUpdater() {
         let hash = String(repeating: "a", count: 64)
-        let json = "{\"tag_name\":\"v1.2.3\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"StudyPet-mac.zip\",\"size\":123,\"digest\":\"sha256:\(hash)\",\"browser_download_url\":\"\(UpdateRelease.root)v1.2.3/StudyPet-mac.zip\"}]}"
+        let json = "{\"version\":\"1.2.3\",\"macBuildRun\":1,\"assets\":[{\"name\":\"StudyPet.exe\",\"size\":456,\"sha256\":\"\(String(repeating: "b", count: 64))\"},{\"name\":\"StudyPet-mac.zip\",\"size\":123,\"sha256\":\"\(hash)\"}]}" // as tools/release.mjs writes it
         let parsed = try? UpdateRelease.parse(Data(json.utf8))
-        check(parsed?.version == [1, 2, 3] && parsed?.hash == hash && parsed?.size == 123, "update: stable release metadata is read")
-        for bad in ["null", "{}", "{", json.replacingOccurrences(of: "v1.2.3", with: "v1.2.3-beta"),
-                    json.replacingOccurrences(of: "\"draft\":false", with: "\"draft\":true"),
-                    json.replacingOccurrences(of: "\"prerelease\":false", with: "\"prerelease\":true"),
-                    json.replacingOccurrences(of: "https://github.com/", with: "http://github.com/"),
-                    json.replacingOccurrences(of: "study-pet-releases/releases/download", with: "other-repo/releases/download"),
-                    json.replacingOccurrences(of: "sha256:", with: "sha512:"), json.replacingOccurrences(of: hash, with: "bad")] {
+        check(parsed?.version == [1, 2, 3] && parsed?.hash == hash && parsed?.size == 123 && parsed?.tag == "v1.2.3" && parsed?.url.absoluteString == UpdateRelease.root + "download/v1.2.3/StudyPet-mac.zip", "update: stable release metadata is read")
+        for bad in ["null", "{}", "{", json.replacingOccurrences(of: "1.2.3", with: "1.2.3-beta"),
+                    json.replacingOccurrences(of: "1.2.3", with: "../1.2.3"), json.replacingOccurrences(of: "StudyPet-mac.zip", with: "Other.zip"),
+                    json.replacingOccurrences(of: "StudyPet.exe", with: "StudyPet-mac.zip"), json.replacingOccurrences(of: "123,", with: "0,"),
+                    json.replacingOccurrences(of: "123,", with: "100000001,"), json.replacingOccurrences(of: hash, with: "bad")] {
             check((try? UpdateRelease.parse(Data(bad.utf8))) == nil, "update: invalid release was accepted")
+        }
+        if ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] != nil { // online there: the real way to the latest release, redirects and all
+            final class Answer { var text = "" }
+            let answer = Answer()
+            Task { @MainActor in do { answer.text = String(decoding: try await Updater.latest("StudyPet-phone.json"), as: UTF8.self) } catch { answer.text = "\(error)" } }
+            check(waitFor { !answer.text.isEmpty } && answer.text.contains("\"sha256\""), "update: a file of the latest release is read: \(answer.text)")
         }
         let payload = Records.folder.appendingPathComponent("hash-fixture.txt")
         try? Data("abc".utf8).write(to: payload)

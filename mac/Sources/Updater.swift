@@ -2,7 +2,7 @@ import AppKit
 import CryptoKit
 
 struct UpdateRelease {
-    static let root = "https://github.com/Poby-ya/study-pet-releases/releases/download/"
+    static let root = "https://github.com/Poby-ya/study-pet-releases/releases/"
     let tag: String
     let version: [Int]
     let url: URL
@@ -15,18 +15,18 @@ struct UpdateRelease {
         return parts.count == 3 ? parts : nil
     }
 
+    /// asset-manifest.json, which tools/release.mjs attaches to every release. Not api.github.com: that answers an internet
+    /// address 60 times an hour, too few where many share one.
     static func parse(_ json: Data) throws -> UpdateRelease {
         guard let data = try JSONSerialization.jsonObject(with: json) as? [String: Any],
-              let tag = data["tag_name"] as? String, tag.hasPrefix("v"), let version = version(String(tag.dropFirst())),
-              data["draft"] as? Bool != true, data["prerelease"] as? Bool != true,
+              let number = data["version"] as? String, let version = version(number),
               let assets = data["assets"] as? [[String: Any]] else { throw RoomError("업데이트 버전 정보를 확인하지 못했어요.") }
         let matches = assets.filter { $0["name"] as? String == "StudyPet-mac.zip" }
         guard matches.count == 1, let asset = matches.first,
-              let address = asset["browser_download_url"] as? String, address == root + tag + "/StudyPet-mac.zip",
-              let url = URL(string: address), let digest = asset["digest"] as? String,
-              digest.range(of: "^sha256:[a-fA-F0-9]{64}$", options: .regularExpression) != nil,
+              let url = URL(string: root + "download/v" + number + "/StudyPet-mac.zip"), let hash = asset["sha256"] as? String,
+              hash.range(of: "^[a-fA-F0-9]{64}$", options: .regularExpression) != nil,
               let size = asset["size"] as? Int, size > 0, size <= 100_000_000 else { throw RoomError("업데이트 파일의 검증 정보를 확인하지 못했어요.") }
-        return UpdateRelease(tag: tag, version: version, url: url, hash: String(digest.dropFirst(7)).lowercased(), size: size)
+        return UpdateRelease(tag: "v" + number, version: version, url: url, hash: hash.lowercased(), size: size)
     }
 }
 
@@ -56,6 +56,15 @@ final class Updater {
     var found: ((String) -> Void)?
     var available: Bool { release.map { (UpdateRelease.version(Self.current) ?? [0, 0, 0]).lexicographicallyPrecedes($0.version) } ?? false }
 
+    /// A small file attached to the latest release.
+    static func latest(_ name: String) async throws -> Data {
+        var request = URLRequest(url: URL(string: UpdateRelease.root + "latest/download/" + name)!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.setValue("StudyPet/" + current, forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request, delegate: UpdateRedirects())
+        guard (response as? HTTPURLResponse)?.statusCode == 200, let from = response.url, UpdateRedirects.allowed(from) else { throw RoomError("릴리스를 확인하지 못했어요.") }
+        return data
+    }
+
     func check() {
         guard !installing else { return }
         if checking { checkAgain = true; return }
@@ -71,12 +80,7 @@ final class Updater {
                     try FileManager.default.removeItem(at: Self.errorURL)
                     return
                 }
-                var request = URLRequest(url: URL(string: "https://api.github.com/repos/Poby-ya/study-pet-releases/releases/latest")!, timeoutInterval: 20)
-                request.setValue("StudyPet/" + Self.current, forHTTPHeaderField: "User-Agent")
-                request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-                let (data, response) = try await URLSession.shared.data(for: request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw RoomError("릴리스를 확인하지 못했어요.") }
-                release = try UpdateRelease.parse(data)
+                release = try UpdateRelease.parse(try await Self.latest("asset-manifest.json"))
                 checkSucceeded = true
                 availabilityChanged?(available)
                 status = available ? "새 버전 \(release!.tag)을 설치할 수 있어요." : "최신 버전을 사용하고 있어요."
