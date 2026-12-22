@@ -1138,7 +1138,7 @@ final class PetWindow: NSPanel {
     /// (Windows: Stamped). Only from the second frame on: a picture that keeps moving is never worth keeping.
     private struct Stamp { var area: NSRect, used: Int, image: CGImage? = nil, at = CGRect.zero, to = CGAffineTransform.identity, bubble = NSRect.zero }
     private var stamps = [[AnyHashable]: Stamp]()
-    private var painted = 0
+    private(set) var painted = 0
     private func stamped(_ key: [AnyHashable], area: @autoclosure () -> NSRect, _ paint: () -> Void) {
         guard let cg = NSGraphicsContext.current?.cgContext else { return paint() }
         guard var stamp = stamps[key] else { paint(); stamps[key] = Stamp(area: area(), used: painted); return }

@@ -32,6 +32,9 @@ jobs:
           node tools/mock-firebase.js > mock.log 2>&1 &
           sleep 1
           mac/build/StudyPet.app/Contents/MacOS/StudyPet --selftest "$PWD/selftest" http://127.0.0.1:8790/rooms/selftestroom0000001
+      - name: Five desks for a minute (memory, processor)
+        run: |
+          STUDYPET_ONLY=long mac/build/StudyPet.app/Contents/MacOS/StudyPet --selftest "$PWD/selftest/long" && cat selftest/long/long.txt
       - name: Self-test of Intel binary
         run: |
           arch -x86_64 /usr/bin/true || softwareupdate --install-rosetta --agree-to-license

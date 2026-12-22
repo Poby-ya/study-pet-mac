@@ -485,12 +485,18 @@ enum SelfTest {
         }
         frames(200); let before = memory()
         frames(800); let after = memory()
-        let from = Date(), cpu = mine(), drawing = server()
-        RunLoop.main.run(until: Date().addingTimeInterval(20))
+        let sampler = Process() // where the time goes, for a look afterwards
+        sampler.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        sampler.arguments = ["\(getpid())", "8", "-file", out.appendingPathComponent("long-sample.txt").path]
+        RunLoop.main.run(until: Date().addingTimeInterval(3)) // past the fade-in
+        let from = Date(), cpu = mine(), drawing = server(), shown = pet.painted
+        RunLoop.main.run(until: Date().addingTimeInterval(40))
         let seconds = Date().timeIntervalSince(from)
         let app = (mine() - cpu) / seconds * 100, system = (server() - drawing) / seconds * 100
+        let rate = Double(pet.painted - shown) / seconds
+        try? sampler.run(); RunLoop.main.run(until: Date().addingTimeInterval(11))
         pet.minimizeScene()
-        let told = String(format: "memory %.1f MB, after 800 more frames %.1f MB; in real time the app %.1f%%, WindowServer %.1f%% of one core\n", before, after, app, system)
+        let told = String(format: "memory %.1f MB, after 800 more frames %.1f MB; in real time %.1f frames a second, the app %.1f%%, WindowServer %.1f%% of one core\n", before, after, rate, app, system)
         try? told.write(to: out.appendingPathComponent("long.txt"), atomically: true, encoding: .utf8)
         check(after - before < 20, "long: the desks keep no memory: " + told)
         check(app < 40, "long: the desks are light: " + told)
@@ -518,6 +524,8 @@ enum SelfTest {
         Records.folder = out.appendingPathComponent("data")
         try? FileManager.default.removeItem(at: Records.folder)
 
+        // By itself, in a program that has done nothing else: what the desks alone cost.
+        if ProcessInfo.processInfo.environment["STUDYPET_ONLY"] == "long" { checkLong(out); return report(out) }
         let helpSections = HelpWindow.sections()
         check(helpSections.count == 12 && helpSections.contains { $0.0 == "교실 놀러가기" && $0.1.contains("인생네컷") && $0.1.contains("선물하기") },
               "help: all twelve sections including classroom visits, photos and gifts are bundled")
@@ -548,7 +556,6 @@ enum SelfTest {
             }
         }, out, "motion.png")
         checkDuel(out)
-        checkLong(out)
         if let invite { checkNetwork(invite, out); checkManyRooms(invite); checkDuelOnline(invite, out) }
 
         save(render(Sprites.sheetSize(scale: 4)) { Sprites.drawSheet(scale: 4) }, out, "sprites.png")
@@ -664,6 +671,9 @@ enum SelfTest {
 
         classroom(out)
 
+        return report(out)
+    }
+    private static func report(_ out: URL) -> Int32 {
         let report = failures.isEmpty ? "PASS" : "FAIL\n" + failures.joined(separator: "\n")
         try? report.write(to: out.appendingPathComponent("selftest.txt"), atomically: true, encoding: .utf8)
         print(report)
