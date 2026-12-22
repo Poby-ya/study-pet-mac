@@ -302,6 +302,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             foot = [go]
             if taught { foot.append(button("조작법 보기") { [unowned self] in self.practise(self.soloGame) }) }
             foot += [button(desk.link == nil ? "연습 끝내고 목록으로" : "대결 준비로 돌아가기") { [unowned self] in self.solo = nil; self.follow() }]
+            if !taught { words(Self.turning, foot.reduce(22) { $0 + $1.frame.width + 6 }, high - 32, 200).autoresizingMask = [.minYMargin] }
         } else {
             let b = button(skip, .primary) { [unowned self] in self.desk.link?.game.wantReady = true }; ready = b; b.isEnabled = false
             let out = button("기권하고 나가기") { [unowned self] in self.quit() }; leaveButton = out // 넓은 글로 자리를 잡고, 시작 전에는 ‘신청 취소’로 보입니다
@@ -315,6 +316,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         wasPlaying = false
         makeFirstResponder(nil)
     }
+    private static let turning = "← →로 장면 넘기기"
     private func quit() {
         guard let link = desk.link else { go(.setup); return }
         if link.game.begun() && !link.game.done() && !reallyQuit() { return }
@@ -425,8 +427,8 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             let out = g.begun() ? "기권하고 나가기" : "신청 취소"
             if let leaveButton, leaveButton.title != out { leaveButton.title = out; leaveButton.setAccessibilityLabel(out); leaveButton.needsDisplay = true }
             rehearse?.isHidden = !(phase == 1 && !g.begun() && !waits)
-            study?.isHidden = rehearse?.isHidden == false // 두 자리가 겹칩니다
-            if let study, study.stringValue != desk.host.study() { study.stringValue = desk.host.study() }
+            let aside = teaching >= 0 ? Self.turning : desk.host.study(), last = rehearse?.isHidden == false ? rehearse : leaveButton
+            if let study, let last, study.stringValue != aside || study.frame.minX != last.frame.maxX + 10 { study.stringValue = aside; study.setFrameOrigin(NSPoint(x: last.frame.maxX + 10, y: study.frame.minY)) }
         }
         if let ready, teaching >= 0, ready.title != skip { ready.title = skip; ready.setAccessibilityLabel(skip); ready.needsDisplay = true }
         if top == shown { return }
