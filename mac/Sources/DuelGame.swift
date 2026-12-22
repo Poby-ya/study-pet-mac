@@ -4295,9 +4295,9 @@ final class DuelGame {
     }
     func lessonDesk(_ n: Int) {
       // 문구 여덟 개의 자리: 연필 3번째, 지우개 9번째 …
-      let where = 2 + 8 * 12
-      s[Self.SPOT] = where % 12
-      s[Self.SPOT + 1] = div(where, 12)
+      let laid = 2 + 8 * 12
+      s[Self.SPOT] = laid % 12
+      s[Self.SPOT + 1] = div(laid, 12)
       s[Self.SPOT + 2] = 0
       s[Self.SPOT + 3] = 5
       s[Self.SPOT + 4] = 7

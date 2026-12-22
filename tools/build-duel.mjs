@@ -23,7 +23,18 @@ export async function loadDuel() {
 const type = {cs: {int: 'int', 'int[]': 'int[]', boolean: 'bool', string: 'string', 'string[]': 'string[]', void: 'void'},
   swift: {int: 'Int', 'int[]': '[Int]', boolean: 'Bool', string: 'String', 'string[]': '[String]', void: ''}};
 
+// C#이나 Swift가 예약한 이름은 이 PC에서는 멀쩡하다가 Mac 빌드에서야 걸립니다(2026-12-23 `where`).
+const reserved = new Set(('abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using virtual void volatile while '
+  + 'Any associatedtype defer deinit extension fallthrough fileprivate func guard import init inout let nil precedencegroup protocol repeat rethrows self Self subscript super throws typealias var where').split(' '));
+function names() {
+  const own = source.replace(/^\/\/#region native[\s\S]*?^\/\/#endregion.*$/gm, '').split('\n').map(l => l.replace(/'[^']*'/g, "''").replace(/\/\/.*|\/\*\*.*/, '')).join('\n');
+  const used = [...own.matchAll(/\b(?:const|let|function) (\w+)/g)].map(m => m[1]).concat([...own.matchAll(/^function \w+\((.*?)\)/gm)].flatMap(m => m[1] ? m[1].split(', ').map(a => a.split(':')[0]) : []));
+  const bad = [...new Set(used.filter(n => reserved.has(n)))];
+  if (bad.length) throw Error('C#이나 Swift의 예약어라 쓸 수 없는 이름: ' + bad.join(', '));
+}
+
 function translate(lang, duel, golden) {
+  names();
   const cs = lang === 'cs', T = type[lang], out = [];
   const constants = new Set([...source.matchAll(/^const ([A-Z]\w*)/gm)].map(m => m[1]));
   let native = false;

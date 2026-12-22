@@ -141,9 +141,9 @@ function lessonPages(n: int): void {
 }
 function lessonDesk(n: int): void {
   // 문구 여덟 개의 자리: 연필 3번째, 지우개 9번째 …
-  const where = 2 + 8 * 12;
-  s[SPOT] = where % 12;
-  s[SPOT + 1] = div(where, 12);
+  const laid = 2 + 8 * 12;
+  s[SPOT] = laid % 12;
+  s[SPOT + 1] = div(laid, 12);
   s[SPOT + 2] = 0;
   s[SPOT + 3] = 5;
   s[SPOT + 4] = 7;
