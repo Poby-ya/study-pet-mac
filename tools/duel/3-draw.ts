@@ -163,6 +163,8 @@ function draw(now: int): void {
   if (game === 13) { planeDraw(now); }
   if (game === 14) { posterDraw(); }
   if (game === 15) { rollDraw(now); }
+  if (game === 16) { rubberDraw(); }
+  if (game === 17) { booksDraw(); }
   if (MIRROR[game] === 1 && me === 1) { mirror(); }
   hud(now);
 }
@@ -203,6 +205,8 @@ function scoreText(p: int): string {
   if (game === 10) { return str(div(s[p], PAGES)) + '쪽'; }
   if (game === 14) { return str(div(s[p], 10)) + '점'; }
   if (game === 15) { return '오차 ' + str(s[p]); }
+  if (game === 16) { return str(s[p]) + '개'; }
+  if (game === 17) { return str(s[p]) + '줄'; }
   return str(s[p]);
 }
 /** 결과 화면에 적는 이 경기의 점수. */
@@ -229,6 +233,7 @@ function finalText(p: int): string {
     const shown = pull < 0 ? 500 - away : 500 + away;
     return str(div(shown, 10)) + '.' + str(shown % 10) + '%';
   }
+  if (game === 17 && s[BKFULL + p] > 0) { return str(s[p]) + '줄 · 책장 넘침'; }
   return scoreText(p);
 }
 
@@ -1069,6 +1074,175 @@ function rollDraw(now: int): void {
 
 // ---- 종목 그림 ------------------------------------------------------------------------------------------------
 /** 목록에 쓰는 48 × 30칸 그림을 px의 왼쪽 위에 그립니다. */
+/** 채운 동그라미. */
+function disc(x: int, y: int, r: int, c: int): void {
+  for (let j = -r; j <= r; j++) {
+    const w = isqrt(r * r - j * j + r);
+    rect(x - w, y + j, w * 2 + 1, 1, c);
+  }
+}
+/** 위에서 본 네모 지우개. half는 반쪽 크기, 띠 색으로 주인을 압니다. */
+function rubber(x: int, y: int, half: int, band: int): void {
+  if (half < 2) { return; }
+  rect(x - half + 1, y - half, half * 2 - 2, half * 2, INK);
+  rect(x - half, y - half + 1, half * 2, half * 2 - 2, INK);
+  rect(x - half + 1, y - half + 1, half * 2 - 2, half * 2 - 2, WHITE);
+  rect(x - half + 1, y - div(half, 2), half * 2 - 2, half + 1, band);
+  rect(x - half + 1, y + half - 2, half * 2 - 2, 1, 0xd8cdb8);
+}
+function rubberDraw(): void {
+  rect(0, 21, W, 159, 0xd9c7a6);
+  for (let i = 0; i < 8; i++) { rect(0, 40 + i * 20, W, 1, 0xcbb791); }
+  rect(38, 41, 246, 136, 0xb59d73);
+  box(37, 34, 246, 140, 0xdfae72, INK);
+  rect(38, 35, 244, 2, 0xeec690);
+  for (let i = 0; i < 6; i++) { rect(38, 55 + i * 21, 244, 1, 0xd3a065); }
+  rect(159, 37, 2, 134, 0xd3a065);
+  const turn = s[ETURN];
+  const aiming = s[EMOVE] === 0 && s[OVER] === 0;
+  for (let i = 0; i < 2; i++) {
+    const x = MUGX[s[ELAY] * 2 + i];
+    const y = MUGY[s[ELAY] * 2 + i];
+    if (x > 0) {
+      disc(x + 1, y + 2, 10, 0xb98a52);
+      disc(x, y, 10, INK);
+      disc(x, y, 9, 0xe9f1f4);
+      disc(x, y, 6, 0x7b5138);
+      rect(x - 3, y - 4, 4, 1, 0xa57a5c);
+    }
+  }
+  // 겨누는 선: 내 것은 늘 보이고, 상대 것은 상대 차례에만 보입니다.
+  for (let p = 0; p < 2; p++) {
+    const k = p * RUBS + s[EPICK + p];
+    if (s[EOUT + k] === 0 && s[OVER] === 0 && (p === me || turn === p && aiming)) {
+      const x = div(s[EX + k], 100);
+      const y = div(s[EY + k], 100);
+      const now = turn === p && aiming;
+      for (let i = 0; i < 6; i++) {
+        const far = 13 + i * 6;
+        rect(x + div(far * sideways(s[EAIM + p]), 1000) - 1, y + div(far * downward(s[EAIM + p]), 1000) - 1, 3, 3, now ? p === me ? REDC : BLUE : 0xbf8f58);
+      }
+      if (now) { disc(x, y, 11, p === me ? REDC : BLUE); disc(x, y, 10, 0xf3cf9c); }
+    }
+  }
+  for (let k = 0; k < RUBS * 2; k++) {
+    const p = div(k, RUBS);
+    const gone = s[EOUT + k];
+    if (gone < 14) { rubber(div(glide(EX + k), 100), div(glide(EY + k), 100) + div(gone, 2), 8 - div(gone, 2), tint(p)); }
+  }
+  if (s[EHIT + 2] > 0 && tick - s[EHIT + 2] < 6) {
+    const x = div(s[EHIT], 100);
+    const y = div(s[EHIT + 1], 100);
+    const r = 4 + tick - s[EHIT + 2];
+    line(x - r, y, x - r + 3, y, 1, WHITE);
+    line(x + r - 3, y, x + r, y, 1, WHITE);
+    line(x, y - r, x, y - r + 3, 1, WHITE);
+    line(x, y + r - 3, x, y + r, 1, WHITE);
+  }
+  // 양옆에는 펫과 따먹은 지우개.
+  for (let p = 0; p < 2; p++) {
+    const x = p === 0 ? 18 : W - 18;
+    pet(p, s[OVER] === p + 1 ? 3 : 0, x, 172, 2, p === 0);
+    for (let i = 0; i < RUBS; i++) {
+      box(x - 9, 124 - i * 21, 18, 18, 0xcbb791, 0xb59d73);
+      if (i < s[p]) { rubber(x, 133 - i * 21, 8, tint(1 - p)); }
+    }
+  }
+  if (aiming) {
+    const x = turn === 0 ? 38 : 182;
+    rect(x, 26, div(100 * s[ECLOCK], FLICK), 4, s[ECLOCK] < 75 ? REDC : tint(turn));
+    text(turn === me ? '내 차례' : '상대 차례', turn === 0 ? 150 : 170, 22, INK, turn === 0 ? 0 : 2, 0);
+    if (s[ECHARGE] > 0) {
+      const k = turn * RUBS + s[EPICK + turn];
+      const g = gauge(s[ECHARGE]);
+      const y = div(s[EY + k], 100);
+      const bar = div(s[EX + k], 100) - 17;
+      box(bar, y > 60 ? y - 23 : y + 15, 34, 8, CARD, INK);
+      const fill = div(g * 32, 100); // 둘째 사람 화면은 뒤집히므로 늘 왼쪽부터 차게 합니다
+      rect(me === 1 ? bar + 33 - fill : bar + 1, (y > 60 ? y - 23 : y + 15) + 1, fill, 6, g > 80 ? REDC : g > 45 ? 0xe8913a : GREEN);
+    }
+  }
+}
+
+const BOOKC: int[] = [0xfbf1dc, 0x6fb7dd, 0xf2c23e, 0x9a7cc0, 0x5fa566, 0xd9605a, 0x4a72b8, 0xe58a35, 0xb3a796];
+/** 책등 한 칸. */
+function spine(x: int, y: int, c: int): void {
+  const dark = (c >> 17 & 127) * 65536 + (c >> 9 & 127) * 256 + (c >> 1 & 127);
+  rect(x, y, 8, 8, dark);
+  rect(x, y, 7, 7, c);
+  rect(x + 1, y + 1, 5, 1, WHITE);
+  rect(x + 1, y + 4, 5, 1, dark);
+}
+function booksPiece(kind: int, turn: int, x: int, y: int, c: int, ghost: boolean): void {
+  for (let i = 0; i < 4; i++) {
+    const cell = bookCell(kind, turn, i);
+    const cx = x + cell % 4 * 8;
+    const cy = y + div(cell, 4) * 8;
+    if (cy >= 25) {
+      if (ghost) { rect(cx, cy, 7, 7, c); rect(cx + 1, cy + 1, 5, 5, BOOKC[0]); } else { spine(cx, cy, c); }
+    }
+  }
+}
+function booksComing(p: int): int {
+  let come = 0;
+  for (let i = 0; i < 8; i++) { come += s[BKQUEUE + p * 8 + i]; }
+  return come;
+}
+function booksShelf(p: int, left: int): void {
+  const top = 27;
+  const shaken = s[BKROSE + p] > 0 && tick - s[BKROSE + p] < 5 ? tick % 2 : 0;
+  box(left - 5, top - 4, 90, 153, DARKWOOD, INK);
+  rect(left - 4, top - 3, 88, 1, WOOD);
+  rect(left - 1, top - 1, 82, 146, INK);
+  rect(left, top, 80, 144, BOOKC[0]);
+  for (let y = 0; y < 18; y++) { rect(left, top + y * 8 + 7, 80, 1, 0xeee0c2); }
+  for (let y = 2; y < SHELFH; y++) {
+    const bright = s[BKFLASH + p] > 0 && booksRowFull(p, y);
+    for (let x = 0; x < SHELFW; x++) {
+      const c = s[BKGRID + (p * SHELFH + y) * SHELFW + x];
+      if (c > 0) { spine(left + x * 8, top + (y - 2) * 8 - shaken, bright && s[BKFLASH + p] % 4 < 2 ? WHITE : BOOKC[c]); }
+    }
+  }
+  if (s[BKFLASH + p] === 0 && s[BKFULL + p] === 0) {
+    const x = left + s[BKX + p] * 8;
+    if (p === me) { booksPiece(s[BKKIND + p], s[BKTURN + p], x, top + (booksFloor(p) - 2) * 8, 0xb9a88c, true); }
+    booksPiece(s[BKKIND + p], s[BKTURN + p], x, top + (s[BKY + p] - 2) * 8, BOOKC[s[BKKIND + p] + 1], false);
+  }
+  if (s[BKFULL + p] > 0) { box(left + 6, 84, 68, 20, REDC, INK); text('책장이 넘쳤어요', left + 40, 88, WHITE, 1, 0); }
+  // 곧 올라올 줄: 책장 안쪽 기둥에 붉은 눈금으로 쌓입니다.
+  const come = booksComing(p);
+  const post = p === me ? left + 87 : left - 12;
+  box(post, top + 72, 6, 74, 0xe4d3b3, INK);
+  for (let i = 0; i < min(come, 9); i++) { rect(post + 1, top + 138 - i * 8, 4, 7, REDC); }
+}
+function booksDraw(): void {
+  rect(0, 21, W, 159, 0xe9dcc3);
+  for (let i = 0; i < 16; i++) { rect(i * 20 + 10, 21, 1, 159, 0xdfcfb1); }
+  booksShelf(me, 12);
+  booksShelf(1 - me, 228);
+  text('다음', 124, 24, INK, 1, 0);
+  text('다음', 196, 24, INK, 1, 0);
+  for (let p = 0; p < 2; p++) {
+    const x = p === me ? 108 : 180;
+    box(x, 37, 32, p === me ? 62 : 24, CARD, INK);
+    for (let i = 0; i < (p === me ? 3 : 1); i++) {
+      const kind = s[BKBAG + (s[BKNEXT + p] + i) % BKBAGS];
+      for (let k = 0; k < 4; k++) {
+        rect(x + 16 + BOOKS[kind * 8 + k * 2] * 6 - BOOKSIZE[kind] * 3, 42 + i * 19 + BOOKS[kind * 8 + k * 2 + 1] * 6, 5, 5, BOOKC[kind + 1]);
+      }
+    }
+    pet(p, s[BKFLASH + p] > 0 || s[OVER] === p + 1 ? 3 : 0, p === me ? 134 : 186, 172, 2, p === me);
+    if (s[BKSENT + p] > 0 && tick - s[BKSENT + 2 + p] < 45) {
+      box(p === me ? 109 : 175, 102, 36, 15, p === me ? GOLD : THEIRS, INK);
+      text('+' + str(s[BKSENT + p]) + '줄', p === me ? 127 : 193, 104, INK, 1, 0);
+    }
+  }
+  const come = booksComing(me);
+  if (come > 0 && s[OVER] === 0) {
+    box(112, 122, 96, 16, REDC, INK);
+    text('곧 ' + str(come) + '줄 올라와요', 160, 125, WHITE, 1, 0);
+  }
+}
 function icon(which: int): void {
   clear(PAPER);
   const g = category(which);
@@ -1089,6 +1263,8 @@ function icon(which: int): void {
   if (which === 13) { pic(PLANEART, 6, 4, 2, false); box(30, 25, 14, 4, REDC, INK); }
   if (which === 14) { box(9, 2, 30, 26, WHITE, INK); line(12, 8, 24, 20, 2, 0x5c4636); line(24, 20, 36, 10, 2, 0x5c4636); line(12, 8, 22, 18, 4, 0xffe28a); pic(TAPEART, 24, 6, 1, false); }
   if (which === 15) { scarf(0, 12, 4, 1); scarf(1, 32, 4, 1); scarf(2, 22, 16, 2); }
+  if (which === 16) { rect(0, 25, 48, 5, WOOD); rect(0, 25, 48, 1, INK); rubber(12, 17, 8, MINE); rubber(34, 12, 8, THEIRS); line(21, 15, 25, 14, 1, INK); line(21, 19, 24, 20, 1, INK); }
+  if (which === 17) { rect(0, 27, 48, 3, DARKWOOD); for (let i = 0; i < 6; i++) { if (i !== 3) { spine(i * 8, 19, BOOKC[1 + i]); } } spine(24, 3, BOOKC[2]); spine(24, 11, BOOKC[2]); spine(16, 3, BOOKC[2]); spine(8, 11, BOOKC[6]); }
 }
 /** 그림이 두 플랫폼에서 같은지 견주는 값. */
 function inkDigest(): int {

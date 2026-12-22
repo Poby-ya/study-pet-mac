@@ -58,7 +58,7 @@ function translate(lang, duel, golden) {
         line = line.replace(/\bconst (\w+) = (?!zeros\()/g, 'LET $1 = ').replace(/\bconst (?=\w+ = zeros\()/g, 'var ').replace(/\blet (\w+) = /g, 'var $1 = ').replace(/\bLET /g, 'let ');
       }
       if (/\b(let|const) .*:/.test(line) && !/\?/.test(line) && cs) throw Error('옮길 수 없는 줄: ' + raw);
-      if (!cs && /for \((let|var) /.test(line)) throw Error('Swift로 옮길 수 없는 반복문(하나씩 늘려야 함): ' + raw);
+      if (!cs && (/for \((let|var) /.test(line) || /stride\(.*(&&|\|\|)/.test(line))) throw Error('Swift로 옮길 수 없는 반복문(하나씩 늘려야 함): ' + raw);
       if (/^\s*(if|while|for) \(.*[^{};]\s*$/.test(line)) throw Error('중괄호가 필요한 줄: ' + raw);
     }
     line = line.replace(/!==/g, '!=').replace(/===/g, '==').replace(/\.length\b/g, cs ? '.Length' : '.count');

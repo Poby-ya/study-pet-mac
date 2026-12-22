@@ -796,7 +796,6 @@ enum Sprites {
     /// What a view keeps whatever the date (`windowArt.fixed`, Windows: Sprites.Fixed).
     private static let fixed: [Int: [String: Any]] = Dictionary(uniqueKeysWithValues: (windowData["fixed"] as! [String: [String: Any]]).map { (Int($0.key)!, $0.value) })
     static func sceneSeason(_ scene: Int, _ season: Int) -> Int { season }
-    static func sceneWeather(_ scene: Int, day: Int, season: Int, sky: Int) -> Int { weather(day, season: season, sky: sky) }
     static func sceneCalm(_ scene: Int) -> Bool { fixed[scene]?["calm"] != nil }
     private static let monthly: [Int: [String]] = Dictionary(uniqueKeysWithValues: (windowData["monthly"] as! [String: [String]]).map { (Int($0.key)!, $0.value) })
     /// Hung along the top of the window by the month (Windows: Sprites.DrawMonthDecor): cherry blossoms in April, jack-o'-lanterns in October.
@@ -910,12 +909,6 @@ enum Sprites {
     // Opaque palette pixels only. Sprites.WeatherPixels (C#) and web/sprites.js match.
 
     static func hash(_ n: Int64) -> UInt32 { var h = UInt32(truncatingIfNeeded: n) &* 0x9E37_79B1; h ^= h >> 15; h = h &* 0x2C1B_3C6D; h ^= h >> 12; return h }
-    /// Days since 1970-01-01 by the local calendar.
-    static func dayIndex(_ date: Date) -> Int {
-        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
-        return Int((utc.date(from: c)!.timeIntervalSince1970 / 86400).rounded(.down))
-    }
     static func rainDay(_ day: Int) -> Bool { hash(Int64(day)) % 5 == 0 }
     /// 0 clear, 1 rain (spring to autumn, a day in five), 3 fireflies; 2, the fogged glass, was taken out.
     static func weather(_ day: Int, season: Int, sky: Int) -> Int { season == 3 ? 0 : rainDay(day) ? 1 : season == 1 && sky == 0 ? 3 : 0 }

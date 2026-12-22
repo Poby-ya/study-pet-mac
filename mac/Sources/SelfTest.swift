@@ -1311,12 +1311,12 @@ enum SelfTest {
     private static func wholeMenu(_ out: URL) {
         let front = (0..<Features.groups.count).map { g in Features.all.filter { $0.group == g }.prefix(Features.front) }
         check(Features.groups.count == 6 && front.allSatisfy { $0.count == 3 && $0.allSatisfy { $0.when.isEmpty && !$0.owner && !$0.isSwitch } }, "menu: six groups, three shortcuts each that never hide")
-        check(Set(Features.all.map { $0.id }).count == Features.all.count && Features.all.filter { $0.game >= 0 }.count == 16, "menu: every destination once, the sixteen games among them")
+        check(Set(Features.all.map { $0.id }).count == Features.all.count && Features.all.filter { $0.game >= 0 }.count == DuelGame.GAMES, "menu: every destination once, all the games among them")
         func hits(_ words: String, owner: Bool = true) -> [String] { Features.search(words) { owner || !$0.owner }.map { $0.id } }
         for (words, ids) in [("자리", ["classroom", "seats"]), ("모자", ["look", "petdress"]), ("백업", ["link", "csv"]), ("이름 바꾸기", ["name", "petname"]), ("전적", ["scores"]), ("코드", ["join", "code", "link"]), ("사진", ["selfphoto", "friendphoto", "album"])] {
             let found = hits(words); check(ids.allSatisfy { found.contains($0) }, "search: \(words) finds \(ids) (\(found))")
         }
-        for i in 0..<16 {
+        for i in 0..<DuelGame.GAMES {
             let name = DuelGame.TITLES[i]
             check(hits(name).first == "game\(i)" && hits(name.replacingOccurrences(of: " ", with: "")).first == "game\(i)", "search: \(name) by name, with or without spaces")
         }
@@ -2392,7 +2392,7 @@ enum SelfTest {
 
 // ---- 1대1 대결 (Windows: DuelSelfTest.cs) ------------------------------------------------------------------------------
 extension SelfTest {
-    /// 규칙과 그림이 원본(tools/duel)과 같은지, 공부 시간 자동 멈춤, 열여섯 화면의 사진.
+    /// 규칙과 그림이 원본(tools/duel)과 같은지, 공부 시간 자동 멈춤, 종목마다 화면의 사진.
     private static func checkDuel(_ out: URL) {
         let g = DuelGame()
         g.petPx = (0..<2040).map { $0 % 3 == 0 ? -1 : $0 * 7919 % 16_777_216 }
@@ -2404,9 +2404,9 @@ extension SelfTest {
 
         var first = Animal(), second = Animal(); first.kind = 2; first.design = 1; second.kind = 8
         g.petPx = DuelPets.pixels(first, second); g.names = ["능이", "민지"]
-        for sheet in 0..<4 {
+        for sheet in 0..<((DuelGame.GAMES + 3) / 4) {
             save(render(NSSize(width: 1296, height: 736)) {
-                for n in 0..<4 {
+                for n in 0..<min(4, DuelGame.GAMES - sheet * 4) {
                     let game = sheet * 4 + n
                     g.rehearse(game, 3, DuelGame.SECONDS[game] * 14, n % 2); g.draw(g.tick)
                     DuelCanvas.paint(g, at: NSPoint(x: CGFloat(n % 2 * 650), y: CGFloat(n / 2 * 372)), zoom: 2)

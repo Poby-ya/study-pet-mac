@@ -20,7 +20,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
 
     init(_ desk: DuelDesk) {
         self.desk = desk
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 704, height: 560), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 704, height: 590), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         title = "친구와 1대1"; isReleasedWhenClosed = false; delegate = self; dressPixel()
         contentMinSize = NSSize(width: 400, height: 420)
         contentView = body
@@ -187,7 +187,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         let room = scroll.frame.width - 14; columns = room >= 560 ? 4 : room >= 400 ? 3 : 2
         let w = ((room - 6 * CGFloat(columns - 1)) / CGFloat(columns)).rounded(.down)
         var i = 0
-        for g in 0..<DuelGame.GAMES where group < 0 || g / 4 == group {
+        for g in shownGames {
             let on = best == 1 ? order[0] == g : mode != 1 && order[slot] == g, round = order.prefix(best).firstIndex(of: g), name = DuelGame.TITLES[g]
             let b = button("\(on ? "✓ " : "")\(name.count > 7 ? name.replacingOccurrences(of: " ", with: "\n") : name)\n\(DuelGame.SECONDS[g])초" + (best > 1 ? round.map { " · \($0 + 1)판" } ?? "" : ""), on: on) { [unowned self] in self.pick(g) }
             b.face = PixelTheme.smallFont(); b.picture = DuelCanvas.icon(g, 1); b.beside = true
@@ -310,11 +310,12 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         if event.type == .keyUp, held.contains(event.keyCode) { press(event.keyCode, false); return }
         super.sendEvent(event)
     }
+    private var shownGames: [Int] { let rules = DuelGame(); return (0..<DuelGame.GAMES).filter { group < 0 || rules.category($0) == group } }
     /// 경기 밖에서도 키보드로: 엔터는 가장 큰 버튼, 고르는 화면의 방향키는 종목.
     private func browse(_ key: UInt16) -> Bool {
         if key == 36 || key == 76 { guard let primary, primary.isEnabled, !primary.isHidden else { return false }; primary.performClick(nil); return true }
         guard at == .setup, best == 1 || mode != 1, let by = [123: -1, 124: 1, 126: -columns, 125: columns][Int(key)] else { return false }
-        let shown = (0..<DuelGame.GAMES).filter { group < 0 || $0 / 4 == group }, now = shown.firstIndex(of: order[slot]) ?? 0
+        let shown = shownGames, now = shown.firstIndex(of: order[slot]) ?? 0
         if shown.indices.contains(now + by) { pick(shown[now + by]) }
         return true
     }
