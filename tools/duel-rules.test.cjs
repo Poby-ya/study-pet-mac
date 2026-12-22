@@ -15,6 +15,7 @@ let Peer, fidget, loadDuel, serial = 0;
 const newId = () => ('duel' + (++serial) + 'x'.repeat(20)).slice(0, 20);
 
 test('1대1 대결', {concurrency: true}, async t => {
+  t.after(() => Device.all.forEach(c => c.close())); // 한 항목이 실패해도 연결을 남기지 않습니다(남으면 10분 제한까지 끝나지 않음)
   const loadedRules = await fetch(`http://${host}/.settings/rules.json?ns=${NS}`, {method: 'PUT', headers: owner, body: fs.readFileSync('../firebase-rules.json', 'utf8')});
   assert.ok(loadedRules.ok, await loadedRules.text());
   ({Peer, fidget} = await import('./duel-client.mjs')); ({loadDuel} = await import('./build-duel.mjs'));
@@ -36,7 +37,8 @@ async function begin(a, b, order, best = 1, more = {}) {
 }
 /** 한 기기: 스트림 하나와 PATCH. net.delay로 보내기·받기를 늦춥니다. */
 class Device {
-  static async open(who, id, meta, side, net = {}) { const c = new Device(); Object.assign(c, {who, id, net, bytes: 0, sent: 0, writes: 0, keys: new Map(), refused: [], lagSeen: [], up: true}); c.p = await Peer.create(id, meta, side); c.p.d.SECONDS.forEach((n, g, all) => all[g] = Math.min(n, 33)); /* 실제 시간으로 도는 검사라 한 판을 짧게 */ c.listen(); c.loop(); return c; }
+  static all = [];
+  static async open(who, id, meta, side, net = {}) { const c = new Device(); Device.all.push(c); Object.assign(c, {who, id, net, bytes: 0, sent: 0, writes: 0, keys: new Map(), refused: [], lagSeen: [], up: true}); c.p = await Peer.create(id, meta, side); c.p.d.SECONDS.forEach((n, g, all) => all[g] = Math.min(n, 33)); /* 실제 시간으로 도는 검사라 한 판을 짧게 */ c.listen(); c.loop(); return c; }
   now() { return Date.now(); } // 에뮬레이터와 같은 PC라 시계 차이가 없습니다.
   async listen() {
     while (!this.closed) {
@@ -190,7 +192,7 @@ async function dodge() {
   const seen = new Map(), met = new Set(), lags = [];
   c[0].each = (k, now) => { for (let i = 0; i < k.p.d.pendCount; i++) if (!seen.has(k.p.d.loadedSeg + '/' + k.p.d.pendSeq[i])) seen.set(k.p.d.loadedSeg + '/' + k.p.d.pendSeq[i], now); };
   c[1].each = (k, now) => { const d = k.p.d; for (let i = d.logCount - 1; i >= 0 && i > d.logCount - 6; i--) { const key = d.logSeg[i] + '/' + d.logSeq[i]; if (d.logSide[i] === 0 && seen.has(key) && !met.has(key)) { lags.push(now - seen.get(key)); met.add(key); } } };
-  await finished(c, 60000); stop.abort();
+  await finished(c, 85000); stop.abort(); // 다섯 번 못 맞히면 카운트다운까지 63초를 다 씁니다
   const [x, y] = c.map(k => k.p.d); lags.sort((p, q) => p - q);
   assert.equal(x.fn[x.FW], y.fn[y.FW]); assert.equal(x.fn[x.FWHY], x.loaded > 0 ? 2 : 1); assert.ok(x.fn[x.FW] > 0);
   assert.deepEqual(await refusals(c), []); assert.equal(third.bytes, 0, '제3자에게 경기 입력이 가지 않음');
@@ -221,7 +223,7 @@ async function leaving() {
     const at = (await get('owner', seg)).at; await send('owner', {[seg + '/at']: at - (late ? 29500 : 27500 - (Date.now() - at))});
     if (late) { await until(() => c[0].p.d.done(), 6000, () => 'gone ' + JSON.stringify(c[0].refused)); assert.deepEqual([c[0].p.d.fn[8], c[0].p.d.fn[9]], [1, 3]); assert.equal(await send(z, {[seg + '/r1']: NOW}), false, '30초 뒤 복귀'); }
     else { c[1].back(); await until(() => c.every(k => k.p.phase(k.now()) === 3), 9000, () => 'resume ' + state(c)); assert.ok(Math.abs(c[1].p.d.tick - tick) < 40); }
-    c[1].back(); await finished(c, 60000);
+    c[1].back(); await finished(c, 85000);
     assert.equal(c[1].p.d.fn[8], c[0].p.d.fn[8]); const w = await get(a, `duelScores/${a}/${z}`); assert.equal((w?.w ?? 0) + (w?.l ?? 0), c[0].p.d.fn[8] ? 1 : 0); c.forEach(k => k.close());
     return c[0].p.d.fn[9] === 2 && c[0].p.d.loaded > 0 ? 1 : c[0].p.d.fn[9];
   };
