@@ -21,7 +21,7 @@ test('1대1 대결', {concurrency: true}, async t => {
   await fetch(url('', 'owner'), {method: 'DELETE', headers: owner});
   // aa의 계정은 두 기기(aa, aaPhone), 나머지는 기기 하나씩입니다. zz는 방 친구가 아닙니다.
   await send('owner', {[`rooms/${room}/approved`]: Object.fromEntries(['aa','bb','cc','dd','ee','ff','gg','hh','ii','jj','kk','ll'].map(w => [w, true])), 'deviceAccounts/aaPhone/account': 'aa'});
-  await Promise.all([t.test('권한과 신청', permissions), t.test('쪽지 피구 한 판: 전송량·지연·제3자', dodge), t.test('죄수의 딜레마: 공개 전에는 읽을 수 없다', snack),
+  await Promise.all([t.test('권한과 신청', permissions), t.test('쪽지 피구 한 판: 전송량·지연·제3자', dodge), t.test('청소 당번: 공개 전에는 읽을 수 없다', chores),
       t.test('끊김 29초 복귀와 30초 기권', leaving), t.test('둘 다 끊기면 보류', bothGone)]);
 });
 
@@ -199,13 +199,13 @@ async function dodge() {
   c.forEach(k => k.close());
 }
 
-async function snack() {
-  const b = await begin('gg', 'hh', [9]); const c = await pair(b, 'gg', 'hh', () => ({delay: () => 10 + Math.floor(Math.random() * 60)}));
+async function chores() {
+  const b = await begin('gg', 'hh', [11]); const c = await pair(b, 'gg', 'hh', () => ({delay: () => 10 + Math.floor(Math.random() * 60)}));
   // 두 답을 다 받은 뒤의 화면을 틱마다 적어, 양쪽에 있는 틱끼리 견줍니다(늦게 온 답은 그때 다시 셈합니다).
   const seen = [new Map(), new Map()], end = []; let early = 0;
   // 내 답을 내기 전에 상대 답을 알게 되는 일이 없어야 합니다(서버가 막는 것은 '권한과 신청'에서 확인).
   for (const [i, k] of c.entries()) k.each = () => { const d = k.p.d, turn = Math.max(0, [...Array(20).keys()].filter(i => d.sealTick(i) >= 0 && d.sealTick(i) <= d.tick).length - 1) * 2, known = d.answers[turn] && d.answers[turn + 1]; if (d.loaded === 0 && known && k.knew === turn) seen[i].set(d.tick, d.digest()); if (d.loaded === 0 && d.settledCount > 0) end[i] = d.digest(); k.knew = known ? turn : -1; for (let t = 0; t < 14; t++) if (d.answers[t * 2 + 1 - k.p.side] !== 0 && d.answers[t * 2 + k.p.side] === 0) early++; };
-  await finished(c, 60000); const same = [...seen[0]].filter(([t]) => seen[1].has(t)).map(([t, v]) => v === seen[1].get(t) || t + '틱');
+  await finished(c, 95000); const same = [...seen[0]].filter(([t]) => seen[1].has(t)).map(([t, v]) => v === seen[1].get(t) || t + '틱');
   assert.ok(end[0] !== undefined && end[0] === end[1], '판이 끝났을 때 두 화면이 다름: ' + end); assert.deepEqual(same.filter(s => s !== true), [], '두 화면이 다름'); assert.equal(early, 0); assert.deepEqual(await refusals(c), []); assert.equal(c[0].p.d.fn[8], c[1].p.d.fn[8]);
   c.forEach(k => k.close());
 }

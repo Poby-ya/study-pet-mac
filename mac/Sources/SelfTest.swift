@@ -2496,23 +2496,41 @@ extension SelfTest {
     /// 규칙과 그림이 원본(tools/duel)과 같은지, 공부 시간 자동 멈춤, 종목마다 화면의 사진.
     private static func checkDuel(_ out: URL) {
         let g = DuelGame()
-        g.petPx = (0..<2040).map { $0 % 3 == 0 ? -1 : $0 * 7919 % 16_777_216 }
+        g.petPx = (0..<(DuelGame.PETW * DuelGame.PETH * 10)).map { $0 % 3 == 0 ? -1 : $0 * 7919 % 16_777_216 }
         var play: [Int] = [], ink: [Int] = []
         for game in 0..<DuelGame.GAMES { for seed in 1...4 { play.append(g.rehearse(game, seed, 4000, 0)) } }
         for game in 0..<DuelGame.GAMES { for side in 0..<2 { g.rehearse(game, 9, DuelGame.SECONDS[game] * 12, side); g.draw(g.tick); ink.append(g.inkDigest()) } }
         for (i, value) in play.enumerated() { check(value == DuelGame.golden[i], "duel: \(DuelGame.TITLES[i / 4]) seed \(i % 4 + 1) plays \(value), the source plays \(DuelGame.golden[i])") }
         for (i, value) in ink.enumerated() { check(value == DuelGame.goldenInk[i], "duel: \(DuelGame.TITLES[i / 2]) side \(i % 2) draws \(value), the source draws \(DuelGame.goldenInk[i])") }
+        let taught = DuelGame(); taught.petPx = g.petPx
+        for i in 0..<DuelGame.GAMES {
+            let value = taught.lessonDigest(i), early = taught.lessonSeen
+            check(value == DuelGame.goldenLesson[i], "duel: \(DuelGame.TITLES[i]) is taught \(value), the source teaches \(DuelGame.goldenLesson[i])")
+            taught.lessonScene(16000); check(!early && taught.lessonSeen, "duel: the lesson is over after its three steps")
+        }
 
         var first = Animal(), second = Animal(); first.kind = 2; first.design = 1; second.kind = 8
         g.petPx = DuelPets.pixels(first, second); g.names = ["능이", "민지"]
         for sheet in 0..<((DuelGame.GAMES + 3) / 4) {
-            save(render(NSSize(width: 1296, height: 736)) {
+            save(render(NSSize(width: 1296, height: 904)) {
                 for n in 0..<min(4, DuelGame.GAMES - sheet * 4) {
                     let game = sheet * 4 + n
                     g.rehearse(game, 3, DuelGame.SECONDS[game] * 14, n % 2); g.draw(g.tick)
-                    DuelCanvas.paint(g, at: NSPoint(x: CGFloat(n % 2 * 650), y: CGFloat(n / 2 * 372)), zoom: 2)
+                    DuelCanvas.paint(g, at: NSPoint(x: CGFloat(n % 2 * 650), y: CGFloat(n / 2 * 456)), zoom: 2)
                 }
             }, out, "duel-scenes-\(sheet + 1).png")
+        }
+        // 조작법 튜토리얼: 한 줄에 한 종목, 세 단계.
+        for sheet in 0..<((DuelGame.GAMES + 3) / 4) {
+            save(render(NSSize(width: 1944, height: 1824)) {
+                for n in 0..<min(4, DuelGame.GAMES - sheet * 4) {
+                    g.lessonStart(sheet * 4 + n)
+                    for step in 0..<DuelGame.STEPS {
+                        g.lessonScene(step * 5200 + 2900)
+                        DuelCanvas.paint(g, at: NSPoint(x: CGFloat(step * 650), y: CGFloat(n * 456)), zoom: 2)
+                    }
+                }
+            }, out, "duel-lessons-\(sheet + 1).png")
         }
 
         // 20분 공부, 2분 대결, 5분 공부 = 25분. 공유 타이머의 규칙(transition)으로 셉니다.
@@ -2542,13 +2560,13 @@ extension SelfTest {
         check(AppController.DuelPause.parse(mine.encoded).map { $0.encoded } == mine.encoded && AppController.DuelPause.parse("2|math|12") == nil, "duel timer: kept across a restart, an older line is dropped")
 
         let meta = DuelMeta.parse("x", ["room": "r", "host": "a", "guest": "b", "v": 1, "seed": 5, "best": 5, "order": "0,4,8,12,3", "at": 1] as [String: Any])
-        check(meta.map { DuelMeta.length($0.seconds) } == "4분 50초", "duel: the invitation adds the five games up to 4분 50초")
+        check(meta.map { DuelMeta.length($0.seconds) } == "5분 7초", "duel: the invitation adds the five games up to 5분 7초")
         check(DuelMeta.parse("x", ["room": "r", "host": "a", "guest": "b", "v": 1, "seed": 5, "best": 3, "order": "0,4", "at": 1] as [String: Any]) == nil, "duel: a broken invitation is not read")
         func friend(_ version: String, _ state: String, _ seen: Int64, _ viewing: Int64 = 0, phone: Bool = false) -> Member { var m = Member(); m.version = version; m.state = state; m.updated = seen; m.viewingAt = viewing; m.desktopAt = phone ? 0 : viewing; return m }
         let now: Int64 = 10_000_000
-        check(DuelDesk.able(friend("2.7.0", "studying", now), now, now) && DuelDesk.able(friend("2.7.1", "off", 0, now - 60_000), now, now), "duel: a friend at a desk, or at the screen, can be asked")
-        check(!DuelDesk.able(friend("2.7.1", "off", 0, now - 60_000, phone: true), now, now), "duel: one who only has the phone open cannot")
-        check(!DuelDesk.able(friend("2.6.0", "studying", now), now, now) && !DuelDesk.able(friend("1.0.0", "studying", now), now, now) && !DuelDesk.able(friend("2.7.0", "off", now), now, now), "duel: not one on an older version, on the phone only, or away")
+        check(DuelDesk.able(friend("2.8.0", "studying", now), now, now) && DuelDesk.able(friend("2.8.1", "off", 0, now - 60_000), now, now), "duel: a friend at a desk, or at the screen, can be asked")
+        check(!DuelDesk.able(friend("2.8.1", "off", 0, now - 60_000, phone: true), now, now), "duel: one who only has the phone open cannot")
+        check(!DuelDesk.able(friend("2.7.3", "studying", now), now, now) && !DuelDesk.able(friend("1.0.0", "studying", now), now, now) && !DuelDesk.able(friend("2.8.0", "off", now), now, now), "duel: not one on an older version, on the phone only, or away")
     }
 
     private static func allButtons(_ view: NSView) -> [NSButton] { view.subviews.flatMap { [$0].compactMap { $0 as? NSButton } + allButtons($0) } }
@@ -2609,7 +2627,10 @@ extension SelfTest {
         check(card()?.canBecomeKey == false, "duel: the card takes no key, so no Return accepts it")
         press(card(), "수락")
         check(waitFor { deskA.window?.at == .play && deskB.window?.at == .play }, "duel: both are on the stage")
+        check(waitFor { deskA.window?.lesson?.lessonStep == 0 && deskB.window?.lesson != nil }, "duel: both see how to play while they get ready")
         shot(deskA.window, out, "duel-ready.png")
+        check(deskA.window?.turn(124) == true && deskA.window?.lesson?.lessonStep == 1, "duel: the arrows turn its steps")
+        check(deskA.window?.turn(49) == true && deskA.link?.game.wantReady == false && deskA.window?.turn(36) == false, "duel: the space bar does not skip it by accident, Return may")
         press(deskA.window, "준비"); press(deskB.window, "준비")
         check(waitFor { begunA == 1 && begunB == 1 }, "duel: the countdown tells the study timer, once")
         check(waitFor { deskA.link?.phase == 3 && deskB.link?.phase == 3 }, "duel: both play")
@@ -2629,6 +2650,8 @@ extension SelfTest {
         shot(deskB.window, out, "duel-result.png")
         press(deskA.window, "다른 종목"); press(deskA.window, "한 판"); press(deskA.window, "종이공"); press(deskA.window, "잠깐 연습")
         check(deskA.window?.at == .practice && !deskA.busy, "duel: practice needs no friend")
+        check(waitFor { deskA.window?.lesson != nil }, "duel: practice starts with how to play"); RunLoop.main.run(until: Date().addingTimeInterval(1.5)); shot(deskA.window, out, "duel-lesson.png")
+        press(deskA.window, "건너뛰고 시작")
         RunLoop.main.run(until: Date().addingTimeInterval(3.6))
         deskA.window?.press(124, true); RunLoop.main.run(until: Date().addingTimeInterval(0.6)); shot(deskA.window, out, "duel-practice.png")
         press(deskA.window, "연습 끝내고"); press(deskA.window, "친구별 전적"); RunLoop.main.run(until: Date().addingTimeInterval(0.5)); shot(deskA.window, out, "duel-scores.png")

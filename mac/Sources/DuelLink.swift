@@ -31,7 +31,7 @@ final class DuelLink {
     /// 이 버전부터 대결할 수 있습니다. 휴대폰 앱은 이보다 낮은 번호를 씁니다.
     static func able(_ version: String) -> Bool {
         let parts = version.split(separator: ".").map { Int($0) ?? -1 }
-        return parts.count == 3 && !parts.contains(-1) && !parts.lexicographicallyPrecedes([2, 7, 0])
+        return parts.count == 3 && !parts.contains(-1) && !parts.lexicographicallyPrecedes([2, 8, 0])
     }
 
     // 서버 시각: 보낸 뒤 가장 빨리 돌아온 답에 적힌 시각으로 맞춥니다.
@@ -171,7 +171,8 @@ final class DuelLink {
     func dispose() { disposed = true; stream?.dispose() }
 }
 
-/// 대결 화면의 펫: 책상 위 펫과 같은 17×12 도트를 다섯 자세로 넘깁니다(방석은 뺌).
+/// 대결 화면의 펫: 책상 위 펫과 같은 도트를 다섯 자세로 넘깁니다(방석은 뺌).
+/// 몸은 17×12칸이지만 모자와 왕관이 위로 7칸까지 나가므로, 둘레에 여유를 둔 PETW×PETH칸에 담습니다.
 enum DuelPets {
     private static let frames = ["sit", "walkA", "walkB", "happy", "lie"]
     private static func rgb(_ paint: NSColor) -> Int {
@@ -179,7 +180,7 @@ enum DuelPets {
         return r << 16 | g << 8 | b
     }
     static func pixels(_ first: Animal?, _ second: Animal?) -> [Int] {
-        var all = [Int](repeating: -1, count: 2 * frames.count * 12 * 17)
+        var all = [Int](repeating: -1, count: 2 * frames.count * DuelGame.PETH * DuelGame.PETW)
         for p in 0..<2 {
             // 펫이 없으면 고양이와 강아지가 대신 나옵니다.
             var stand = Animal(); stand.kind = p
@@ -189,9 +190,9 @@ enum DuelPets {
                 for layer in AnimalArt.layers(pet, frame) {
                     for (j, row) in layer.grid.enumerated() {
                         for (i, c) in row.enumerated() {
-                            let y = layer.y + j, x = layer.x + i
-                            guard y >= 0, y < 12, x >= 0, x < 17, let paint = Sprites.palette[c] else { continue }
-                            all[((p * frames.count + f) * 12 + y) * 17 + x] = rgb(paint)
+                            let y = layer.y + j + DuelGame.PETDY, x = layer.x + i + DuelGame.PETDX
+                            guard y >= 0, y < DuelGame.PETH, x >= 0, x < DuelGame.PETW, let paint = Sprites.palette[c] else { continue }
+                            all[((p * frames.count + f) * DuelGame.PETH + y) * DuelGame.PETW + x] = rgb(paint)
                         }
                     }
                 }

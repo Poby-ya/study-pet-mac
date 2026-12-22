@@ -9,10 +9,11 @@ final class DuelGame {
     private func blank(_ n: Int) -> [String] { [String](repeating: "", count: n) }
     private func join(_ at: Int, _ value: Int) -> String { String(at + 4096 * value) }
     /// 원본을 Node에서 돌린 값(종목 × 씨앗 4개)과 그림의 값. 자체 검사가 견줍니다.
-    static let golden: [Int] = [16766, 3480778, 1676517, 2391066, 892541, 3522718, 2677014, 1845577, 2638186, 210693, 515041, 1554874, 2487875, 2102989, 2721065, 3261942, 894758, 1628006, 2174590, 3989726, 858102, 1082989, 2919749, 163369, 2601777, 131598, 2406338, 2768161, 3725417, 3313510, 2245754, 2304609, 3673622, 2284333, 3710086, 3861233, 847677, 3852962, 2950397, 1002066, 1449247, 3556102, 884221, 28163, 3141509, 3620965, 544261, 1016866, 1713669, 2377409, 3971537, 1408206, 3625665, 2838689, 3792590, 1467349, 2120766, 2802518, 1143751, 2417801, 2627610, 1462373, 359606, 3845454, 406826, 744594, 1053869, 217050, 1174393, 2723002, 2554366, 99673]
-    static let goldenInk: [Int] = [209021, 201497, 642905, 176906, 493718, 423918, 153602, 254510, 644976, 929569, 432790, 528902, 444770, 206281, 543519, 6964, 475901, 243703, 8707, 80387, 704844, 224799, 770208, 679396, 780493, 780493, 397340, 388821, 741818, 690469, 290899, 290899, 801322, 259381, 13969, 307873]
+    static let golden: [Int] = [1422842, 2855482, 3008205, 2552106, 3461217, 2409098, 1541526, 3898641, 1051234, 3488057, 3271497, 2996918, 504277, 147221, 3855397, 2782511, 1336753, 2614530, 3535238, 3513425, 1080249, 584402, 1861330, 1603142, 2538793, 3892026, 1615550, 3221102, 2915765, 3843506, 3340926, 1275574, 742414, 2615802, 1891634, 1089974, 2546569, 2723002, 183430, 3045289, 157939, 123946, 1758810, 2599767, 2880549, 1168081, 2860390, 2614061, 2578353, 3242093, 836209, 2272890, 2731057, 560754, 1567962, 2786333, 2120766, 2802518, 1143751, 2417801, 477858, 3656674, 1072757, 1541537, 2199873, 1945753, 1112954, 816838]
+    static let goldenInk: [Int] = [758509, 745164, 885514, 680815, 480269, 857928, 699669, 511187, 611768, 716638, 632339, 488610, 606318, 256792, 551858, 820652, 228266, 375990, 798001, 62033, 713335, 504116, 995981, 78570, 686902, 686902, 180503, 544009, 392356, 56613, 575217, 575217, 772971, 75613]
+    static let goldenLesson: [Int] = [150778, 724289, 777649, 389243, 768871, 129202, 639340, 578785, 363700, 336097, 392086, 170367, 828724, 803897, 213509, 145094, 186893]
 
-    // 1대1 대결 18종의 규칙·조작·그림. Windows(Sources/DuelGame.cs)와 Mac(mac/Sources/DuelGame.swift)은 이 폴더에서 만듭니다:
+    // 1대1 대결 17종의 규칙·조작·그림. Windows(Sources/DuelGame.cs)와 Mac(mac/Sources/DuelGame.swift)은 이 폴더에서 만듭니다:
     //   node tools/build-duel.mjs            다시 만들기 (만든 두 파일은 손으로 고치지 마세요)
     //   node --test tools/duel.test.mjs      규칙 검사
     // 두 기기가 같은 입력으로 같은 결과를 내야 하므로 정수만 씁니다. 시간은 1초 30틱, 위치는 대부분 1/100칸입니다.
@@ -21,20 +22,20 @@ final class DuelGame {
     static let TPS: Int = 30
     static let W: Int = 320
     static let H: Int = 180
-    static let GAMES: Int = 18
+    static let GAMES: Int = 17
     /** 규칙이 바뀌면 올립니다. 규칙 버전이 다른 두 기기는 대결을 시작하지 않습니다. */
-    static let RULES: Int = 3
+    static let RULES: Int = 4
 
     // ---- 종목표 ---------------------------------------------------------------------------------------------------
-    static let TITLES: [String] = ["쪽지 피구", "종이공 배구", "전자석 줄다리기", "왕관 뺏기", "장애물 경주", "분필 꼬리잡기", "사라지는 책갈피", "문구 낚시", "땅따먹기", "죄수의 딜레마", "몰래 만화책", "청소 당번", "기억력 대결", "종이비행기 착륙", "포스터 수선", "펫 출석 체크", "지우개 따먹기", "책장 정리"]
+    static let TITLES: [String] = ["쪽지 피구", "종이공 배구", "전자석 줄다리기", "왕관 뺏기", "장애물 경주", "분필 꼬리잡기", "사라지는 책갈피", "문구 낚시", "땅따먹기", "책장 정리", "몰래 만화책", "청소 당번", "기억력 대결", "종이비행기 착륙", "포스터 수선", "펫 세기", "지우개 따먹기"]
     /** 제한 시간(초). 한 경기는 길어도 2분입니다. */
-    static let SECONDS: [Int] = [60, 90, 45, 45, 75, 90, 75, 60, 60, 105, 60, 66, 50, 58, 60, 80, 110, 120]
+    static let SECONDS: [Int] = [60, 90, 45, 45, 75, 90, 75, 60, 75, 120, 60, 75, 52, 68, 60, 68, 110]
     static let GROUPS: [String] = ["맞대결", "순발력", "심리전", "집중력"]
-    static let GOALS: [String] = ["먼저 5번 맞히면 승리", "먼저 5점을 내면 승리", "필통을 내 선까지 끌어오면 승리", "왕관을 더 오래 쓰면 승리", "먼저 완주하면 승리", "먼저 3점을 내면 승리", "먼저 다섯 번 놓치면 패배", "문구 점수가 높으면 승리", "칸을 더 많이 차지하면 승리", "형량이 적으면 승리 (같으면 전과가 적은 쪽)", "선생님 몰래 더 많이 읽으면 승리", "먼지를 더 많이 치우면 승리", "제자리를 더 많이 찾으면 승리 (같으면 먼저 낸 쪽)", "표적에 더 가까우면 승리", "더 꼼꼼히 고치면 승리", "오차가 적으면 승리 (같으면 먼저 낸 쪽)", "상대 지우개 셋을 먼저 떨어뜨리면 승리", "상대 책장이 먼저 넘치면 승리 (시간이 다 되면 많이 꽂은 쪽)"]
-    static let CONTROLS: [String] = ["← → 이동 · 스페이스 던지기 (닿기 직전엔 받아치기)", "← → 이동 · 스페이스 짧게 넘기기, 길게 강타 (↓와 함께 떼면 짧은 공)", "스페이스를 눌러 당기고, 뜨거워지면 떼서 식히기", "방향키 이동 · 스페이스 돌진해서 왕관 뺏기", "↑ 뛰기 (책탑은 두 번) · ↓ 미끄러지기 · 게이지가 차면 스페이스 질주", "방향키 네 개로 꺾기 (선과 벽에 닿으면 상대 점수)", "← → 이동 · ↓ 금 간 책갈피에서 내려가기 (파란 것은 옆으로만 · 압정 조심)", "스페이스로 자석 내리기 · 클립 1 · 금색 집게 3 · 물고기 5 · 압정 -2", "방향키로 선을 그어 내 땅으로 돌아오기", "← 침묵 · → 자백 (벽 너머로 먼저 말하고, 진짜는 몰래 고르기)", "스페이스를 누르는 동안 읽기 · 분필이 멈추면 얼른 떼기", "↑ ↓ 구역 고르기 · → 펫 보내기 · ← 불러오기", "방향키 이동 · 스페이스 놓기와 집기 · 다 놓으면 이렇게 제출하기", "↑ ↓ 각도 · ← → 힘 (바람과 움직이는 표적을 보세요)", "방향키로 조금씩 움직이기 · 스페이스를 누르는 동안 붙이기 (글자는 피하기)", "우리 반이 들어오면 ↑ · 나가면 ↓ · 스페이스로 제출", "↑ ↓ 지우개 고르기 · ← → 방향 · 스페이스를 눌러 힘을 모으고 떼면 튕기기", "← → 옮기기 · ↑ 돌리기 · ↓ 빨리 내리기 · 스페이스 바로 꽂기"]
+    static let GOALS: [String] = ["먼저 5번 맞히면 승리", "먼저 5점을 내면 승리", "필통을 내 선까지 끌어오면 승리", "왕관을 먼저 20초 쓰면 승리", "먼저 완주하면 승리", "먼저 3점을 내면 승리", "먼저 다섯 번 놓치면 패배", "문구 점수가 높으면 승리", "칸을 더 많이 차지하면 승리", "상대 책장이 먼저 넘치면 승리 (시간이 다 되면 많이 꽂은 쪽)", "선생님 몰래 더 많이 읽으면 승리", "먼지를 더 많이 치우면 승리", "제자리를 더 많이 찾으면 승리 (같으면 먼저 낸 쪽)", "표적에 더 가까우면 승리", "더 꼼꼼히 고치면 승리", "맞힌 점수가 높으면 승리 (같으면 먼저 낸 쪽)", "상대 지우개 셋을 먼저 떨어뜨리면 승리"]
+    static let CONTROLS: [String] = ["← → 이동 · 스페이스 던지기 (닿기 직전엔 받아치기)", "← → 이동 · 스페이스 짧게 넘기기, 길게 강타 (↓와 함께 떼면 짧은 공)", "스페이스를 눌러 당기고, 뜨거워지면 떼서 식히기", "방향키로 달려가 부딪히면 왕관을 뺏어요 · 스페이스 돌진", "↑ 뛰기 (책탑은 두 번) · ↓ 미끄러지기 · 게이지가 차면 스페이스 질주", "방향키 네 개로 꺾기 (선과 벽에 닿으면 상대 점수)", "← → 이동 · ↓ 금 간 책갈피에서 내려가기 (파란 것은 옆으로만 · 압정 조심)", "스페이스로 자석 내리기 · 클립 1 · 금색 집게 3 · 물고기 5 · 압정 -2", "방향키로 선을 그어 내 땅으로 돌아오기", "← → 옮기기 · ↑ 돌리기 · ↓ 빨리 내리기 · 스페이스 바로 꽂기", "스페이스를 누르는 동안 읽기 · 분필이 멈추면 얼른 떼기", "← → 펫 고르기 · ↑ ↓ 청소할 곳 고르기 (상대에게는 안 보여요)", "방향키 이동 · 스페이스 놓기와 집기 · 다 놓으면 이렇게 제출하기", "↑ ↓ 각도 · ← → 힘 (바람과 움직이는 표적을 보세요)", "방향키로 조금씩 움직이기 · 스페이스를 누르는 동안 붙이기 (글자는 피하기)", "보여 주는 목도리만 세기 · ↑ ↓ 수 맞추기 · 스페이스로 결정", "↑ ↓ 지우개 고르기 · ← → 방향 · 스페이스를 눌러 힘을 모으고 떼면 튕기기"]
 
     @discardableResult func seconds(_ which: Int) -> Int { return Self.SECONDS[which]; }
-    @discardableResult func category(_ which: Int) -> Int { return which == 16 ? 0 : which == 17 ? 3 : div(which, 4); }
+    @discardableResult func category(_ which: Int) -> Int { return which == 16 ? 0 : which == 9 ? 3 : div(which, 4); }
 
     // ---- 한 경기의 상태 -------------------------------------------------------------------------------------------
     // s는 두 기기가 같아야 하는 상태, u는 이 기기에서만 쓰는 조작 중 상태입니다.
@@ -56,9 +57,9 @@ final class DuelGame {
     static let DOWN: Int = 8
     static let SPACE: Int = 16
     /** 두 사람이 마주 보는 종목은 둘째 사람 화면을 좌우로 뒤집어 누구나 왼쪽에서 겨룹니다. 피구는 위아래로 봅니다. */
-    static let MIRROR: [Int] = [0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0]
+    static let MIRROR: [Int] = [0, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1]
     /** 누르는 대로 상대에게 보내는 종목. 나머지는 고른 답만 마감 때 비공개로 냅니다. */
-    static let OPENLY: [Int] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1]
+    static let OPENLY: [Int] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 1]
 
     @discardableResult func rnd(_ n: Int) -> Int {
       var x = s[Self.RNG]
@@ -98,7 +99,7 @@ final class DuelGame {
     var feedFrom: [Int] = []
     var stale: Bool = false
     // 그림이 한 틱 사이를 매끄럽게 잇도록 남겨 두는 바로 앞 틱의 상태. 승부에는 쓰지 않습니다.
-    static let KEPTBACK: Int = 128
+    static let KEPTBACK: Int = 172
     var was: [Int] = []
 
     func start(_ which: Int, _ seed: Int, _ side: Int) {
@@ -129,7 +130,7 @@ final class DuelGame {
       if (game == 6) { pageStart(); }
       if (game == 7) { fishStart(); }
       if (game == 8) { landStart(); }
-      if (game == 9) { jailStart(); }
+      if (game == 9) { booksStart(); }
       if (game == 10) { comicStart(); }
       if (game == 11) { cleanStart(); }
       if (game == 12) { memoryStart(); }
@@ -137,7 +138,6 @@ final class DuelGame {
       if (game == 14) { posterStart(); }
       if (game == 15) { rollStart(); }
       if (game == 16) { rubberStart(); }
-      if (game == 17) { booksStart(); }
     }
     /** 한쪽의 입력을 더합니다. 이미 지나간 틱이면 다음 run에서 처음부터 다시 계산합니다. */
     func feed(_ side: Int, _ at: Int, _ value: Int) {
@@ -164,7 +164,6 @@ final class DuelGame {
     @discardableResult func hasSeal(_ side: Int, _ turn: Int) -> Bool { return sealValue[turn * 2 + side] != 0; }
     /** 비공개 선택을 마감하는 틱. 그런 차례가 없으면 -1입니다. */
     @discardableResult func sealTick(_ turn: Int) -> Int {
-      if (game == 9 && turn < Self.DEALS * 2) { return div(turn, 2) * Self.DEAL + (turn % 2 == 0 ? Self.TALK : Self.CHOOSE); }
       if (game == 11 && turn < Self.SHIFTS) { return turn * Self.SHIFT + Self.SEND; }
       if (game == 12 && turn < 1) { return s[Self.DUE]; }
       if (game == 13 && turn < Self.THROWS) { return turn * Self.FLIGHTS + Self.THROW; }
@@ -172,7 +171,6 @@ final class DuelGame {
       return -1
     }
     @discardableResult func sealTurn() -> Int {
-      if (game == 9) { return div(tick, Self.DEAL) * 2 + on(tick % Self.DEAL > Self.TALK); }
       if (game == 11) { return div(tick, Self.SHIFT); }
       if (game == 13) { return div(tick, Self.FLIGHTS); }
       if (game == 15) { return div(tick, Self.ROLL); }
@@ -218,7 +216,7 @@ final class DuelGame {
       if (game == 6) { pageStep(); }
       if (game == 7) { fishStep(); }
       if (game == 8) { landStep(); }
-      if (game == 9) { jailStep(); }
+      if (game == 9) { booksStep(); }
       if (game == 10) { comicStep(); }
       if (game == 11) { cleanStep(); }
       if (game == 12) { memoryStep(); }
@@ -226,14 +224,13 @@ final class DuelGame {
       if (game == 14) { posterStep(); }
       if (game == 15) { rollStep(); }
       if (game == 16) { rubberStep(); }
-      if (game == 17) { booksStep(); }
       s[Self.OLD] = s[Self.KEY]
       s[Self.OLD + 1] = s[Self.KEY + 1]
       tick += 1
       if (tick >= duration) { timeUp(); }
     }
     func timeUp() {
-      if (game == 2) { finish(-s[Self.ROPE], s[Self.ROPE], false); } else if (game == 4) { finish(s[Self.DIST], s[Self.DIST + 1], false); } else if (game == 15) { finish(rollRank(0), rollRank(1), true); } else if (game == 9) { finish(jailRank(0), jailRank(1), true); } else { finish(s[0], s[1], game == 6); }
+      if (game == 2) { finish(-s[Self.ROPE], s[Self.ROPE], false); } else if (game == 4) { finish(s[Self.DIST], s[Self.DIST + 1], false); } else if (game == 15) { finish(rollRank(0), rollRank(1), false); } else { finish(s[0], s[1], game == 6); }
     }
     /** 0 진행 중, 1 첫째 승, 2 둘째 승, 3 비김. */
     @discardableResult func result() -> Int { return s[Self.OVER]; }
@@ -244,7 +241,7 @@ final class DuelGame {
       return (h * 31 + tick) % 1000003
     }
 
-    static let STATE: [Int] = [64, 32, 16, 32, 176, 2072, 2336, 104, 1632, 48, 16, 24, 24, 32, 1240, 192, 56, 824]
+    static let STATE: [Int] = [64, 32, 16, 32, 176, 2072, 2336, 104, 1632, 824, 16, 28, 24, 32, 1240, 172, 56]
 
     // ---- 0 쪽지 피구 ----------------------------------------------------------------------------------------------
     static let DLANE: Int = 8
@@ -253,9 +250,12 @@ final class DuelGame {
     static let DARM: Int = 14
     static let DHIT: Int = 16
     static let NOTE: Int = 20// 8장 × [던진 사람 1/2, 칸, 남은 틱, 전체 틱]
-    static let FLIGHT: Int = 27
+    static let FLIGHT: Int = 27// 가장 빠를 때 건너가는 틱
+    static let CATCH: Int = 8// 닿기 전 이 틱부터 받아칠 수 있습니다
 
     func dodgeStart() { s[Self.DLANE] = 1; s[Self.DLANE + 1] = 1; }
+    /** 처음에는 1.3초 걸려 날아가고, 갈수록 빨라져 26초부터는 0.9초입니다. */
+    @discardableResult func dodgeFlight() -> Int { return max(Self.FLIGHT, 40 - div(tick, 60)); }
     func dodgeStep() {
       for p in stride(from: 0, to: 2, by: 1) {
         s[Self.DCOOL + p] = max(0, s[Self.DCOOL + p] - 1)
@@ -270,21 +270,21 @@ final class DuelGame {
           var empty = -1
           for i in stride(from: 0, to: 8, by: 1) {
             let n = Self.NOTE + i * 4
-            if (s[n] == 2 - p && s[n + 1] == s[Self.DLANE + p] && s[n + 2] <= 7) { back = n; }
+            if (s[n] == 2 - p && s[n + 1] == s[Self.DLANE + p] && s[n + 2] <= Self.CATCH) { back = n; }
             if (s[n] == 0) { empty = n; }
           }
           if (back >= 0) {
             // 닿기 직전에 누르면 더 빠르게 되돌아갑니다.
             s[back] = p + 1
-            s[back + 2] = 17
-            s[back + 3] = 17
+            s[back + 2] = dodgeFlight() - 10
+            s[back + 3] = s[back + 2]
             s[Self.DARM + p] = 8
           } else if (s[Self.DCOOL + p] == 0 && empty >= 0) {
             s[empty] = p + 1
             s[empty + 1] = s[Self.DLANE + p]
-            s[empty + 2] = Self.FLIGHT
-            s[empty + 3] = Self.FLIGHT
-            s[Self.DCOOL + p] = 20
+            s[empty + 2] = dodgeFlight()
+            s[empty + 3] = s[empty + 2]
+            s[Self.DCOOL + p] = 24
             s[Self.DARM + p] = 8
           }
         }
@@ -298,7 +298,7 @@ final class DuelGame {
             let to = 1 - from
             if (s[Self.DLANE + to] == s[n + 1] && s[Self.DSAFE + to] == 0) {
               s[from] += 1
-              s[Self.DSAFE + to] = 20
+              s[Self.DSAFE + to] = 32
               s[Self.DHIT + to] = 18
             }
             s[n] = 0
@@ -322,7 +322,7 @@ final class DuelGame {
     static let VRALLY: Int = 22
     static let VLAST: Int = 23// 방금 점수를 낸 사람 1/2
     static let FLOOR: Int = 15800
-    static let FALL: Int = 28
+    static let FALL: Int = 22
 
     func volleyStart() {
       s[Self.VX] = 8000
@@ -331,7 +331,7 @@ final class DuelGame {
     }
     func volleyServe(_ side: Int) {
       s[Self.VSIDE] = side
-      s[Self.VWAIT] = 26
+      s[Self.VWAIT] = 40
       s[Self.BX] = side == 0 ? 8000 : 24000
       s[Self.BY] = 5000
       s[Self.BDX] = 0
@@ -355,7 +355,7 @@ final class DuelGame {
       let side = s[Self.VSIDE]
       if (s[Self.VSWING + side] > 0 && abs(s[Self.BX] - s[Self.VX + side]) <= 2600 && s[Self.BY] >= 9000) {
         let hard = s[Self.VHARD + side]
-        let time = max(22, (hard == 1 ? 31 : 42) - s[Self.VRALLY])
+        let time = max(24, (hard == 1 ? 38 : 50) - s[Self.VRALLY]) // 주고받을수록 빨라집니다
         let reach = hard == 1 ? 13000 : 3600
         let goal = side == 0 ? 16000 + reach : 16000 - reach
         s[Self.BDX] = div(goal - s[Self.BX], time)
@@ -391,12 +391,12 @@ final class DuelGame {
           s[Self.COLD + p] -= 1
           s[Self.HEAT + p] = div(s[Self.COLD + p] * 200, 60)
         } else if (held(p, Self.SPACE)) {
-          // 뜨거울수록 세지만 끝까지 가면 2초 동안 꺼집니다.
-          f = s[Self.HEAT + p] > 120 ? 80 : 50
-          s[Self.HEAT + p] += 3
+          // 뜨거울수록 세지만 3초 넘게 누르면 2초 동안 꺼집니다.
+          f = s[Self.HEAT + p] > 120 ? 50 : 30
+          s[Self.HEAT + p] += 2
           if (s[Self.HEAT + p] >= 200) { s[Self.COLD + p] = 60; f = 0; }
         } else {
-          s[Self.HEAT + p] = max(0, s[Self.HEAT + p] - 4)
+          s[Self.HEAT + p] = max(0, s[Self.HEAT + p] - 3)
         }
         force += p == 0 ? -f : f
       }
@@ -411,25 +411,31 @@ final class DuelGame {
     static let FACEX: Int = 12
     static let FACEY: Int = 14
     static let DASH: Int = 16
-    static let REST: Int = 18
+    static let REST: Int = 18// 다시 돌진하기까지 남은 틱
     static let CROWNED: Int = 20// 0 바닥, 1/2 쓴 사람
     static let GUARD: Int = 21
     static let KX: Int = 22
     static let KY: Int = 23
-    static let DESKS: [Int] = [88, 88, 32, 16, 200, 88, 32, 16, 144, 46, 32, 16, 144, 134, 32, 16]
+    static let STUN: Int = 24// 왕관을 뺏겨 어질어질한 틱
+    static let DASHES: Int = 7
+    static let AGAIN: Int = 36
+    static let REIGN: Int = 600// 20초
+    // 네 귀퉁이에 두어 시작 자리에서 왕관까지, 위에서 아래까지 곧장 달릴 수 있습니다.
+    static let DESKS: [Int] = [88, 72, 32, 16, 200, 72, 32, 16, 88, 132, 32, 16, 200, 132, 32, 16]
 
     func crownStart() {
       s[Self.CX] = 4000
       s[Self.CX + 1] = 28000
-      s[Self.CY] = 9800
-      s[Self.CY + 1] = 9800
+      s[Self.CY] = 11000
+      s[Self.CY + 1] = 11000
       s[Self.FACEX] = 1
       s[Self.FACEX + 1] = -1
       s[Self.KX] = 16000
-      s[Self.KY] = 9800
+      s[Self.KY] = 11000
     }
     @discardableResult func crownFree(_ x: Int, _ y: Int) -> Bool {
-      if (x < 1700 || x > 30300 || y < 3800 || y > 16900) { return false; }
+      // 맨 위에서도 머리 위의 왕관이 점수판에 가리지 않습니다.
+      if (x < 1700 || x > 30300 || y < 5500 || y > 16900) { return false; }
       for i in stride(from: 0, to: 4, by: 1) {
         let d = i * 4
         if (x > (Self.DESKS[d] - 7) * 100 && x < (Self.DESKS[d] + Self.DESKS[d + 2] + 7) * 100 && y > (Self.DESKS[d + 1] - 6) * 100 && y < (Self.DESKS[d + 1] + Self.DESKS[d + 3] + 6) * 100) { return false; }
@@ -437,25 +443,26 @@ final class DuelGame {
       return true
     }
     @discardableResult func near(_ dx: Int, _ dy: Int, _ reach: Int) -> Bool { return abs(dx) <= reach && abs(dy) <= reach && dx * dx + dy * dy <= reach * reach; }
+    /** 부딪히기만 하면 빼앗습니다. 쓴 쪽이 조금 느려서 가만히 두면 따라잡힙니다. */
     func crownStep() {
       s[Self.GUARD] = max(0, s[Self.GUARD] - 1)
       for p in stride(from: 0, to: 2, by: 1) {
         let wears = s[Self.CROWNED] == p + 1
-        if (s[Self.REST + p] > 0) {
-          s[Self.REST + p] -= 1
+        s[Self.REST + p] = max(0, s[Self.REST + p] - 1)
+        if (s[Self.STUN + p] > 0) {
+          s[Self.STUN + p] -= 1
         } else {
           var dx = on(held(p, Self.RIGHT)) - on(held(p, Self.LEFT))
           var dy = on(held(p, Self.DOWN)) - on(held(p, Self.UP))
-          var speed = wears ? 165 : 205
+          var speed = wears ? 235 : 265
           if (s[Self.DASH + p] > 0) {
             dx = s[Self.FACEX + p]
             dy = s[Self.FACEY + p]
-            speed = wears ? 400 : 520
+            speed = wears ? 520 : 580
             s[Self.DASH + p] -= 1
-            if (s[Self.DASH + p] == 0) { s[Self.REST + p] = 11; }
           } else {
             if (dx != 0 || dy != 0) { s[Self.FACEX + p] = dx; s[Self.FACEY + p] = dy; }
-            if (pressed(p, Self.SPACE)) { s[Self.DASH + p] = 8; }
+            if (pressed(p, Self.SPACE) && s[Self.REST + p] == 0) { s[Self.DASH + p] = Self.DASHES; s[Self.REST + p] = Self.AGAIN; }
           }
           if (dx != 0 && dy != 0) { speed = div(speed * 7, 10); }
           if (dx != 0 && crownFree(s[Self.CX + p] + dx * speed, s[Self.CY + p])) { s[Self.CX + p] += dx * speed; }
@@ -463,25 +470,27 @@ final class DuelGame {
         }
       }
       if (s[Self.CROWNED] == 0) {
-        let a = near(s[Self.CX] - s[Self.KX], s[Self.CY] - s[Self.KY], 1400)
-        let b = near(s[Self.CX + 1] - s[Self.KX], s[Self.CY + 1] - s[Self.KY], 1400)
+        let a = near(s[Self.CX] - s[Self.KX], s[Self.CY] - s[Self.KY], 1500)
+        let b = near(s[Self.CX + 1] - s[Self.KX], s[Self.CY + 1] - s[Self.KY], 1500)
         if (a && b) {
           // 둘이 동시에 집으면 왕관이 튕겨 나갑니다.
           s[Self.KX] = 16000
-          s[Self.KY] = s[Self.KY] < 9800 ? 16200 : 4000
+          s[Self.KY] = s[Self.KY] < 11000 ? 16200 : 6000
         } else if (a || b) {
           s[Self.CROWNED] = a ? 1 : 2
           s[Self.GUARD] = 30
         }
-      } else if (s[Self.GUARD] == 0) {
-        let thief = 2 - s[Self.CROWNED]
-        if (s[Self.DASH + thief] > 0 && near(s[Self.CX] - s[Self.CX + 1], s[Self.CY] - s[Self.CY + 1], 1600)) {
-          s[Self.CROWNED] = thief + 1
-          s[Self.GUARD] = 30
-          s[Self.DASH + thief] = 0
-        }
+      } else if (s[Self.GUARD] == 0 && near(s[Self.CX] - s[Self.CX + 1], s[Self.CY] - s[Self.CY + 1], 1800)) {
+        let loser = s[Self.CROWNED] - 1
+        s[Self.CROWNED] = 2 - loser
+        s[Self.GUARD] = 36
+        s[Self.STUN + loser] = 18
+        s[Self.DASH + loser] = 0
       }
-      if (s[Self.CROWNED] != 0) { s[s[Self.CROWNED] - 1] += 1; }
+      if (s[Self.CROWNED] != 0) {
+        s[s[Self.CROWNED] - 1] += 1
+        if (s[s[Self.CROWNED] - 1] >= Self.REIGN) { finish(s[0], s[1], false); }
+      }
     }
 
     // ---- 4 장애물 경주 --------------------------------------------------------------------------------------------
@@ -505,7 +514,7 @@ final class DuelGame {
     static let PEEK: Int = 100// 깜짝 상자가 열리는 거리
 
     func raceStart() {
-      var x = 260
+      var x = 300
       var last = 0
       for i in stride(from: 0, to: Self.BLOCKS, by: 1) {
         let far = div(x * 100, Self.COURSE)
@@ -514,7 +523,7 @@ final class DuelGame {
         if (far > 26 && rnd(100) < 34) { kind = 3 + rnd(2); }
         if (far > 44 && rnd(100) < 30) { kind = 5 + rnd(2); }
         // 다음 장애물까지의 틱. 갈수록 촘촘하고, 가끔 바로 이어집니다.
-        var gap = 30 - div(far, 9) + rnd(14)
+        var gap = 30 - div(far, 9) + rnd(14) + (i < 6 ? 18 - i * 3 : 0)
         if (far > 32 && rnd(100) < 34) { gap = 13 + rnd(5); }
         if (kind == 2 || last == 2) { gap = max(gap, 21); }
         if (kind > 4) { gap = max(gap, 24); }
@@ -523,8 +532,8 @@ final class DuelGame {
         s[Self.BLOCK + i] = x < Self.COURSE - 90 ? x : 99999
         s[Self.BLOCKKIND + i] = kind
       }
-      s[Self.PACE] = 430
-      s[Self.PACE + 1] = 430
+      s[Self.PACE] = 390
+      s[Self.PACE + 1] = 390
     }
     /** 이 장애물을 지금 자세로 지나갈 수 있는지. */
     @discardableResult func raceClear(_ p: Int, _ kind: Int) -> Bool {
@@ -578,7 +587,7 @@ final class DuelGame {
               s[Self.CHARGE + p] = min(100, s[Self.CHARGE + p] + (close ? 22 : 9))
               if (close) { s[Self.NICE + p] = 14; }
             } else {
-              s[Self.PACE + p] = max(430, s[Self.PACE + p] - 110)
+              s[Self.PACE + p] = max(390, s[Self.PACE + p] - 110)
               s[Self.TRIP + p] = 26
               s[Self.RISE + p] = 0
               s[Self.LEAPS + p] = 0
@@ -629,7 +638,7 @@ final class DuelGame {
     static let BOARD: Int = 24// 0 빈칸, 1·2 분필 선, 3 지워진 가장자리
     static let CW: Int = 64
     static let CH: Int = 32
-    static let CLOSING: Int = 420
+    static let CLOSING: Int = 480
 
     func chalkStart() { chalkRound(); }
     func chalkRound() {
@@ -645,13 +654,13 @@ final class DuelGame {
       s[Self.TURNS + 1] = 0
       s[Self.BOARD + y * Self.CW + s[Self.HX]] = 1
       s[Self.BOARD + y * Self.CW + s[Self.HX + 1]] = 2
-      s[Self.PAUSE] = 30
+      s[Self.PAUSE] = 40
       s[Self.BEAT] = 0
       s[Self.AGE] = 0
       s[Self.RING] = 0
     }
-    /** 한 칸 가는 틱: 6초 뒤부터 빨라집니다. */
-    @discardableResult func chalkPace() -> Int { return s[Self.AGE] < 180 ? 3 : 2; }
+    /** 한 칸 가는 틱: 5초와 12초에 빨라집니다. */
+    @discardableResult func chalkPace() -> Int { return s[Self.AGE] < 150 ? 4 : s[Self.AGE] < 360 ? 3 : 2; }
     /** 가장자리를 한 줄 지웁니다. 그 줄에 있던 머리는 부딪힌 것입니다. */
     func chalkClose() {
       let r = s[Self.RING]
@@ -672,7 +681,7 @@ final class DuelGame {
       s[Self.BEAT] += 1
       s[Self.AGE] += 1
       var crash = 0
-      // 14초부터 가장자리가 1초에 한 줄씩 지워져 피하기만 할 수는 없습니다.
+      // 16초부터 가장자리가 1초에 한 줄씩 지워져 피하기만 할 수는 없습니다.
       if (s[Self.AGE] >= Self.CLOSING && s[Self.AGE] % 30 == 0 && s[Self.RING] < 15) {
         chalkClose()
         for p in stride(from: 0, to: 2, by: 1) {
@@ -756,7 +765,7 @@ final class DuelGame {
       return x >= 0 && k < Self.COLS && row >= 0 && row < Self.ROWS && s[Self.PAGE + row * Self.COLS + k] != 0 ? k : -1
     }
     func pageStep() {
-      s[Self.SCROLL] += 76 + div(tick, 14)
+      s[Self.SCROLL] += 54 + div(tick, 13)
       var fold = zeros(2)
       for p in stride(from: 0, to: 2, by: 1) {
         s[Self.PSAFE + p] = max(0, s[Self.PSAFE + p] - 1)
@@ -895,7 +904,7 @@ final class DuelGame {
         s[Self.GOTAT + p] = max(0, s[Self.GOTAT + p] - 1)
         if (s[Self.FMODE + p] == 0) {
           s[Self.ROD + p] = 1200
-          s[Self.SWING + p] += s[Self.SDIR + p] * (11 + div(tick, 180))
+          s[Self.SWING + p] += s[Self.SDIR + p] * (8 + div(tick, 140))
           if (s[Self.SWING + p] <= 0) { s[Self.SWING + p] = 0; s[Self.SDIR + p] = 1; }
           if (s[Self.SWING + p] >= 440) { s[Self.SWING + p] = 440; s[Self.SDIR + p] = -1; }
           if (pressed(p, Self.SPACE)) { s[Self.FMODE + p] = 1; }
@@ -948,7 +957,7 @@ final class DuelGame {
     static let PATH: Int = 832
     static let LW: Int = 40
     static let LH: Int = 20
-    static let LPACE: Int = 3
+    static let LPACE: Int = 4
 
     func landStart() {
       s[Self.HX] = 3
@@ -1076,621 +1085,7 @@ final class DuelGame {
       }
     }
 
-    // ---- 9 죄수의 딜레마 ------------------------------------------------------------------------------------------
-    // 따로 불려 간 두 사람이 사건 일곱 개를 치릅니다. 벽 너머로 말하기(거짓말 가능) → 침묵·자백 몰래 고르기 → 공개.
-    //   둘 다 침묵 1년씩 · 나만 자백 나는 석방, 상대는 상대의 증거만큼 · 둘 다 자백 2년 + 내 전과 1범마다 2년
-    // 증거는 나만 보이고, 두 사람이 1~7을 다른 순서로 한 번씩 받습니다. 모두 보이면 '몇 번 참고 그 뒤로 자백'이 정답이 되어
-    // 버립니다. 전과(자백한 횟수)가 없으면 늘 자백해서 적어도 비길 수 있습니다.
-    static let EVID: Int = 8// 7사건 × 두 사람
-    static let PICK: Int = 22// 1 침묵, 2 자백
-    static let SAID: Int = 24
-    static let GAIN: Int = 26
-    static let PRIOR: Int = 28
-    static let PAST: Int = 30// 7사건 × 두 사람이 고른 것
-    static let TALK: Int = 135
-    static let CHOOSE: Int = 315
-    static let DEAL: Int = 450
-    static let DEALS: Int = 7
-
-    func jailStart() {
-      for p in stride(from: 0, to: 2, by: 1) {
-        for i in stride(from: 0, to: Self.DEALS, by: 1) { s[Self.EVID + i * 2 + p] = i + 1; }
-        for n in stride(from: 1, to: Self.DEALS, by: 1) {
-          let i = Self.DEALS - n
-          let k = rnd(i + 1)
-          let card = s[Self.EVID + i * 2 + p]
-          s[Self.EVID + i * 2 + p] = s[Self.EVID + k * 2 + p]
-          s[Self.EVID + k * 2 + p] = card
-        }
-      }
-    }
-    @discardableResult func jailYears(_ mine: Int, _ theirs: Int, _ evidence: Int, _ prior: Int) -> Int {
-      if (mine == 1) { return theirs == 1 ? 1 : evidence; }
-      return theirs == 1 ? 0 : 2 + prior * 2
-    }
-    /** 형량이 같으면 전과가 적은 쪽이 이깁니다. */
-    @discardableResult func jailRank(_ p: Int) -> Int { return s[p] * 10 + s[Self.PRIOR + p]; }
-    func jailStep() {
-      let turn = div(tick, Self.DEAL)
-      let at = tick % Self.DEAL
-      if (at == 0) {
-        for p in stride(from: 0, to: 2, by: 1) { s[Self.PICK + p] = 0; s[Self.SAID + p] = 0; s[Self.GAIN + p] = 0; }
-      }
-      if (at == Self.TALK) {
-        s[Self.SAID] = sealValue[turn * 4] - 1
-        s[Self.SAID + 1] = sealValue[turn * 4 + 1] - 1
-      }
-      if (at == Self.CHOOSE) {
-        for p in stride(from: 0, to: 2, by: 1) {
-          s[Self.PICK + p] = sealValue[turn * 4 + 2 + p] - 1 == 2 ? 2 : 1 // 못 고르면 묵비권
-          s[Self.PAST + turn * 2 + p] = s[Self.PICK + p]
-        }
-        for p in stride(from: 0, to: 2, by: 1) {
-          s[Self.GAIN + p] = jailYears(s[Self.PICK + p], s[Self.PICK + 1 - p], s[Self.EVID + turn * 2 + p], s[Self.PRIOR + p])
-          s[p] += s[Self.GAIN + p]
-        }
-        for p in stride(from: 0, to: 2, by: 1) { s[Self.PRIOR + p] += on(s[Self.PICK + p] == 2); }
-      }
-    }
-
-    // ---- 10 몰래 만화책 -------------------------------------------------------------------------------------------
-    static let TMODE: Int = 8// 0 칠판에 쓰는 중, 1 분필을 멈춤, 2 돌아봄
-    static let TLEFT: Int = 9
-    static let TFAKE: Int = 10
-    static let CAUGHT: Int = 12
-    static let RUN: Int = 14// 이어서 읽은 틱
-    static let PAGES: Int = 60// 한 쪽
-    static let LOST: Int = 240
-
-    func comicStart() { s[Self.TLEFT] = 75; }
-    /** 이어 읽을수록 빨리 넘깁니다: 1~4배. */
-    @discardableResult func comicSpeed(_ p: Int) -> Int { return 1 + min(3, div(s[Self.RUN + p], 36)); }
-    func comicTeacher() {
-      s[Self.TLEFT] -= 1
-      if (s[Self.TLEFT] > 0) { return; }
-      if (s[Self.TMODE] == 0) {
-        // 진짜와 속임수의 시작은 똑같습니다. 멈추는 시간은 갈수록 짧아져 끝에는 0.2~0.5초입니다.
-        s[Self.TMODE] = 1
-        s[Self.TFAKE] = on(tick > 200 && rnd(100) < 32)
-        s[Self.TLEFT] = max(6, 20 - div(tick, 90)) + rnd(10)
-      } else if (s[Self.TMODE] == 1 && s[Self.TFAKE] == 0) {
-        s[Self.TMODE] = 2
-        s[Self.TLEFT] = 24 + rnd(34)
-      } else {
-        s[Self.TMODE] = 0
-        // 가끔 돌아서자마자 다시 봅니다.
-        s[Self.TLEFT] = tick > 300 && rnd(100) < 30 ? 12 + rnd(10) : 45 + rnd(75)
-      }
-    }
-    func comicStep() {
-      comicTeacher()
-      for p in stride(from: 0, to: 2, by: 1) {
-        s[Self.CAUGHT + p] = max(0, s[Self.CAUGHT + p] - 1)
-        if (held(p, Self.SPACE) && s[Self.CAUGHT + p] == 0) {
-          if (s[Self.TMODE] == 2) {
-            s[p] = max(0, s[p] - Self.LOST)
-            s[Self.CAUGHT + p] = 50
-            s[Self.RUN + p] = 0
-          } else {
-            s[p] += comicSpeed(p)
-            s[Self.RUN + p] += 1
-          }
-        } else {
-          s[Self.RUN + p] = 0
-        }
-      }
-    }
-
-    // ---- 11 청소 당번 ---------------------------------------------------------------------------------------------
-    // 펫 여섯 마리를 세 구역에 몰래 나눠 보냅니다. 더 많이 보낸 쪽이 그 구역의 먼지를 다 치우고, 같으면 다음 차례에 쌓입니다.
-    static let DUST: Int = 8// 구역 셋의 먼지
-    static let PUT: Int = 12// 사람 × 구역에 보낸 펫
-    static let TOOK: Int = 18// 구역을 차지한 사람 1/2, 3 비김
-    static let CREW: Int = 6
-    static let SEND: Int = 225
-    static let SHIFT: Int = 330
-    static let SHIFTS: Int = 6
-
-    func cleanDust(_ turn: Int) {
-      // 가장 큰 구역도 나머지 둘을 합친 것보다 작습니다. 그래야 한 곳에 다 보내는 배치가 늘 이기지 않습니다.
-      // 비긴 구역의 먼지는 세 구역에 고루 날려 다음 차례에 얹힙니다.
-      var left = 0
-      for i in stride(from: 0, to: 3, by: 1) { left += s[Self.TOOK + i] == 3 ? s[Self.DUST + i] : 0; }
-      let least = 3 + rnd(3) + div(turn, 2) + div(left + 2, 3)
-      let first = rnd(3)
-      let way = rnd(2) + 1
-      for i in stride(from: 0, to: 3, by: 1) { s[Self.DUST + (first + i * way) % 3] = least + div(i * 3, 2); }
-    }
-    func cleanStart() { cleanDust(0); }
-    func cleanStep() {
-      let turn = div(tick, Self.SHIFT)
-      let at = tick % Self.SHIFT
-      if (at == 0 && turn > 0) {
-        cleanDust(turn)
-        for i in stride(from: 0, to: 3, by: 1) { s[Self.TOOK + i] = 0; }
-      }
-      if (at != Self.SEND) { return; }
-      for p in stride(from: 0, to: 2, by: 1) {
-        let v = max(0, sealValue[turn * 2 + p] - 1)
-        let a = v % 7
-        let b = div(v, 7) % 7
-        let c = div(v, 49) % 7
-        let fair = a + b + c <= Self.CREW
-        s[Self.PUT + p * 3] = fair ? a : 0
-        s[Self.PUT + p * 3 + 1] = fair ? b : 0
-        s[Self.PUT + p * 3 + 2] = fair ? c : 0
-      }
-      for i in stride(from: 0, to: 3, by: 1) {
-        let more = s[Self.PUT + i] - s[Self.PUT + 3 + i]
-        s[Self.TOOK + i] = more > 0 ? 1 : more < 0 ? 2 : 3
-        if (more != 0) { s[more > 0 ? 0 : 1] += s[Self.DUST + i]; }
-      }
-    }
-
-    // ---- 12 기억력 대결 -------------------------------------------------------------------------------------------
-    static let SPOT: Int = 8// 문구 8개가 놓인 칸 (0~11)
-    static let ANSWER: Int = 16
-    static let HANDED: Int = 18// 제출한 틱 + 1, 아직이면 0
-    static let DUE: Int = 20// 답을 여는 틱
-    static let THINGS: Int = 8
-    static let SPOTS: Int = 12
-    static let VIEW: Int = 180
-    static let PLACE: Int = 1200
-    static let SHOWN: Int = 110
-
-    func memoryStart() {
-      var used = zeros(Self.SPOTS)
-      for i in stride(from: 0, to: Self.THINGS, by: 1) {
-        var k = rnd(Self.SPOTS)
-        while (used[k] != 0) { k = (k + 1) % Self.SPOTS; }
-        used[k] = 1
-        s[Self.SPOT + i] = k
-      }
-      s[Self.DUE] = Self.VIEW + Self.PLACE
-    }
-    /** 다 놓았다고 냈습니다. 둘 다 내면 기다리지 않고 답을 엽니다. */
-    func memoryHand(_ p: Int) {
-      if (tick < Self.VIEW || s[Self.HANDED + p] > 0 || tick >= s[Self.DUE]) { return; }
-      s[Self.HANDED + p] = tick + 1
-      if (s[Self.HANDED + 1 - p] > 0) { s[Self.DUE] = min(s[Self.DUE], tick + 15); }
-    }
-    /** 답은 문구마다 칸 + 1(안 놓았으면 0)을 13진수로 묶은 수입니다. */
-    @discardableResult func memoryRight(_ answer: Int) -> Int {
-      var right = 0
-      var rest = answer
-      for i in stride(from: 0, to: Self.THINGS, by: 1) {
-        if (rest % 13 == s[Self.SPOT + i] + 1) { right += 1; }
-        rest = div(rest, 13)
-      }
-      return right
-    }
-    /** 맞힌 수가 같으면 먼저 낸 쪽이 이깁니다. */
-    @discardableResult func memoryRank(_ p: Int) -> Int { return s[p] * 4096 + (s[Self.HANDED + p] > 0 ? 4000 - s[Self.HANDED + p] : 0); }
-    func memoryStep() {
-      if (tick == s[Self.DUE]) {
-        for p in stride(from: 0, to: 2, by: 1) {
-          s[Self.ANSWER + p] = sealValue[p] - 1
-          s[p] = memoryRight(s[Self.ANSWER + p])
-        }
-      }
-      if (tick == s[Self.DUE] + Self.SHOWN) { finish(memoryRank(0), memoryRank(1), false); }
-    }
-
-    // ---- 13 종이비행기 착륙 ---------------------------------------------------------------------------------------
-    static let WIND: Int = 8
-    static let AIM: Int = 13// 차례마다 표적의 기준 위치
-    static let AX: Int = 18
-    static let AY: Int = 20
-    static let ADX: Int = 22
-    static let ADY: Int = 24
-    static let FLY: Int = 26// 0 대기, 1 나는 중, 2 내림
-    static let OFF: Int = 28
-    static let SENT: Int = 30// 이번 차례의 각도와 힘 (공개 뒤)
-    static let SILL: Int = 15600
-    static let TOSS: Int = 11700// 던지는 높이
-    static let THROW: Int = 210
-    static let JUDGE: Int = 322
-    static let FLIGHTS: Int = 348
-    static let THROWS: Int = 5
-    static let BULL: Int = 500// 이 안이면 명중
-    static let SWAY: [Int] = [0, 12, 22, 30, 36]
-
-    func planeStart() {
-      for i in stride(from: 0, to: Self.THROWS, by: 1) {
-        let w = 1 + rnd(2 + i)
-        s[Self.WIND + i] = rnd(2) == 0 ? w : -min(w, 4)
-        s[Self.AIM + i] = 165 + rnd(s[Self.WIND + i] < -2 ? 45 : 85)
-      }
-    }
-    /** 표적은 첫 차례에는 가만히 있고, 갈수록 크게 오갑니다. */
-    @discardableResult func planeTarget(_ at: Int) -> Int {
-      let turn = min(Self.THROWS - 1, div(at, Self.FLIGHTS))
-      let phase = at % Self.FLIGHTS % 120
-      let swing = phase < 60 ? phase - 30 : 90 - phase
-      return s[Self.AIM + turn] * 100 + div(swing * Self.SWAY[turn] * 100, 30)
-    }
-    @discardableResult func planeRight(_ aim: Int) -> Int { return div(div(aim, 128) * 7 * lean(Self.COS, 220 + div(aim % 128 * 10, 3)), 1000); }
-    @discardableResult func planeUp(_ aim: Int) -> Int { return div(div(aim, 128) * -7 * lean(Self.SIN, 220 + div(aim % 128 * 10, 3)), 1000); }
-    func planeStep() {
-      let turn = div(tick, Self.FLIGHTS)
-      let at = tick % Self.FLIGHTS
-      if (at == 0) {
-        for p in stride(from: 0, to: 2, by: 1) { s[Self.FLY + p] = 0; s[Self.OFF + p] = 0; s[Self.AX + p] = 2600; s[Self.AY + p] = Self.TOSS; s[Self.SENT + p] = 0; }
-      }
-      if (at == Self.THROW) {
-        for p in stride(from: 0, to: 2, by: 1) {
-          let v = sealValue[turn * 2 + p] - 1
-          s[Self.FLY + p] = 1
-          s[Self.SENT + p] = v
-          s[Self.ADX + p] = planeRight(v)
-          s[Self.ADY + p] = planeUp(v)
-        }
-      }
-      for p in stride(from: 0, to: 2, by: 1) {
-        if (s[Self.FLY + p] == 1) {
-          s[Self.ADX + p] += s[Self.WIND + turn]
-          s[Self.ADY + p] += 14
-          s[Self.AX + p] += s[Self.ADX + p]
-          s[Self.AY + p] += s[Self.ADY + p]
-          if (s[Self.AY + p] >= Self.SILL) {
-            s[Self.AY + p] = Self.SILL
-            s[Self.FLY + p] = 2
-            s[Self.OFF + p] = abs(s[Self.AX + p] - planeTarget(tick))
-          }
-        }
-      }
-      if (at == Self.JUDGE) {
-        // 가까운 쪽이 1점, 한가운데에 꽂으면 누구든 1점 더.
-        if (s[Self.OFF] < s[Self.OFF + 1]) { s[0] += 1; }
-        if (s[Self.OFF + 1] < s[Self.OFF]) { s[1] += 1; }
-        for p in stride(from: 0, to: 2, by: 1) { s[p] += on(s[Self.OFF + p] <= Self.BULL); }
-      }
-    }
-
-    // ---- 14 포스터 수선 -------------------------------------------------------------------------------------------
-    // 찢어진 선은 2칸 간격의 점들입니다: 큰 줄기 STEM개, 갈라진 가지 TWIG개. 테이프 롤을 방향키로 끌고 다니며 붙입니다.
-    static let TX: Int = 8// 1/100칸
-    static let TY: Int = 10
-    static let TVX: Int = 12
-    static let TVY: Int = 14
-    static let TAPE: Int = 16
-    static let STRIPS: Int = 18// 붙인 자국의 수
-    static let MENDED: Int = 20
-    static let HIDDEN: Int = 22
-    static let STUCK: Int = 24// 마지막 자국 뒤로 움직인 거리
-    static let TEAR: Int = 32// 점마다 x, y
-    static let COVER: Int = 392// 점마다 덮은 사람 비트
-    static let WORD: Int = 572// 글자 8개의 x, y, 가린 사람 비트
-    static let STRIP: Int = 600// 사람마다 자국 320개 (x + y × 256)
-    static let STEM: Int = 120
-    static let TWIG: Int = 34
-    static let WORDS: Int = 8
-    static let TAPES: Int = 37000
-    static let MARKS: Int = 320
-
-    func posterStart() {
-      var x = 900
-      var y = 5000 + rnd(4000)
-      var tilt = 220
-      var bend = 0
-      for i in stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
-        if (i == Self.STEM) {
-          // 가지는 큰 줄기 가운데에서 넓은 쪽으로 갈라집니다.
-          let from = 50 + rnd(24)
-          x = s[Self.TEAR + from * 2] * 100
-          y = s[Self.TEAR + from * 2 + 1] * 100
-          tilt = 120 + rnd(200)
-          bend = y < 7000 ? 1 : -1
-        }
-        let twig = i >= Self.STEM
-        s[Self.TEAR + i * 2] = div(x, 100)
-        s[Self.TEAR + i * 2 + 1] = div(y, 100)
-        if (i % 9 == 0 && !twig) { bend = rnd(9) - 4; }
-        if (!twig) {
-          if (y < 2200) { bend = 4; }
-          if (y > 11800) { bend = -4; }
-          tilt = clamp(tilt + bend * 9 + rnd(21) - 10, 20, 420)
-          // 곧게 뻗어도 종이 안에서 끝나는 간격입니다.
-          x += div(lean(Self.COS, tilt) * 10, 64)
-          y += div(lean(Self.SIN, tilt) * 10, 64)
-        } else {
-          tilt = clamp(tilt + rnd(61) - 30, 40, 400)
-          x = clamp(x + div(lean(Self.SIN, tilt), 5), 600, 19400)
-          y = clamp(y + bend * div(lean(Self.COS, tilt), 5), 600, 13400)
-        }
-      }
-      for i in stride(from: 0, to: Self.WORDS, by: 1) {
-        // 글자는 찢어진 선 바로 위아래에 번갈아 있습니다.
-        let at = Self.TEAR + (9 + i * 15) * 2
-        s[Self.WORD + i * 3] = s[at]
-        s[Self.WORD + i * 3 + 1] = clamp(s[at + 1] + (i % 2 == 0 ? -1 : 1) * (11 + rnd(3)), 7, 133)
-      }
-      for p in stride(from: 0, to: 2, by: 1) {
-        s[Self.TX + p] = s[Self.TEAR] * 100
-        s[Self.TY + p] = s[Self.TEAR + 1] * 100
-        s[Self.TAPE + p] = Self.TAPES
-        s[Self.STUCK + p] = 999
-      }
-    }
-    func posterStick(_ p: Int) {
-      let n = s[Self.STRIPS + p]
-      if (n >= Self.MARKS) { return; }
-      let x = div(s[Self.TX + p], 100)
-      let y = div(s[Self.TY + p], 100)
-      s[Self.STRIP + p * Self.MARKS + n] = x + y * 256
-      s[Self.STRIPS + p] = n + 1
-      s[Self.STUCK + p] = 0
-      for i in stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
-        if ((s[Self.COVER + i] & (p + 1)) == 0 && near(x - s[Self.TEAR + i * 2], y - s[Self.TEAR + i * 2 + 1], 3)) { s[Self.COVER + i] = s[Self.COVER + i] | (p + 1); s[Self.MENDED + p] += 1; }
-      }
-      for i in stride(from: 0, to: Self.WORDS, by: 1) {
-        let w = Self.WORD + i * 3
-        if ((s[w + 2] & (p + 1)) == 0 && abs(x - s[w]) < 7 && abs(y - s[w + 1]) < 7) { s[w + 2] = s[w + 2] | (p + 1); s[Self.HIDDEN + p] += 1; }
-      }
-    }
-    func posterStep() {
-      for p in stride(from: 0, to: 2, by: 1) {
-        let stick = held(p, Self.SPACE) && s[Self.TAPE + p] > 0
-        // 붙일 때는 천천히, 들고 옮길 때는 빨리. 방향을 바꾸면 조금 미끄러집니다.
-        var speed = stick ? 72 : 170
-        let dx = on(held(p, Self.RIGHT)) - on(held(p, Self.LEFT))
-        let dy = on(held(p, Self.DOWN)) - on(held(p, Self.UP))
-        if (dx != 0 && dy != 0) { speed = div(speed * 7, 10); }
-        s[Self.TVX + p] += div((dx * speed - s[Self.TVX + p]) * 3, 10)
-        s[Self.TVY + p] += div((dy * speed - s[Self.TVY + p]) * 3, 10)
-        if (dx == 0 && abs(s[Self.TVX + p]) < 4) { s[Self.TVX + p] = 0; }
-        if (dy == 0 && abs(s[Self.TVY + p]) < 4) { s[Self.TVY + p] = 0; }
-        s[Self.TX + p] = clamp(s[Self.TX + p] + s[Self.TVX + p], 300, 19700)
-        s[Self.TY + p] = clamp(s[Self.TY + p] + s[Self.TVY + p], 300, 13700)
-        if (stick) {
-          let gone = isqrt(s[Self.TVX + p] * s[Self.TVX + p] + s[Self.TVY + p] * s[Self.TVY + p])
-          s[Self.TAPE + p] = max(0, s[Self.TAPE + p] - gone)
-          s[Self.STUCK + p] += gone
-          if (s[Self.STUCK + p] >= 150) { posterStick(p); }
-        } else {
-          s[Self.STUCK + p] = 999
-        }
-        // 0.1점 단위: 고친 만큼에서 가린 글자마다 5점을 빼고, 거의 다 고쳤으면 아낀 테이프를 조금 더합니다.
-        s[p] = max(0, div(s[Self.MENDED + p] * 1000, Self.STEM + Self.TWIG) - s[Self.HIDDEN + p] * 50 + (s[Self.MENDED + p] > 120 ? div(s[Self.TAPE + p], 600) : 0))
-      }
-      if (s[Self.TAPE] == 0 && s[Self.TAPE + 1] == 0) { finish(s[0], s[1], false); }
-    }
-
-    // ---- 15 펫 출석 체크 ------------------------------------------------------------------------------------------
-    static let FIRST: Int = 8// 차례마다 처음 인원
-    static let CLASS: Int = 12
-    static let RIGHTS: Int = 16// 차례마다 정답
-    static let COUNTED: Int = 20
-    static let USED: Int = 22// 답을 내는 데 걸린 틱의 합
-    static let WALK: Int = 24// 4차례 × 14마리 × [나오는 틱, 방향 1/-1, 목도리]
-    static let WALKERS: Int = 14
-    static let ROLL: Int = 600
-    static let ASK: Int = 400// 여기서부터 답할 시간
-    static let CALL: Int = 520
-    static let ROLLS: Int = 4
-
-    @discardableResult func rollCrowd(_ turn: Int) -> Int { return 8 + turn * 2; }
-    /** 문에서 화면 끝까지 걷는 틱. */
-    @discardableResult func rollPace(_ turn: Int) -> Int { return 84 - turn * 8; }
-    func rollStart() {
-      for r in stride(from: 0, to: Self.ROLLS, by: 1) {
-        s[Self.FIRST + r] = 3 + rnd(5)
-        s[Self.CLASS + r] = rnd(3)
-        var inside = s[Self.FIRST + r]
-        let gap = div(Self.ASK - 60 - rollPace(r), rollCrowd(r))
-        for i in stride(from: 0, to: Self.WALKERS, by: 1) {
-          let o = Self.WALK + (r * Self.WALKERS + i) * 3
-          let mine = rnd(100) < 60
-          s[o] = i < rollCrowd(r) ? 50 + i * gap + rnd(div(gap, 2)) : 9999
-          s[o + 1] = rnd(2) == 0 || inside < 2 ? 1 : -1
-          s[o + 2] = mine ? s[Self.CLASS + r] : (s[Self.CLASS + r] + 1 + rnd(2)) % 3
-          if (mine && i < rollCrowd(r)) { inside += s[o + 1]; }
-        }
-        s[Self.RIGHTS + r] = inside
-      }
-    }
-    func rollStep() {
-      let turn = div(tick, Self.ROLL)
-      if (tick % Self.ROLL != Self.CALL) { return; }
-      for p in stride(from: 0, to: 2, by: 1) {
-        let v = max(0, sealValue[turn * 2 + p] - 1)
-        s[Self.COUNTED + p] = v % 64
-        s[Self.USED + p] += min(Self.CALL - Self.ASK, div(v, 64))
-        s[p] += abs(s[Self.COUNTED + p] - s[Self.RIGHTS + turn])
-      }
-    }
-    /** 오차가 같으면 답을 빨리 낸 쪽이 이깁니다. */
-    @discardableResult func rollRank(_ p: Int) -> Int { return s[p] * 1024 + s[Self.USED + p]; }
-
-    // ---- 16 지우개 따먹기 -----------------------------------------------------------------------------------------
-    static let RUBS: Int = 3
-    static let EX: Int = 8// 사람 2 × 지우개 3
-    static let EY: Int = 14
-    static let EDX: Int = 20
-    static let EDY: Int = 26
-    static let EOUT: Int = 32// 떨어진 뒤 지난 틱, 책상 위에 있으면 0
-    static let EPICK: Int = 38// 고른 지우개
-    static let EAIM: Int = 40// 방향(도). 오른쪽이 0이고 시계 방향으로 늡니다
-    static let ETURN: Int = 42
-    static let ECLOCK: Int = 43// 이번 차례에 남은 틱
-    static let EMOVE: Int = 44// 튕긴 뒤 지난 틱, 겨누는 중이면 0
-    static let ECHARGE: Int = 45// 힘을 모은 틱
-    static let EHOLD: Int = 46// 좌우 키를 누르고 있는 틱
-    static let EHIT: Int = 48// 마지막으로 부딪힌 자리(x, y)와 틱
-    static let ELAY: Int = 51
-    static let FLICK: Int = 240// 한 차례
-    static let DESKL: Int = 4000
-    static let DESKR: Int = 28000
-    static let DESKT: Int = 3700
-    static let DESKB: Int = 17100
-    static let RUBBER: Int = 800// 반지름
-    static let MUG: Int = 1000
-    static let GRIP: Int = 28// 한 틱에 줄어드는 빠르기
-    static let SNAP: Int = 6// 힘 1마다 더하는 빠르기
-    static let MUGX: [Int] = [160, 0, 160, 160, 56, 264, 0, 0]// 책상 넷 × 컵 둘
-    static let MUGY: [Int] = [104, 0, 58, 150, 104, 104, 0, 0]
-
-    func rubberStart() {
-      s[Self.ETURN] = rnd(2)
-      s[Self.ECLOCK] = Self.FLICK
-      s[Self.EPICK] = 1
-      s[Self.EPICK + 1] = 1
-      s[Self.EAIM + 1] = 180
-      s[Self.ELAY] = rnd(4)
-      // 두 사람의 지우개를 번갈아 둥글게 섞어 놓습니다. 편을 갈라 놓으면 먼저 튕긴 쪽이 되받아칠 자리를 내주어 불리합니다.
-      for i in stride(from: 0, to: Self.RUBS, by: 1) {
-        let x = (i == 1 ? 9000 : 19500) + rnd(13) * 100 - 600
-        let y = 6600 + i * 3800 + rnd(13) * 100 - 600
-        for p in stride(from: 0, to: 2, by: 1) {
-          s[Self.EX + p * Self.RUBS + i] = p == 0 ? x : Self.W * 100 - x
-          s[Self.EY + p * Self.RUBS + i] = y
-        }
-      }
-    }
-    /** 방향의 가로·세로(1000이 1). 좌우로 뒤집어도 값이 정확히 같습니다. */
-    @discardableResult func sideways(_ deg: Int) -> Int {
-      let q = div((deg + 45) % 360, 90)
-      let r = (deg + 45) % 90 - 45
-      let k = 22 + div(abs(r), 3)
-      let rest = abs(r) % 3
-      let c = Self.COS[k] + div((Self.COS[k + 1] - Self.COS[k]) * rest, 3)
-      let n = (r < 0 ? -1 : 1) * (Self.SIN[k] + div((Self.SIN[k + 1] - Self.SIN[k]) * rest, 3))
-      return q == 0 ? c : q == 1 ? -n : q == 2 ? -c : n
-    }
-    @discardableResult func downward(_ deg: Int) -> Int { return sideways((deg + 270) % 360); }
-    /** 힘은 0에서 100까지 찼다가 다시 줄어듭니다. */
-    @discardableResult func gauge(_ charge: Int) -> Int { let c = charge % 50; return (c <= 25 ? c : 50 - c) * 4; }
-    func rubberStep() {
-      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) { s[Self.EOUT + k] += on(s[Self.EOUT + k] > 0); }
-      for p in stride(from: 0, to: 2, by: 1) { rubberAim(p); }
-      if (s[Self.EMOVE] > 0) { rubberSlide(); return; }
-      let now = s[Self.ETURN]
-      s[Self.ECLOCK] -= 1
-      if (s[Self.ECHARGE] > 0) {
-        if (held(now, Self.SPACE) && s[Self.ECLOCK] > 0) { s[Self.ECHARGE] += 1; } else {
-          let k = now * Self.RUBS + s[Self.EPICK + now]
-          let v = 250 + gauge(s[Self.ECHARGE]) * Self.SNAP
-          s[Self.EDX + k] = div(v * sideways(s[Self.EAIM + now]), 1000)
-          s[Self.EDY + k] = div(v * downward(s[Self.EAIM + now]), 1000)
-          s[Self.ECHARGE] = 0
-          s[Self.EMOVE] = 1
-        }
-      } else if (pressed(now, Self.SPACE)) { s[Self.ECHARGE] = 1; } else if (s[Self.ECLOCK] <= 0) { rubberNext(); }
-    }
-    /** 고르고 겨누기는 상대 차례에도 됩니다. 힘을 모으는 동안에는 그대로 멈춥니다. */
-    func rubberAim(_ p: Int) {
-      let mine = p * Self.RUBS
-      if (s[Self.EOUT + mine + s[Self.EPICK + p]] > 0) {
-        for i in stride(from: 0, to: Self.RUBS, by: 1) {
-          if (s[Self.EOUT + mine + s[Self.EPICK + p]] > 0) { s[Self.EPICK + p] = i; }
-        }
-      }
-      if (s[Self.ETURN] == p && s[Self.ECHARGE] > 0) { return; }
-      if (pressed(p, Self.UP)) { rubberPick(p, -1); }
-      if (pressed(p, Self.DOWN)) { rubberPick(p, 1); }
-      let way = on(held(p, Self.RIGHT)) - on(held(p, Self.LEFT))
-      s[Self.EHOLD + p] = way == 0 ? 0 : s[Self.EHOLD + p] + 1
-      let h = s[Self.EHOLD + p]
-      s[Self.EAIM + p] = (s[Self.EAIM + p] + way * (h == 1 ? 1 : h < 8 ? 0 : h < 18 ? 2 : 4) + 360) % 360
-    }
-    /** 화면에서 바로 위(-1)나 아래(1)에 있는 내 지우개. 끝이면 반대쪽 끝으로 갑니다. */
-    func rubberPick(_ p: Int, _ way: Int) {
-      let mine = Self.EY + p * Self.RUBS
-      let now = s[mine + s[Self.EPICK + p]]
-      var best = s[Self.EPICK + p]
-      var far = 99999
-      for i in stride(from: 0, to: Self.RUBS, by: 1) {
-        var gap = (s[mine + i] - now) * way
-        if (gap <= 0) { gap += 40000; }
-        if (s[Self.EOUT + p * Self.RUBS + i] == 0 && i != s[Self.EPICK + p] && gap < far) { best = i; far = gap; }
-      }
-      s[Self.EPICK + p] = best
-    }
-    func rubberNext() {
-      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) { s[Self.EDX + k] = 0; s[Self.EDY + k] = 0; }
-      s[Self.EMOVE] = 0
-      s[Self.ETURN] = 1 - s[Self.ETURN]
-      s[Self.ECLOCK] = Self.FLICK
-    }
-    func rubberHit(_ x: Int, _ y: Int) {
-      s[Self.EHIT] = x
-      s[Self.EHIT + 1] = y
-      s[Self.EHIT + 2] = tick
-    }
-    func rubberSlide() {
-      s[Self.EMOVE] += 1
-      for half in stride(from: 0, to: 2, by: 1) {
-        for k in stride(from: 0, to: Self.RUBS * 2, by: 1) {
-          if (s[Self.EOUT + k] < 14) { s[Self.EX + k] += div(s[Self.EDX + k], 2); s[Self.EY + k] += div(s[Self.EDY + k], 2); }
-        }
-        for a in stride(from: 0, to: Self.RUBS * 2, by: 1) {
-          for b in stride(from: a + 1, to: Self.RUBS * 2, by: 1) {
-            if (s[Self.EOUT + a] == 0 && s[Self.EOUT + b] == 0) { rubberBump(a, b); }
-          }
-          if (s[Self.EOUT + a] == 0) { rubberMug(a); }
-        }
-      }
-      var moving = false
-      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) {
-        let v = isqrt(s[Self.EDX + k] * s[Self.EDX + k] + s[Self.EDY + k] * s[Self.EDY + k])
-        if (v <= Self.GRIP) { s[Self.EDX + k] = 0; s[Self.EDY + k] = 0; } else {
-          s[Self.EDX + k] -= div(s[Self.EDX + k] * Self.GRIP, v)
-          s[Self.EDY + k] -= div(s[Self.EDY + k] * Self.GRIP, v)
-          moving = moving || s[Self.EOUT + k] < 14
-        }
-        if (s[Self.EOUT + k] == 0 && (s[Self.EX + k] < Self.DESKL || s[Self.EX + k] > Self.DESKR || s[Self.EY + k] < Self.DESKT || s[Self.EY + k] > Self.DESKB)) {
-          s[Self.EOUT + k] = 1
-          s[k < Self.RUBS ? 1 : 0] += 1
-          moving = true
-        }
-      }
-      if (s[0] == Self.RUBS || s[1] == Self.RUBS) { finish(s[0], s[1], false); } else if (!moving) { rubberNext(); }
-    }
-    /** 두 지우개가 부딪히면 마주 보는 방향의 빠르기를 거의 다 주고받습니다. */
-    func rubberBump(_ a: Int, _ b: Int) {
-      let dx = s[Self.EX + b] - s[Self.EX + a]
-      let dy = s[Self.EY + b] - s[Self.EY + a]
-      if (abs(dx) >= Self.RUBBER * 2 || abs(dy) >= Self.RUBBER * 2) { return; }
-      let far = max(1, isqrt(dx * dx + dy * dy))
-      if (far >= Self.RUBBER * 2) { return; }
-      let push = div((s[Self.EDX + a] - s[Self.EDX + b]) * dx + (s[Self.EDY + a] - s[Self.EDY + b]) * dy, far)
-      if (push > 0) {
-        let jx = div(div(push * 90, 100) * dx, far)
-        let jy = div(div(push * 90, 100) * dy, far)
-        s[Self.EDX + a] -= jx
-        s[Self.EDY + a] -= jy
-        s[Self.EDX + b] += jx
-        s[Self.EDY + b] += jy
-        rubberHit(s[Self.EX + a] + div(dx, 2), s[Self.EY + a] + div(dy, 2))
-      }
-      let over = div(Self.RUBBER * 2 - far + 1, 2)
-      s[Self.EX + a] -= div(dx * over, far)
-      s[Self.EY + a] -= div(dy * over, far)
-      s[Self.EX + b] += div(dx * over, far)
-      s[Self.EY + b] += div(dy * over, far)
-    }
-    func rubberMug(_ k: Int) {
-      for i in stride(from: 0, to: 2, by: 1) {
-        let mx = Self.MUGX[s[Self.ELAY] * 2 + i] * 100
-        let dx = s[Self.EX + k] - mx
-        let dy = s[Self.EY + k] - Self.MUGY[s[Self.ELAY] * 2 + i] * 100
-        if (mx > 0 && abs(dx) < Self.RUBBER + Self.MUG && abs(dy) < Self.RUBBER + Self.MUG) {
-          let far = max(1, isqrt(dx * dx + dy * dy))
-          if (far < Self.RUBBER + Self.MUG) {
-            let push = div(s[Self.EDX + k] * dx + s[Self.EDY + k] * dy, far)
-            if (push < 0) {
-              s[Self.EDX + k] -= div(div(push * 18, 10) * dx, far)
-              s[Self.EDY + k] -= div(div(push * 18, 10) * dy, far)
-              rubberHit(s[Self.EX + k] - div(dx * Self.RUBBER, far), s[Self.EY + k] - div(dy * Self.RUBBER, far))
-            }
-            s[Self.EX + k] += div(dx * (Self.RUBBER + Self.MUG - far), far)
-            s[Self.EY + k] += div(dy * (Self.RUBBER + Self.MUG - far), far)
-          }
-        }
-      }
-    }
-
-    // ---- 17 책장 정리 ---------------------------------------------------------------------------------------------
+    // ---- 9 책장 정리 ----------------------------------------------------------------------------------------------
     static let BKKIND: Int = 8// 떨어지는 묶음의 종류
     static let BKTURN: Int = 10
     static let BKX: Int = 12
@@ -1718,7 +1113,7 @@ final class DuelGame {
     static let SHELFH: Int = 20
     static let BOOKS: [Int] = [0, 1, 1, 1, 2, 1, 3, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1, 1, 2, 1, 1, 0, 2, 0, 0, 1, 1, 1, 0, 0, 1, 0, 1, 1, 2, 1, 0, 0, 0, 1, 1, 1, 2, 1, 2, 0, 0, 1, 1, 1, 2, 1]// 일곱 묶음 × 네 칸의 (x, y)
     static let BOOKSIZE: [Int] = [4, 2, 3, 3, 3, 3, 3]
-    static let BKPACE: [Int] = [20, 15, 11, 8, 5, 3]// 20초마다 빨라짐
+    static let BKPACE: [Int] = [25, 19, 14, 10, 7, 4]// 20초마다 빨라짐
     static let GIFT: [Int] = [0, 1, 2, 4, 6]// 한 번에 꽂은 줄 → 상대에게 가는 줄
     static let NUDGEX: [Int] = [0, -1, 1, 0, -2, 2]
     static let NUDGEY: [Int] = [0, 0, 0, -1, 0, 0]
@@ -1892,6 +1287,582 @@ final class DuelGame {
       }
     }
 
+    // ---- 10 몰래 만화책 -------------------------------------------------------------------------------------------
+    static let TMODE: Int = 8// 0 칠판에 쓰는 중, 1 분필을 멈춤, 2 돌아봄
+    static let TLEFT: Int = 9
+    static let TFAKE: Int = 10
+    static let CAUGHT: Int = 12
+    static let RUN: Int = 14// 이어서 읽은 틱
+    static let PAGES: Int = 60// 한 쪽
+    static let LOST: Int = 240
+
+    func comicStart() { s[Self.TLEFT] = 75; }
+    /** 이어 읽을수록 빨리 넘깁니다: 1~4배. */
+    @discardableResult func comicSpeed(_ p: Int) -> Int { return 1 + min(3, div(s[Self.RUN + p], 36)); }
+    func comicTeacher() {
+      s[Self.TLEFT] -= 1
+      if (s[Self.TLEFT] > 0) { return; }
+      if (s[Self.TMODE] == 0) {
+        // 진짜와 속임수의 시작은 똑같습니다. 멈추는 시간은 0.9초쯤에서 갈수록 짧아져 끝에는 0.2~0.5초입니다.
+        s[Self.TMODE] = 1
+        s[Self.TFAKE] = on(tick > 200 && rnd(100) < 32)
+        s[Self.TLEFT] = max(6, 27 - div(tick, 75)) + rnd(10)
+      } else if (s[Self.TMODE] == 1 && s[Self.TFAKE] == 0) {
+        s[Self.TMODE] = 2
+        s[Self.TLEFT] = 24 + rnd(34)
+      } else {
+        s[Self.TMODE] = 0
+        // 가끔 돌아서자마자 다시 봅니다.
+        s[Self.TLEFT] = tick > 300 && rnd(100) < 30 ? 12 + rnd(10) : 45 + rnd(75)
+      }
+    }
+    func comicStep() {
+      comicTeacher()
+      for p in stride(from: 0, to: 2, by: 1) {
+        s[Self.CAUGHT + p] = max(0, s[Self.CAUGHT + p] - 1)
+        if (held(p, Self.SPACE) && s[Self.CAUGHT + p] == 0) {
+          if (s[Self.TMODE] == 2) {
+            s[p] = max(0, s[p] - Self.LOST)
+            s[Self.CAUGHT + p] = 50
+            s[Self.RUN + p] = 0
+          } else {
+            s[p] += comicSpeed(p)
+            s[Self.RUN + p] += 1
+          }
+        } else {
+          s[Self.RUN + p] = 0
+        }
+      }
+    }
+
+    // ---- 11 청소 당번 ---------------------------------------------------------------------------------------------
+    // 펫 두 마리를 세 곳에 몰래 보냅니다(한곳에 둘 다 보내도 됩니다). 더 많이 보낸 쪽이 그곳의 먼지를 다 치우고, 비긴 곳의 먼지는 다음 차례에 쌓입니다.
+    static let DUST: Int = 8// 세 곳의 먼지
+    static let PUT: Int = 12// 사람 × 곳에 보낸 펫 수
+    static let TOOK: Int = 18// 그곳을 차지한 사람 1/2, 3 비김, 0 아직
+    static let WENT: Int = 21// 사람 × 펫이 간 곳
+    static let CREW: Int = 2
+    static let SEND: Int = 240
+    static let SWEEP: Int = 28// 한 곳씩 차례로 결과가 나오는 틱
+    static let SHIFT: Int = 375
+    static let SHIFTS: Int = 6
+
+    func cleanDust(_ turn: Int) {
+      // 가장 큰 곳도 나머지 둘을 합친 것보다 작습니다. 그래야 한곳에 둘 다 보내는 배치가 늘 이기지 않습니다.
+      // 비긴 곳의 먼지는 세 곳에 고루 날려 다음 차례에 얹힙니다.
+      var left = 0
+      for i in stride(from: 0, to: 3, by: 1) { left += s[Self.TOOK + i] == 3 ? s[Self.DUST + i] : 0; }
+      let least = 3 + rnd(3) + div(turn, 2) + div(left + 2, 3)
+      let first = rnd(3)
+      let way = rnd(2) + 1
+      for i in stride(from: 0, to: 3, by: 1) { s[Self.DUST + (first + i * way) % 3] = least + div(i * 3, 2); }
+    }
+    func cleanStart() { cleanDust(0); }
+    func cleanStep() {
+      let turn = div(tick, Self.SHIFT)
+      let at = tick % Self.SHIFT
+      if (at == 0 && turn > 0) {
+        cleanDust(turn)
+        for i in stride(from: 0, to: 3, by: 1) { s[Self.TOOK + i] = 0; }
+      }
+      if (at == Self.SEND) {
+        for i in stride(from: 0, to: 6, by: 1) { s[Self.PUT + i] = 0; }
+        for p in stride(from: 0, to: 2, by: 1) {
+          let v = max(0, sealValue[turn * 2 + p] - 1)
+          s[Self.WENT + p * 2] = v % 3
+          s[Self.WENT + p * 2 + 1] = div(v, 3) % 3
+          for k in stride(from: 0, to: Self.CREW, by: 1) { s[Self.PUT + p * 3 + s[Self.WENT + p * 2 + k]] += 1; }
+        }
+      }
+      // 결과는 위에서부터 한 곳씩 나옵니다.
+      for i in stride(from: 0, to: 3, by: 1) {
+        if (at == Self.SEND + Self.SWEEP * (i + 1)) {
+          let more = s[Self.PUT + i] - s[Self.PUT + 3 + i]
+          s[Self.TOOK + i] = more > 0 ? 1 : more < 0 ? 2 : 3
+          if (more != 0) { s[more > 0 ? 0 : 1] += s[Self.DUST + i]; }
+        }
+      }
+    }
+
+    // ---- 12 기억력 대결 -------------------------------------------------------------------------------------------
+    static let SPOT: Int = 8// 문구 8개가 놓인 칸 (0~11)
+    static let ANSWER: Int = 16
+    static let HANDED: Int = 18// 제출한 틱 + 1, 아직이면 0
+    static let DUE: Int = 20// 답을 여는 틱
+    static let THINGS: Int = 8
+    static let SPOTS: Int = 12
+    static let VIEW: Int = 240
+    static let PLACE: Int = 1200
+    static let SHOWN: Int = 110
+
+    func memoryStart() {
+      var used = zeros(Self.SPOTS)
+      for i in stride(from: 0, to: Self.THINGS, by: 1) {
+        var k = rnd(Self.SPOTS)
+        while (used[k] != 0) { k = (k + 1) % Self.SPOTS; }
+        used[k] = 1
+        s[Self.SPOT + i] = k
+      }
+      s[Self.DUE] = Self.VIEW + Self.PLACE
+    }
+    /** 다 놓았다고 냈습니다. 둘 다 내면 기다리지 않고 답을 엽니다. */
+    func memoryHand(_ p: Int) {
+      if (tick < Self.VIEW || s[Self.HANDED + p] > 0 || tick >= s[Self.DUE]) { return; }
+      s[Self.HANDED + p] = tick + 1
+      if (s[Self.HANDED + 1 - p] > 0) { s[Self.DUE] = min(s[Self.DUE], tick + 15); }
+    }
+    /** 답은 문구마다 칸 + 1(안 놓았으면 0)을 13진수로 묶은 수입니다. */
+    @discardableResult func memoryRight(_ answer: Int) -> Int {
+      var right = 0
+      var rest = answer
+      for i in stride(from: 0, to: Self.THINGS, by: 1) {
+        if (rest % 13 == s[Self.SPOT + i] + 1) { right += 1; }
+        rest = div(rest, 13)
+      }
+      return right
+    }
+    /** 맞힌 수가 같으면 먼저 낸 쪽이 이깁니다. */
+    @discardableResult func memoryRank(_ p: Int) -> Int { return s[p] * 4096 + (s[Self.HANDED + p] > 0 ? 4000 - s[Self.HANDED + p] : 0); }
+    func memoryStep() {
+      if (tick == s[Self.DUE]) {
+        for p in stride(from: 0, to: 2, by: 1) {
+          s[Self.ANSWER + p] = sealValue[p] - 1
+          s[p] = memoryRight(s[Self.ANSWER + p])
+        }
+      }
+      if (tick == s[Self.DUE] + Self.SHOWN) { finish(memoryRank(0), memoryRank(1), false); }
+    }
+
+    // ---- 13 종이비행기 착륙 ---------------------------------------------------------------------------------------
+    static let WIND: Int = 8
+    static let AIM: Int = 13// 차례마다 표적의 기준 위치
+    static let AX: Int = 18
+    static let AY: Int = 20
+    static let ADX: Int = 22
+    static let ADY: Int = 24
+    static let FLY: Int = 26// 0 대기, 1 나는 중, 2 내림
+    static let OFF: Int = 28
+    static let SENT: Int = 30// 이번 차례의 각도와 힘 (공개 뒤)
+    static let SILL: Int = 15600
+    static let TOSS: Int = 11700// 던지는 높이
+    static let THROW: Int = 270
+    static let JUDGE: Int = 382
+    static let FLIGHTS: Int = 408
+    static let THROWS: Int = 5
+    static let BULL: Int = 500// 이 안이면 명중
+    static let SWAY: [Int] = [0, 12, 22, 30, 36]
+
+    func planeStart() {
+      for i in stride(from: 0, to: Self.THROWS, by: 1) {
+        let w = 1 + rnd(2 + i)
+        s[Self.WIND + i] = rnd(2) == 0 ? w : -min(w, 4)
+        s[Self.AIM + i] = 165 + rnd(s[Self.WIND + i] < -2 ? 45 : 85)
+      }
+    }
+    /** 표적은 첫 차례에는 가만히 있고, 갈수록 크게 오갑니다. */
+    @discardableResult func planeTarget(_ at: Int) -> Int {
+      let turn = min(Self.THROWS - 1, div(at, Self.FLIGHTS))
+      let phase = at % Self.FLIGHTS % 120
+      let swing = phase < 60 ? phase - 30 : 90 - phase
+      return s[Self.AIM + turn] * 100 + div(swing * Self.SWAY[turn] * 100, 30)
+    }
+    @discardableResult func planeRight(_ aim: Int) -> Int { return div(div(aim, 128) * 7 * lean(Self.COS, 220 + div(aim % 128 * 10, 3)), 1000); }
+    @discardableResult func planeUp(_ aim: Int) -> Int { return div(div(aim, 128) * -7 * lean(Self.SIN, 220 + div(aim % 128 * 10, 3)), 1000); }
+    func planeStep() {
+      let turn = div(tick, Self.FLIGHTS)
+      let at = tick % Self.FLIGHTS
+      if (at == 0) {
+        for p in stride(from: 0, to: 2, by: 1) { s[Self.FLY + p] = 0; s[Self.OFF + p] = 0; s[Self.AX + p] = 2600; s[Self.AY + p] = Self.TOSS; s[Self.SENT + p] = 0; }
+      }
+      if (at == Self.THROW) {
+        for p in stride(from: 0, to: 2, by: 1) {
+          let v = sealValue[turn * 2 + p] - 1
+          s[Self.FLY + p] = 1
+          s[Self.SENT + p] = v
+          s[Self.ADX + p] = planeRight(v)
+          s[Self.ADY + p] = planeUp(v)
+        }
+      }
+      for p in stride(from: 0, to: 2, by: 1) {
+        if (s[Self.FLY + p] == 1) {
+          s[Self.ADX + p] += s[Self.WIND + turn]
+          s[Self.ADY + p] += 14
+          s[Self.AX + p] += s[Self.ADX + p]
+          s[Self.AY + p] += s[Self.ADY + p]
+          if (s[Self.AY + p] >= Self.SILL) {
+            s[Self.AY + p] = Self.SILL
+            s[Self.FLY + p] = 2
+            s[Self.OFF + p] = abs(s[Self.AX + p] - planeTarget(tick))
+          }
+        }
+      }
+      if (at == Self.JUDGE) {
+        // 가까운 쪽이 1점, 한가운데에 꽂으면 누구든 1점 더.
+        if (s[Self.OFF] < s[Self.OFF + 1]) { s[0] += 1; }
+        if (s[Self.OFF + 1] < s[Self.OFF]) { s[1] += 1; }
+        for p in stride(from: 0, to: 2, by: 1) { s[p] += on(s[Self.OFF + p] <= Self.BULL); }
+      }
+    }
+
+    // ---- 14 포스터 수선 -------------------------------------------------------------------------------------------
+    // 찢어진 선은 2칸 간격의 점들입니다: 큰 줄기 STEM개, 갈라진 가지 TWIG개. 테이프 롤을 방향키로 끌고 다니며 붙입니다.
+    static let TX: Int = 8// 1/100칸
+    static let TY: Int = 10
+    static let TVX: Int = 12
+    static let TVY: Int = 14
+    static let TAPE: Int = 16
+    static let STRIPS: Int = 18// 붙인 자국의 수
+    static let MENDED: Int = 20
+    static let HIDDEN: Int = 22
+    static let STUCK: Int = 24// 마지막 자국 뒤로 움직인 거리
+    static let TEAR: Int = 32// 점마다 x, y
+    static let COVER: Int = 392// 점마다 덮은 사람 비트
+    static let WORD: Int = 572// 글자 8개의 x, y, 가린 사람 비트
+    static let STRIP: Int = 600// 사람마다 자국 320개 (x + y × 256)
+    static let STEM: Int = 120
+    static let TWIG: Int = 34
+    static let WORDS: Int = 8
+    static let TAPES: Int = 37000
+    static let MARKS: Int = 320
+
+    func posterStart() {
+      var x = 900
+      var y = 5000 + rnd(4000)
+      var tilt = 220
+      var bend = 0
+      for i in stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
+        if (i == Self.STEM) {
+          // 가지는 큰 줄기 가운데에서 넓은 쪽으로 갈라집니다.
+          let from = 50 + rnd(24)
+          x = s[Self.TEAR + from * 2] * 100
+          y = s[Self.TEAR + from * 2 + 1] * 100
+          tilt = 120 + rnd(200)
+          bend = y < 7000 ? 1 : -1
+        }
+        let twig = i >= Self.STEM
+        s[Self.TEAR + i * 2] = div(x, 100)
+        s[Self.TEAR + i * 2 + 1] = div(y, 100)
+        if (i % 9 == 0 && !twig) { bend = rnd(9) - 4; }
+        if (!twig) {
+          if (y < 2200) { bend = 4; }
+          if (y > 11800) { bend = -4; }
+          tilt = clamp(tilt + bend * 9 + rnd(21) - 10, 20, 420)
+          // 곧게 뻗어도 종이 안에서 끝나는 간격입니다.
+          x += div(lean(Self.COS, tilt) * 10, 64)
+          y += div(lean(Self.SIN, tilt) * 10, 64)
+        } else {
+          tilt = clamp(tilt + rnd(61) - 30, 40, 400)
+          x = clamp(x + div(lean(Self.SIN, tilt), 5), 600, 19400)
+          y = clamp(y + bend * div(lean(Self.COS, tilt), 5), 600, 13400)
+        }
+      }
+      for i in stride(from: 0, to: Self.WORDS, by: 1) {
+        // 글자는 찢어진 선 바로 위아래에 번갈아 있습니다.
+        let at = Self.TEAR + (9 + i * 15) * 2
+        s[Self.WORD + i * 3] = s[at]
+        s[Self.WORD + i * 3 + 1] = clamp(s[at + 1] + (i % 2 == 0 ? -1 : 1) * (11 + rnd(3)), 7, 133)
+      }
+      for p in stride(from: 0, to: 2, by: 1) {
+        s[Self.TX + p] = s[Self.TEAR] * 100
+        s[Self.TY + p] = s[Self.TEAR + 1] * 100
+        s[Self.TAPE + p] = Self.TAPES
+        s[Self.STUCK + p] = 999
+      }
+    }
+    func posterStick(_ p: Int) {
+      let n = s[Self.STRIPS + p]
+      if (n >= Self.MARKS) { return; }
+      let x = div(s[Self.TX + p], 100)
+      let y = div(s[Self.TY + p], 100)
+      s[Self.STRIP + p * Self.MARKS + n] = x + y * 256
+      s[Self.STRIPS + p] = n + 1
+      s[Self.STUCK + p] = 0
+      for i in stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
+        if ((s[Self.COVER + i] & (p + 1)) == 0 && near(x - s[Self.TEAR + i * 2], y - s[Self.TEAR + i * 2 + 1], 3)) { s[Self.COVER + i] = s[Self.COVER + i] | (p + 1); s[Self.MENDED + p] += 1; }
+      }
+      for i in stride(from: 0, to: Self.WORDS, by: 1) {
+        let w = Self.WORD + i * 3
+        if ((s[w + 2] & (p + 1)) == 0 && abs(x - s[w]) < 7 && abs(y - s[w + 1]) < 7) { s[w + 2] = s[w + 2] | (p + 1); s[Self.HIDDEN + p] += 1; }
+      }
+    }
+    func posterStep() {
+      for p in stride(from: 0, to: 2, by: 1) {
+        let stick = held(p, Self.SPACE) && s[Self.TAPE + p] > 0
+        // 붙일 때는 천천히, 들고 옮길 때는 빨리. 방향을 바꾸면 조금 미끄러집니다.
+        var speed = stick ? 72 : 170
+        let dx = on(held(p, Self.RIGHT)) - on(held(p, Self.LEFT))
+        let dy = on(held(p, Self.DOWN)) - on(held(p, Self.UP))
+        if (dx != 0 && dy != 0) { speed = div(speed * 7, 10); }
+        s[Self.TVX + p] += div((dx * speed - s[Self.TVX + p]) * 3, 10)
+        s[Self.TVY + p] += div((dy * speed - s[Self.TVY + p]) * 3, 10)
+        if (dx == 0 && abs(s[Self.TVX + p]) < 4) { s[Self.TVX + p] = 0; }
+        if (dy == 0 && abs(s[Self.TVY + p]) < 4) { s[Self.TVY + p] = 0; }
+        s[Self.TX + p] = clamp(s[Self.TX + p] + s[Self.TVX + p], 300, 19700)
+        s[Self.TY + p] = clamp(s[Self.TY + p] + s[Self.TVY + p], 300, 13700)
+        if (stick) {
+          let gone = isqrt(s[Self.TVX + p] * s[Self.TVX + p] + s[Self.TVY + p] * s[Self.TVY + p])
+          s[Self.TAPE + p] = max(0, s[Self.TAPE + p] - gone)
+          s[Self.STUCK + p] += gone
+          if (s[Self.STUCK + p] >= 150) { posterStick(p); }
+        } else {
+          s[Self.STUCK + p] = 999
+        }
+        // 0.1점 단위: 고친 만큼에서 가린 글자마다 5점을 빼고, 거의 다 고쳤으면 아낀 테이프를 조금 더합니다.
+        s[p] = max(0, div(s[Self.MENDED + p] * 1000, Self.STEM + Self.TWIG) - s[Self.HIDDEN + p] * 50 + (s[Self.MENDED + p] > 120 ? div(s[Self.TAPE + p], 600) : 0))
+      }
+      if (s[Self.TAPE] == 0 && s[Self.TAPE + 1] == 0) { finish(s[0], s[1], false); }
+    }
+
+    // ---- 15 펫 세기 -----------------------------------------------------------------------------------------------
+    // 많은 펫이 돌아다니는 가운데 정해 준 목도리를 한 펫만 셉니다. 딱 맞히면 2점, 하나 차이면 1점입니다.
+    static let CLASS: Int = 8// 차례마다 찾을 목도리
+    static let RIGHTS: Int = 12// 차례마다 정답
+    static let COUNTED: Int = 16
+    static let USED: Int = 18// 답을 내는 데 걸린 틱의 합
+    static let CROWD: Int = 20// 30마리 × [x, y, 가로 빠르기, 세로 빠르기, 목도리]
+    static let FLOCK: Int = 30
+    static let ROLL: Int = 510
+    static let CALL: Int = 390// 13초 동안 세고 고칩니다
+    static let ROLLS: Int = 4
+
+    @discardableResult func rollCrowd(_ turn: Int) -> Int { return 18 + turn * 4; }
+    func rollStart() {
+      for r in stride(from: 0, to: Self.ROLLS, by: 1) {
+        s[Self.CLASS + r] = r > 0 && rnd(3) > 0 ? (s[Self.CLASS + r - 1] + 1 + rnd(2)) % 3 : rnd(3)
+        s[Self.RIGHTS + r] = 4 + r + rnd(4)
+      }
+      rollGather(0)
+    }
+    /** 이번 차례의 펫들을 흩어 놓습니다. 앞의 몇 마리가 찾을 목도리를 했습니다. */
+    func rollGather(_ turn: Int) {
+      for i in stride(from: 0, to: rollCrowd(turn), by: 1) {
+        let o = Self.CROWD + i * 5
+        s[o] = 2200 + rnd(277) * 100
+        s[o + 1] = 9100 + rnd(82) * 100
+        s[o + 2] = (rnd(2) == 0 ? 1 : -1) * (50 + turn * 22 + rnd(50))
+        s[o + 3] = (rnd(2) == 0 ? 1 : -1) * (15 + turn * 6 + rnd(35))
+        s[o + 4] = i < s[Self.RIGHTS + turn] ? s[Self.CLASS + turn] : (s[Self.CLASS + turn] + 1 + rnd(2)) % 3
+      }
+    }
+    func rollStep() {
+      let turn = div(tick, Self.ROLL)
+      let at = tick % Self.ROLL
+      if (turn >= Self.ROLLS) { return; }
+      if (at == 0 && turn > 0) { rollGather(turn); }
+      if (at < Self.CALL) {
+        for i in stride(from: 0, to: rollCrowd(turn), by: 1) {
+          let o = Self.CROWD + i * 5
+          // 가끔 마음을 바꿔 되돌아갑니다.
+          if ((tick + i * 7) % 60 == 0 && rnd(3) == 0) { s[o + 2] = -s[o + 2]; }
+          s[o] += s[o + 2]
+          s[o + 1] += s[o + 3]
+          if (s[o] < 2000) { s[o + 2] = abs(s[o + 2]); }
+          if (s[o] > 30000) { s[o + 2] = -abs(s[o + 2]); }
+          if (s[o + 1] < 9000) { s[o + 3] = abs(s[o + 3]); }
+          if (s[o + 1] > 17400) { s[o + 3] = -abs(s[o + 3]); }
+        }
+      }
+      if (at == Self.CALL) {
+        for p in stride(from: 0, to: 2, by: 1) {
+          let v = max(0, sealValue[turn * 2 + p] - 1)
+          s[Self.COUNTED + p] = v % 64
+          s[Self.USED + p] += min(Self.CALL, div(v, 64))
+          let off = abs(s[Self.COUNTED + p] - s[Self.RIGHTS + turn])
+          s[p] += off == 0 ? 2 : off == 1 ? 1 : 0
+        }
+      }
+    }
+    /** 점수가 같으면 답을 빨리 낸 쪽이 이깁니다. */
+    @discardableResult func rollRank(_ p: Int) -> Int { return s[p] * 4096 + 4000 - s[Self.USED + p]; }
+
+    // ---- 16 지우개 따먹기 -----------------------------------------------------------------------------------------
+    static let RUBS: Int = 3
+    static let EX: Int = 8// 사람 2 × 지우개 3
+    static let EY: Int = 14
+    static let EDX: Int = 20
+    static let EDY: Int = 26
+    static let EOUT: Int = 32// 떨어진 뒤 지난 틱, 책상 위에 있으면 0
+    static let EPICK: Int = 38// 고른 지우개
+    static let EAIM: Int = 40// 방향(도). 오른쪽이 0이고 시계 방향으로 늡니다
+    static let ETURN: Int = 42
+    static let ECLOCK: Int = 43// 이번 차례에 남은 틱
+    static let EMOVE: Int = 44// 튕긴 뒤 지난 틱, 겨누는 중이면 0
+    static let ECHARGE: Int = 45// 힘을 모은 틱
+    static let EHOLD: Int = 46// 좌우 키를 누르고 있는 틱
+    static let EHIT: Int = 48// 마지막으로 부딪힌 자리(x, y)와 틱
+    static let ELAY: Int = 51
+    static let FLICK: Int = 300// 한 차례
+    static let DESKL: Int = 4000
+    static let DESKR: Int = 28000
+    static let DESKT: Int = 3700
+    static let DESKB: Int = 17100
+    static let RUBBER: Int = 800// 반지름
+    static let MUG: Int = 1000
+    static let GRIP: Int = 28// 한 틱에 줄어드는 빠르기
+    static let SNAP: Int = 6// 힘 1마다 더하는 빠르기
+    static let MUGX: [Int] = [160, 0, 160, 160, 56, 264, 0, 0]// 책상 넷 × 컵 둘
+    static let MUGY: [Int] = [104, 0, 58, 150, 104, 104, 0, 0]
+
+    func rubberStart() {
+      s[Self.ETURN] = rnd(2)
+      s[Self.ECLOCK] = Self.FLICK
+      s[Self.EPICK] = 1
+      s[Self.EPICK + 1] = 1
+      s[Self.EAIM + 1] = 180
+      s[Self.ELAY] = rnd(4)
+      // 두 사람의 지우개를 번갈아 둥글게 섞어 놓습니다. 편을 갈라 놓으면 먼저 튕긴 쪽이 되받아칠 자리를 내주어 불리합니다.
+      for i in stride(from: 0, to: Self.RUBS, by: 1) {
+        let x = (i == 1 ? 9000 : 19500) + rnd(13) * 100 - 600
+        let y = 6600 + i * 3800 + rnd(13) * 100 - 600
+        for p in stride(from: 0, to: 2, by: 1) {
+          s[Self.EX + p * Self.RUBS + i] = p == 0 ? x : Self.W * 100 - x
+          s[Self.EY + p * Self.RUBS + i] = y
+        }
+      }
+    }
+    /** 방향의 가로·세로(1000이 1). 좌우로 뒤집어도 값이 정확히 같습니다. */
+    @discardableResult func sideways(_ deg: Int) -> Int {
+      let q = div((deg + 45) % 360, 90)
+      let r = (deg + 45) % 90 - 45
+      let k = 22 + div(abs(r), 3)
+      let rest = abs(r) % 3
+      let c = Self.COS[k] + div((Self.COS[k + 1] - Self.COS[k]) * rest, 3)
+      let n = (r < 0 ? -1 : 1) * (Self.SIN[k] + div((Self.SIN[k + 1] - Self.SIN[k]) * rest, 3))
+      return q == 0 ? c : q == 1 ? -n : q == 2 ? -c : n
+    }
+    @discardableResult func downward(_ deg: Int) -> Int { return sideways((deg + 270) % 360); }
+    /** 힘은 0에서 100까지 찼다가 다시 줄어듭니다. */
+    @discardableResult func gauge(_ charge: Int) -> Int { let c = charge % 80; return div((c <= 40 ? c : 80 - c) * 5, 2); }
+    func rubberStep() {
+      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) { s[Self.EOUT + k] += on(s[Self.EOUT + k] > 0); }
+      for p in stride(from: 0, to: 2, by: 1) { rubberAim(p); }
+      if (s[Self.EMOVE] > 0) { rubberSlide(); return; }
+      let now = s[Self.ETURN]
+      s[Self.ECLOCK] -= 1
+      if (s[Self.ECHARGE] > 0) {
+        if (held(now, Self.SPACE) && s[Self.ECLOCK] > 0) { s[Self.ECHARGE] += 1; } else {
+          let k = now * Self.RUBS + s[Self.EPICK + now]
+          let v = 250 + gauge(s[Self.ECHARGE]) * Self.SNAP
+          s[Self.EDX + k] = div(v * sideways(s[Self.EAIM + now]), 1000)
+          s[Self.EDY + k] = div(v * downward(s[Self.EAIM + now]), 1000)
+          s[Self.ECHARGE] = 0
+          s[Self.EMOVE] = 1
+        }
+      } else if (pressed(now, Self.SPACE)) { s[Self.ECHARGE] = 1; } else if (s[Self.ECLOCK] <= 0) { rubberNext(); }
+    }
+    /** 고르고 겨누기는 상대 차례에도 됩니다. 힘을 모으는 동안에는 그대로 멈춥니다. */
+    func rubberAim(_ p: Int) {
+      let mine = p * Self.RUBS
+      if (s[Self.EOUT + mine + s[Self.EPICK + p]] > 0) {
+        for i in stride(from: 0, to: Self.RUBS, by: 1) {
+          if (s[Self.EOUT + mine + s[Self.EPICK + p]] > 0) { s[Self.EPICK + p] = i; }
+        }
+      }
+      if (s[Self.ETURN] == p && s[Self.ECHARGE] > 0) { return; }
+      if (pressed(p, Self.UP)) { rubberPick(p, -1); }
+      if (pressed(p, Self.DOWN)) { rubberPick(p, 1); }
+      let way = on(held(p, Self.RIGHT)) - on(held(p, Self.LEFT))
+      s[Self.EHOLD + p] = way == 0 ? 0 : s[Self.EHOLD + p] + 1
+      let h = s[Self.EHOLD + p]
+      s[Self.EAIM + p] = (s[Self.EAIM + p] + way * (h == 1 ? 1 : h < 8 ? 0 : h < 18 ? 2 : 4) + 360) % 360
+    }
+    /** 화면에서 바로 위(-1)나 아래(1)에 있는 내 지우개. 끝이면 반대쪽 끝으로 갑니다. */
+    func rubberPick(_ p: Int, _ way: Int) {
+      let mine = Self.EY + p * Self.RUBS
+      let now = s[mine + s[Self.EPICK + p]]
+      var best = s[Self.EPICK + p]
+      var far = 99999
+      for i in stride(from: 0, to: Self.RUBS, by: 1) {
+        var gap = (s[mine + i] - now) * way
+        if (gap <= 0) { gap += 40000; }
+        if (s[Self.EOUT + p * Self.RUBS + i] == 0 && i != s[Self.EPICK + p] && gap < far) { best = i; far = gap; }
+      }
+      s[Self.EPICK + p] = best
+    }
+    func rubberNext() {
+      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) { s[Self.EDX + k] = 0; s[Self.EDY + k] = 0; }
+      s[Self.EMOVE] = 0
+      s[Self.ETURN] = 1 - s[Self.ETURN]
+      s[Self.ECLOCK] = Self.FLICK
+    }
+    func rubberHit(_ x: Int, _ y: Int) {
+      s[Self.EHIT] = x
+      s[Self.EHIT + 1] = y
+      s[Self.EHIT + 2] = tick
+    }
+    func rubberSlide() {
+      s[Self.EMOVE] += 1
+      for half in stride(from: 0, to: 2, by: 1) {
+        for k in stride(from: 0, to: Self.RUBS * 2, by: 1) {
+          if (s[Self.EOUT + k] < 14) { s[Self.EX + k] += div(s[Self.EDX + k], 2); s[Self.EY + k] += div(s[Self.EDY + k], 2); }
+        }
+        for a in stride(from: 0, to: Self.RUBS * 2, by: 1) {
+          for b in stride(from: a + 1, to: Self.RUBS * 2, by: 1) {
+            if (s[Self.EOUT + a] == 0 && s[Self.EOUT + b] == 0) { rubberBump(a, b); }
+          }
+          if (s[Self.EOUT + a] == 0) { rubberMug(a); }
+        }
+      }
+      var moving = false
+      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) {
+        let v = isqrt(s[Self.EDX + k] * s[Self.EDX + k] + s[Self.EDY + k] * s[Self.EDY + k])
+        if (v <= Self.GRIP) { s[Self.EDX + k] = 0; s[Self.EDY + k] = 0; } else {
+          s[Self.EDX + k] -= div(s[Self.EDX + k] * Self.GRIP, v)
+          s[Self.EDY + k] -= div(s[Self.EDY + k] * Self.GRIP, v)
+          moving = moving || s[Self.EOUT + k] < 14
+        }
+        if (s[Self.EOUT + k] == 0 && (s[Self.EX + k] < Self.DESKL || s[Self.EX + k] > Self.DESKR || s[Self.EY + k] < Self.DESKT || s[Self.EY + k] > Self.DESKB)) {
+          s[Self.EOUT + k] = 1
+          s[k < Self.RUBS ? 1 : 0] += 1
+          moving = true
+        }
+      }
+      if (s[0] == Self.RUBS || s[1] == Self.RUBS) { finish(s[0], s[1], false); } else if (!moving) { rubberNext(); }
+    }
+    /** 두 지우개가 부딪히면 마주 보는 방향의 빠르기를 거의 다 주고받습니다. */
+    func rubberBump(_ a: Int, _ b: Int) {
+      let dx = s[Self.EX + b] - s[Self.EX + a]
+      let dy = s[Self.EY + b] - s[Self.EY + a]
+      if (abs(dx) >= Self.RUBBER * 2 || abs(dy) >= Self.RUBBER * 2) { return; }
+      let far = max(1, isqrt(dx * dx + dy * dy))
+      if (far >= Self.RUBBER * 2) { return; }
+      let push = div((s[Self.EDX + a] - s[Self.EDX + b]) * dx + (s[Self.EDY + a] - s[Self.EDY + b]) * dy, far)
+      if (push > 0) {
+        let jx = div(div(push * 90, 100) * dx, far)
+        let jy = div(div(push * 90, 100) * dy, far)
+        s[Self.EDX + a] -= jx
+        s[Self.EDY + a] -= jy
+        s[Self.EDX + b] += jx
+        s[Self.EDY + b] += jy
+        rubberHit(s[Self.EX + a] + div(dx, 2), s[Self.EY + a] + div(dy, 2))
+      }
+      let over = div(Self.RUBBER * 2 - far + 1, 2)
+      s[Self.EX + a] -= div(dx * over, far)
+      s[Self.EY + a] -= div(dy * over, far)
+      s[Self.EX + b] += div(dx * over, far)
+      s[Self.EY + b] += div(dy * over, far)
+    }
+    func rubberMug(_ k: Int) {
+      for i in stride(from: 0, to: 2, by: 1) {
+        let mx = Self.MUGX[s[Self.ELAY] * 2 + i] * 100
+        let dx = s[Self.EX + k] - mx
+        let dy = s[Self.EY + k] - Self.MUGY[s[Self.ELAY] * 2 + i] * 100
+        if (mx > 0 && abs(dx) < Self.RUBBER + Self.MUG && abs(dy) < Self.RUBBER + Self.MUG) {
+          let far = max(1, isqrt(dx * dx + dy * dy))
+          if (far < Self.RUBBER + Self.MUG) {
+            let push = div(s[Self.EDX + k] * dx + s[Self.EDY + k] * dy, far)
+            if (push < 0) {
+              s[Self.EDX + k] -= div(div(push * 18, 10) * dx, far)
+              s[Self.EDY + k] -= div(div(push * 18, 10) * dy, far)
+              rubberHit(s[Self.EX + k] - div(dx * Self.RUBBER, far), s[Self.EY + k] - div(dy * Self.RUBBER, far))
+            }
+            s[Self.EX + k] += div(dx * (Self.RUBBER + Self.MUG - far), far)
+            s[Self.EY + k] += div(dy * (Self.RUBBER + Self.MUG - far), far)
+          }
+        }
+      }
+    }
+
     // ---- 이 기기의 조작 -------------------------------------------------------------------------------------------
     // 모두 키보드로 합니다. 보낼 입력은 outValue에 쌓입니다. outTurn이 0보다 크면 비공개 선택(차례 + 1)입니다.
     var outCount: Int = 0
@@ -1901,8 +1872,7 @@ final class DuelGame {
     var myTick: Int = 0
 
     static let UMASK: Int = 0
-    static let UPICK: Int = 1// 죄수의 딜레마에서 고른 것
-    static let ULANE: Int = 2// 청소할 구역
+    static let ULANE: Int = 2// 청소 당번에서 고른 펫
     static let UCOUNT: Int = 3
     static let UHAND: Int = 4// 들고 있는 문구 + 1
     static let UCURSOR: Int = 5// 기억력: 0~11 칸, 12~19 필통, 20 제출
@@ -1913,7 +1883,7 @@ final class DuelGame {
     static let UPOWER: Int = 13
     static let UBACK: Int = 14// 필통에서 돌아갈 칸
     static let UPLACE: Int = 16// 문구를 놓은 칸 + 1
-    static let UPUT: Int = 24// 구역마다 보낼 펫
+    static let UPUT: Int = 24// 펫마다 보낼 곳
     static let SUBMIT: Int = 20
 
     func uiStart() {
@@ -1926,17 +1896,13 @@ final class DuelGame {
       u[Self.UANGLE] = 45
       u[Self.UPOWER] = 65
       u[Self.UHAND] = 1
-      for i in stride(from: 0, to: 3, by: 1) { u[Self.UPUT + i] = 2; }
+      u[Self.UPUT + 1] = 1
     }
     func emit(_ value: Int, _ turn: Int) {
       if (outCount < 64) { outValue[outCount] = value; outTurn[outCount] = turn; outCount += 1; }
     }
-    /** 방향키와 스페이스는 1·2·4·8·16, 숫자 1·2·3은 101·102·103입니다. */
+    /** 방향키와 스페이스는 1·2·4·8·16입니다. */
     func uiKey(_ code: Int, _ down: Bool) {
-      if (code > 100) {
-        if (down && game == 9 && code < 103) { u[Self.UPICK] = code - 100; }
-        return
-      }
       var key = code
       if (me == 1 && (Self.MIRROR[game] == 1 || game == 0)) { key = code == Self.LEFT ? Self.RIGHT : code == Self.RIGHT ? Self.LEFT : code; }
       let mask = down ? u[Self.UMASK] | key : u[Self.UMASK] & (31 - key)
@@ -1944,25 +1910,24 @@ final class DuelGame {
       u[Self.UMASK] = mask
       if (Self.OPENLY[game] == 1) { emit(mask, 0); } else if (down && key == Self.SPACE) { uiPress(); } else if (down) { uiMove(key); }
     }
-    /** 방향키를 누르고 있으면 0.3초 뒤부터 되풀이하고, 오래 누를수록 빨라집니다. */
+    /** 방향키를 누르고 있으면 0.3초 뒤부터 되풀이하고, 오래 누를수록 빨라집니다. 펫 세기는 한 마리씩 맞추기 쉽게 느립니다. */
     func uiRepeat() {
       for k in stride(from: 0, to: 4, by: 1) {
         let key = 1 << k
         if ((u[Self.UMASK] & key) != 0) {
           u[Self.UHELD + k] += 1
-          if (u[Self.UHELD + k] > 8 && (u[Self.UHELD + k] > 30 || u[Self.UHELD + k] % 3 == 0)) { uiMove(key); }
+          if (u[Self.UHELD + k] > 8 && (game == 15 ? u[Self.UHELD + k] % 6 == 0 : u[Self.UHELD + k] > 30 || u[Self.UHELD + k] % 3 == 0)) { uiMove(key); }
         } else {
           u[Self.UHELD + k] = 0
         }
       }
     }
     func uiMove(_ key: Int) {
-      if (game == 9 && (key == Self.LEFT || key == Self.RIGHT)) { u[Self.UPICK] = key == Self.LEFT ? 1 : 2; }
-      if (game == 11) {
-        if (key == Self.UP) { u[Self.ULANE] = max(0, u[Self.ULANE] - 1); }
-        if (key == Self.DOWN) { u[Self.ULANE] = min(2, u[Self.ULANE] + 1); }
-        if (key == Self.LEFT) { u[Self.UPUT + u[Self.ULANE]] = max(0, u[Self.UPUT + u[Self.ULANE]] - 1); }
-        if (key == Self.RIGHT && u[Self.UPUT] + u[Self.UPUT + 1] + u[Self.UPUT + 2] < Self.CREW) { u[Self.UPUT + u[Self.ULANE]] += 1; }
+      if (game == 11 && myTick % Self.SHIFT < Self.SEND) {
+        if (key == Self.LEFT) { u[Self.ULANE] = 0; }
+        if (key == Self.RIGHT) { u[Self.ULANE] = 1; }
+        if (key == Self.UP) { u[Self.UPUT + u[Self.ULANE]] = max(0, u[Self.UPUT + u[Self.ULANE]] - 1); }
+        if (key == Self.DOWN) { u[Self.UPUT + u[Self.ULANE]] = min(2, u[Self.UPUT + u[Self.ULANE]] + 1); }
       }
       if (game == 12) { memoryMove(key); }
       if (game == 13) {
@@ -1971,14 +1936,14 @@ final class DuelGame {
         if (key == Self.RIGHT) { u[Self.UPOWER] = min(100, u[Self.UPOWER] + 1); }
         if (key == Self.LEFT) { u[Self.UPOWER] = max(30, u[Self.UPOWER] - 1); }
       }
-      if (game == 15 && u[Self.USENT] == 0) {
+      if (game == 15 && u[Self.USENT] == 0 && myTick % Self.ROLL < Self.CALL) {
         if (key == Self.UP) { u[Self.UCOUNT] = min(30, u[Self.UCOUNT] + 1); }
         if (key == Self.DOWN) { u[Self.UCOUNT] = max(0, u[Self.UCOUNT] - 1); }
       }
     }
     func uiPress() {
       if (game == 12) { memoryPress(); }
-      if (game == 15 && u[Self.USENT] == 0 && myTick % Self.ROLL >= Self.ASK && myTick % Self.ROLL < Self.CALL) { u[Self.USENT] = 1; u[Self.UUSED] = myTick % Self.ROLL - Self.ASK; }
+      if (game == 15 && u[Self.USENT] == 0 && u[Self.UCOUNT] > 0 && myTick % Self.ROLL < Self.CALL) { u[Self.USENT] = 1; u[Self.UUSED] = max(0, myTick) % Self.ROLL; }
     }
     func memoryMove(_ key: Int) {
       if (myTick < Self.VIEW || u[Self.USENT] > 0) { return; }
@@ -2040,22 +2005,20 @@ final class DuelGame {
       myTick = now
       for i in stride(from: max(before, now - 6), to: now, by: 1) { uiRepeat(); }
       if (game == 15 && now < duration) {
-        if (before < 0 || div(before, Self.ROLL) != div(now, Self.ROLL)) { u[Self.UCOUNT] = s[Self.FIRST + div(now, Self.ROLL)]; }
+        if (before < 0 || div(before, Self.ROLL) != div(now, Self.ROLL)) { u[Self.UCOUNT] = 0; }
       }
       var due = sealTick(sealedTurns)
       while (due >= 0 && now >= due) {
         emit(uiAnswer(), sealedTurns + 1)
         sealedTurns += 1
-        u[Self.UPICK] = 0
         if (game == 15) { u[Self.USENT] = 0; }
         due = sealTick(sealedTurns)
       }
     }
     @discardableResult func uiAnswer() -> Int {
-      if (game == 9) { return u[Self.UPICK]; }
-      if (game == 11) { return u[Self.UPUT] + u[Self.UPUT + 1] * 7 + u[Self.UPUT + 2] * 49; }
+      if (game == 11) { return u[Self.UPUT] + u[Self.UPUT + 1] * 3; }
       if (game == 13) { return u[Self.UANGLE] + u[Self.UPOWER] * 128; }
-      if (game == 15) { return u[Self.UCOUNT] + (u[Self.USENT] > 0 ? u[Self.UUSED] : Self.CALL - Self.ASK) * 64; }
+      if (game == 15) { return u[Self.UCOUNT] + (u[Self.USENT] > 0 ? u[Self.UUSED] : Self.CALL) * 64; }
       if (game == 12) {
         var answer = 0
         for i in stride(from: 0, to: Self.THINGS, by: 1) { answer = answer * 13 + u[Self.UPLACE + Self.THINGS - 1 - i]; }
@@ -2069,7 +2032,6 @@ final class DuelGame {
       sealedTurns = turns
       outCount = 0
       u[Self.UMASK] = 0
-      if (game == 15 && now < duration) { u[Self.UCOUNT] = s[Self.FIRST + div(max(0, now), Self.ROLL)]; }
       if (Self.OPENLY[game] == 1) { emit(0, 0); }
     }
 
@@ -2091,14 +2053,9 @@ final class DuelGame {
       return next
     }
     @discardableResult func botSeal(_ turn: Int) -> Int {
-      if (game == 9) { return 1 + botRnd(2); }
-      if (game == 11) {
-        let a = botRnd(Self.CREW + 1)
-        let b = botRnd(Self.CREW + 1 - a)
-        return a + b * 7 + (Self.CREW - a - b) * 49
-      }
+      if (game == 11) { return botRnd(9); }
       if (game == 13) { return 35 + botRnd(20) + (60 + botRnd(30)) * 128; }
-      if (game == 15) { return max(0, s[Self.RIGHTS + turn] + botRnd(5) - 2) + botRnd(Self.CALL - Self.ASK) * 64; }
+      if (game == 15) { return max(0, s[Self.RIGHTS + turn] + botRnd(3) - 1) + (150 + botRnd(Self.CALL - 150)) * 64; }
       var answer = 0
       for i in stride(from: 0, to: Self.THINGS, by: 1) { answer = answer * 13 + (botRnd(2) == 0 ? s[Self.SPOT + Self.THINGS - 1 - i] + 1 : 0); }
       return answer
@@ -2205,11 +2162,18 @@ final class DuelGame {
     }
 
     // ---- 그림 도구 ------------------------------------------------------------------------------------------------
-    // 320 × 180 칸의 색 배열(px)에 직접 그립니다. 글자는 text*에 모아 두고 플랫폼이 그 위에 씁니다.
+    // 320 × 224 칸의 색 배열(px)에 직접 그립니다. 위 180줄이 경기장이고 아래 44줄은 조작법을 적는 안내판입니다. 글자는 text*에 모아 두고 플랫폼이 그 위에 씁니다.
+    static let DEEP: Int = 224
     var px: [Int] = []
+    /** 여기부터 아래에는 그리지 않습니다. 안내판을 그릴 때만 맨 아래까지 엽니다. */
+    var floorY: Int = 180
     /** 지금 틱에서 다음 틱까지 온 만큼(%). 화면은 1초에 60번, 규칙은 30번 돕니다. */
     var part: Int = 100
-    /** 두 사람의 책상 펫: 사람 2 × 자세 5(앉기·걷기·걷기·기쁨·엎드림) × 12줄 × 17칸, 빈칸은 -1. */
+    /** 두 사람의 책상 펫: 사람 2 × 자세 5(앉기·걷기·걷기·기쁨·엎드림) × 19줄 × 21칸, 빈칸은 -1. 펫은 17×12이고 모자가 나올 자리를 위로 7줄, 양옆으로 2칸 둡니다. */
+    static let PETW: Int = 21
+    static let PETH: Int = 19
+    static let PETDX: Int = 2
+    static let PETDY: Int = 7
     var petPx: [Int] = []
     var names: [String] = []
     var textCount: Int = 0
@@ -2248,8 +2212,6 @@ final class DuelGame {
     static let TEACHBACK: [Int] = [18, 26, -1, -1, -1, -1, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, -1, -1, -1, -1, -1, -1, -1, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, -1, -1, -1, -1, -1, 5978666, 5978666, 5978666, 5978666, 5978666, 8016448, 8016448, 8016448, 8016448, 5978666, 5978666, 5978666, 5978666, 5978666, -1, -1, -1, -1, 5978666, 5978666, 5978666, 5978666, 8016448, 8016448, 8016448, 8016448, 8016448, 8016448, 5978666, 5978666, 5978666, 5978666, -1, -1, -1, -1, 5978666, 5978666, 5978666, 5978666, 8016448, 8016448, 8016448, 8016448, 8016448, 8016448, 5978666, 5978666, 5978666, 5978666, -1, -1, -1, -1, 5978666, 5978666, 5978666, 5978666, 5978666, 8016448, 8016448, 8016448, 8016448, 5978666, 5978666, 5978666, 5978666, 5978666, -1, -1, -1, -1, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, -1, -1, -1, -1, 16307120, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 16307120, -1, -1, -1, -1, 16307120, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 16307120, -1, -1, -1, -1, 16307120, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 16307120, -1, -1, -1, -1, -1, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, -1, -1, -1, -1, -1, -1, 16307120, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 16307120, -1, -1, -1, -1, -1, -1, -1, 16307120, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 5978666, 16307120, -1, -1, -1, -1, -1, -1, -1, -1, -1, 16307120, 16307120, 16307120, 16307120, 16307120, 16307120, 16307120, 16307120, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 16307120, 16307120, 16307120, 16307120, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, -1, -1, -1, -1, -1, -1, -1, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, -1, -1, -1, -1, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, -1, -1, -1, -1, 5991344, 5991344, 4609167, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 4609167, 5991344, 5991344, -1, -1, -1, -1, 5991344, 5991344, 4609167, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 4609167, 5991344, 5991344, -1, -1, -1, -1, 5991344, 5991344, 4609167, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 4609167, 5991344, 5991344, -1, -1, -1, -1, 5991344, 5991344, 4609167, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 4609167, 5991344, 5991344, -1, -1, -1, -1, 16307120, 16307120, 4609167, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 5991344, 4609167, 16307120, 16307120, -1, -1, -1, -1, -1, -1, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, -1, -1, -1, -1, -1, -1, -1, -1, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, -1, -1, -1, -1, -1, -1, -1, -1, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, 4609167, -1, -1, -1, -1]
     static let FISHART: [Int] = [16, 9, -1, -1, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 4863014, 16033456, 16033456, 16033456, 16033456, 4882357, 4882357, 4863014, 4863014, -1, -1, 4863014, 4863014, -1, 4863014, 16033456, 16033456, 16033456, 16033456, 16033456, 4882357, 4882357, 4882357, 4882357, 4882357, 4863014, 4863014, 4882357, 4863014, 4863014, 16033456, 16776693, 4863014, 16033456, 16033456, 16033456, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4863014, 4863014, 16033456, 4863014, 4863014, 16033456, 16033456, 16033456, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4863014, 4863014, 16033456, 16033456, 16033456, 16033456, 16033456, 16033456, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4882357, 4863014, -1, 4863014, 16033456, 16033456, 16033456, 16033456, 16033456, 4882357, 4882357, 4882357, 4882357, 4882357, 4863014, 4863014, 4882357, 4863014, -1, -1, 4863014, 4863014, 16033456, 16033456, 16033456, 16033456, 4882357, 4882357, 4863014, 4863014, -1, -1, 4863014, 4863014, -1, -1, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, -1]
     static let TACKART: [Int] = [9, 9, -1, -1, -1, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, 4863014, 14242639, 14242639, 14242639, 4863014, -1, -1, -1, -1, 4863014, 14242639, 16776693, 14242639, 4863014, -1, -1, -1, -1, 4863014, 14242639, 14242639, 14242639, 4863014, -1, -1, -1, 4863014, 14242639, 14242639, 14242639, 14242639, 14242639, 4863014, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, 13620182, -1, -1, -1, -1, -1, -1, -1, -1, 13620182, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, -1, -1, -1, -1]
-    static let HUSHART: [Int] = [11, 11, -1, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, -1, -1, 4863014, 4863014, 16765773, 16765773, 16765773, 16765773, 16765773, 4863014, 4863014, -1, -1, 4863014, 16765773, 16765773, 16765773, 16765773, 16765773, 16765773, 16765773, 4863014, -1, 4863014, 16765773, 16765773, 4863014, 16765773, 16765773, 16765773, 4863014, 16765773, 16765773, 4863014, 4863014, 16765773, 16765773, 4863014, 16765773, 16765773, 16765773, 4863014, 16765773, 16765773, 4863014, 4863014, 16765773, 16765773, 16765773, 16765773, 16765773, 16765773, 16765773, 16765773, 16765773, 4863014, 4863014, 16765773, 4863014, 16776693, 4863014, 16776693, 4863014, 16776693, 4863014, 16765773, 4863014, 4863014, 16765773, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 16765773, 4863014, -1, 4863014, 16765773, 16765773, 16765773, 16765773, 16765773, 16765773, 16765773, 4863014, -1, -1, 4863014, 4863014, 16765773, 16765773, 16765773, 16765773, 16765773, 4863014, 4863014, -1, -1, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, -1]
-    static let TELLART: [Int] = [11, 9, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, 4863014, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 4863014, 4863014, 16776693, 14242639, 14242639, 14242639, 14242639, 14242639, 14242639, 14242639, 16776693, 4863014, 4863014, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 4863014, 4863014, 16776693, 14242639, 14242639, 14242639, 14242639, 14242639, 16776693, 16776693, 16776693, 4863014, 4863014, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 4863014, -1, 4863014, 4863014, 4863014, 16776693, 16776693, 4863014, 4863014, 4863014, 4863014, -1, -1, -1, -1, 4863014, 16776693, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 4863014, -1, -1, -1, -1, -1, -1]
     static let PLANEART: [Int] = [13, 8, 4863014, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 16776693, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 16776693, 16776693, 16776693, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, -1, 4863014, 16776693, 16776693, 16776693, 16776693, 16776693, 16776693, 4863014, 4863014, 4863014, -1, -1, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, 4863014, 13620182, 13620182, 13620182, 13620182, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, 4863014, 13620182, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, -1]
     static let ERASERART: [Int] = [10, 5, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, 4863014, 16033456, 16033456, 16033456, 16033456, 4882357, 4882357, 4882357, 4882357, 4863014, 4863014, 16033456, 16033456, 16033456, 16033456, 4882357, 4882357, 4882357, 4882357, 4863014, 4863014, 16033456, 16033456, 16033456, 16033456, 4882357, 4882357, 4882357, 4882357, 4863014, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1]
     static let PENCILART: [Int] = [12, 12, -1, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 16033456, 16033456, 4863014, -1, -1, -1, -1, -1, -1, -1, 4863014, 13620182, 16033456, 4863014, -1, -1, -1, -1, -1, -1, -1, 4863014, 16765773, 13620182, 4863014, -1, -1, -1, -1, -1, -1, -1, 4863014, 16765773, 16765773, 4863014, -1, -1, -1, -1, -1, -1, -1, 4863014, 16765773, 16765773, 4863014, -1, -1, -1, -1, -1, -1, -1, 4863014, 16765773, 16765773, 4863014, -1, -1, -1, -1, -1, -1, -1, 4863014, 16765773, 16765773, 4863014, -1, -1, -1, -1, -1, -1, -1, 4863014, 16776693, 16765773, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 16776693, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
@@ -2261,7 +2223,8 @@ final class DuelGame {
     static let STAPLERART: [Int] = [12, 12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, -1, 4863014, 4863014, 4863014, 10124480, 10124480, 4863014, -1, -1, -1, 4863014, 4863014, 4863014, 10124480, 10124480, 10124480, 10124480, 10124480, 4863014, -1, -1, 4863014, 10124480, 10124480, 10124480, 10124480, 10124480, 10124480, 10124480, 4863014, -1, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, -1, -1, 4863014, 13620182, 13620182, 13620182, 13620182, 4863014, -1, -1, -1, -1, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, 4863014, 8225929, 8225929, 8225929, 8225929, 8225929, 8225929, 8225929, 8225929, 4863014, -1, -1, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, 4863014, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
 
     func clear(_ c: Int) {
-      if (px.count == 0) { px = zeros(Self.W * Self.H); }
+      if (px.count == 0) { px = zeros(Self.W * Self.DEEP); }
+      floorY = Self.H
       rect(0, 0, Self.W, Self.H, c)
       textCount = 0
       if (textX.count == 0) {
@@ -2277,7 +2240,7 @@ final class DuelGame {
       let x0 = max(0, x)
       let x1 = min(Self.W, x + w)
       let y0 = max(0, y)
-      let y1 = min(Self.H, y + h)
+      let y1 = min(floorY, y + h)
       var j = y0
       while (j < y1) {
         var i = x0 + j * Self.W
@@ -2301,12 +2264,12 @@ final class DuelGame {
     }
     /** 펫의 가운데 아래를 (x, y)에 놓습니다. frame: 0 앉기, 1·2 걷기, 3 기쁨, 4 엎드림. 걷는 그림은 원래 왼쪽을 봅니다. */
     func pet(_ p: Int, _ frame: Int, _ x: Int, _ y: Int, _ scale: Int, _ right: Bool) {
-      if (petPx.count < 2040) { rect(x - 6 * scale, y - 9 * scale, 12 * scale, 9 * scale, p == me ? Self.GOLD : Self.BLUE); return; }
-      let from = (p * 5 + frame) * 204
-      for j in stride(from: 0, to: 12, by: 1) {
-        for i in stride(from: 0, to: 17, by: 1) {
-          let c = petPx[from + j * 17 + (right ? 16 - i : i)]
-          if (c >= 0) { rect(x + (i - 8) * scale, y + (j - 12) * scale, scale, scale, c); }
+      if (petPx.count < Self.PETW * Self.PETH * 10) { rect(x - 6 * scale, y - 9 * scale, 12 * scale, 9 * scale, p == me ? Self.GOLD : Self.BLUE); return; }
+      let from = (p * 5 + frame) * Self.PETW * Self.PETH
+      for j in stride(from: 0, to: Self.PETH, by: 1) {
+        for i in stride(from: 0, to: Self.PETW, by: 1) {
+          let c = petPx[from + j * Self.PETW + (right ? Self.PETW - 1 - i : i)]
+          if (c >= 0) { rect(x + (i - 10) * scale, y + (j - Self.PETH) * scale, scale, scale, c); }
         }
       }
     }
@@ -2349,6 +2312,8 @@ final class DuelGame {
     // ---- 한 장면 --------------------------------------------------------------------------------------------------
     func draw(_ now: Int) {
       clear(Self.PAPER)
+      // 점수판을 먼저 그려야 맨 위로 올라간 펫의 머리와 모자가 가려지지 않습니다. 책갈피는 판이 점수판 밑으로 사라지므로 나중에 그립니다.
+      if (game != 6) { hudBar(now); }
       if (game == 0) { dodgeDraw(); }
       if (game == 1) { volleyDraw(); }
       if (game == 2) { magnetDraw(); }
@@ -2358,7 +2323,7 @@ final class DuelGame {
       if (game == 6) { pageDraw(); }
       if (game == 7) { fishDraw(); }
       if (game == 8) { landDraw(); }
-      if (game == 9) { jailDraw(now); }
+      if (game == 9) { booksDraw(); }
       if (game == 10) { comicDraw(); }
       if (game == 11) { cleanDraw(now); }
       if (game == 12) { memoryDraw(now); }
@@ -2366,13 +2331,19 @@ final class DuelGame {
       if (game == 14) { posterDraw(); }
       if (game == 15) { rollDraw(now); }
       if (game == 16) { rubberDraw(); }
-      if (game == 17) { booksDraw(); }
       if (Self.MIRROR[game] == 1 && me == 1) { mirror(); }
+      if (game == 6) { hudBar(now); }
       hud(now)
+      board()
+      guide()
     }
-    func hud(_ now: Int) {
+    @discardableResult func secondsLeft(_ now: Int) -> Int { return shownKeys >= 0 ? 99 : clamp(div(duration - now + Self.TPS - 1, Self.TPS), 0, Self.SECONDS[game]); }
+    func hudBar(_ now: Int) {
       rect(0, 0, Self.W, 19, Self.CHALK)
       rect(0, 19, Self.W, 2, Self.DARKWOOD)
+      box(145, 2, 30, 15, secondsLeft(now) <= 5 ? Self.REDC : Self.CARD, Self.INK)
+    }
+    func hud(_ now: Int) {
       rect(4, 4, 4, 11, Self.MINE)
       rect(Self.W - 8, 4, 4, 11, Self.THEIRS)
       if (names.count > 1) {
@@ -2382,9 +2353,75 @@ final class DuelGame {
       let points = game == 0 || game == 1 || game == 5
       text(points ? str(firm(me, now)) : scoreText(me), 132, 3, Self.MINE, 2, 1)
       text(points ? str(firm(1 - me, now)) : scoreText(1 - me), 188, 3, Self.THEIRS, 0, 1)
-      let left = clamp(div(duration - now + Self.TPS - 1, Self.TPS), 0, Self.SECONDS[game])
-      box(145, 2, 30, 15, left <= 5 ? Self.REDC : Self.CARD, Self.INK)
+      let left = secondsLeft(now)
+      if (shownKeys >= 0) { text(str(lessonStep + 1) + "/" + str(Self.STEPS), 160, 3, Self.INK, 1, 1); return; }
       text(str(left), 160, 3, left <= 5 ? Self.WHITE : Self.INK, 1, 1)
+    }
+
+    // ---- 안내판 ---------------------------------------------------------------------------------------------------
+    // 경기장 아래에 늘 이 종목의 키를 보여 줍니다. 누른 키에는 불이 들어옵니다.
+    static let KEYROW: [Int] = [3, 16, 0, 3, 16, 0, 16, 0, 0, 15, 16, 0, 4, 8, 16, 15, 0, 0, 3, 8, 0, 16, 0, 0, 15, 0, 0, 3, 4, 16, 16, 0, 0, 3, 12, 0, 15, 16, 0, 12, 3, 0, 15, 16, 0, 12, 16, 0, 3, 12, 16]
+    static let KEYSAY: [String] = ["옮기기", "던지기", "", "옮기기", "눌렀다 떼서 치기", "", "누르면 당기기, 떼면 식히기", "", "", "움직이기", "돌진", "", "뛰기", "미끄러지기", "질주", "방향 꺾기", "", "", "걷기", "내려가기", "", "자석 내리기", "", "", "선 긋기", "", "", "옮기기", "돌리기", "꽂기", "누르는 동안 읽기", "", "", "펫 고르기", "청소할 곳 고르기", "", "칸 고르기", "놓기, 집기", "", "각도", "힘", "", "움직이기", "누르는 동안 붙이기", "", "수 맞추기", "결정", "", "방향", "고르기", "눌렀다 떼기"]
+    /** 위 글의 너비(칸). duel.test.mjs가 글자 수와 견줍니다. */
+    static let KEYLONG: [Int] = [30, 30, 0, 30, 78, 0, 126, 0, 0, 40, 20, 0, 20, 50, 20, 44, 0, 0, 20, 40, 0, 54, 0, 0, 34, 0, 0, 30, 30, 20, 78, 0, 0, 44, 78, 0, 44, 48, 0, 20, 10, 0, 40, 88, 0, 44, 20, 0, 20, 30, 54]
+    static let TIPS: [String] = ["종이가 코앞까지 왔을 때 던지면 되받아쳐요", "오래 누르면 강타, ↓와 함께 떼면 짧은 공", "게이지가 끝까지 차면 2초 동안 못 당겨요", "왕관을 쓴 쪽은 조금 느려요. 부딪히기만 하면 뺏어요", "빨간 것은 ↑, 파란 것은 ↓, 높은 책탑은 ↑ 두 번", "선이나 벽에 닿으면 상대 점수! 앞을 막아 보세요", "노란 금 간 책갈피는 ↓로 내려가고, 붉은 압정은 피해요", "클립 1점, 금색 집게 3점, 물고기 5점, 압정은 -2점", "내 땅 밖으로 선을 긋고 돌아오면 그 안이 내 땅이 돼요", "한 번에 여러 줄을 채우면 상대 책장이 밀려 올라가요", "분필이 멈추면 선생님이 곧 돌아봐요. 얼른 떼세요!", "한곳에 더 많이 보낸 쪽이 그곳의 먼지를 다 가져가요", "다 놓았으면 맨 아래의 이렇게 제출하기를 누르세요", "시간이 다 되면 저절로 날아가요. 바람을 보고 겨누세요", "찢어진 선을 따라 붙이되 글자는 가리지 마세요", "위에 나온 목도리만 세요. 딱 맞히면 2점, 하나 차이는 1점", "상대 지우개를 책상 밖으로! 너무 세면 나도 떨어져요"]
+    /** 이 기기에서 누르고 있는 키. 튜토리얼에서는 시범을 보이는 키입니다. */
+    var shownKeys: Int = -1
+    @discardableResult func keyMask() -> Int {
+      if (shownKeys >= 0) { return shownKeys; }
+      // 둘째 사람의 화면이 뒤집히는 종목은 눌린 키도 뒤집어 저장됩니다.
+      let mask = u[Self.UMASK]
+      if (me == 0 || (Self.MIRROR[game] == 0 && game != 0)) { return mask; }
+      return (mask & 28) + (mask & Self.LEFT) * 2 + div(mask & Self.RIGHT, 2)
+    }
+    /** 자판 한 개. 누르면 불이 들어오고 한 칸 내려갑니다. */
+    func cap(_ key: Int, _ x: Int, _ y: Int, _ lit: Bool) {
+      let w = key == Self.SPACE ? 46 : 14
+      let down = lit ? 1 : 0
+      rect(x, y + 1, w, 14, Self.INK)
+      rect(x + 1, y + 2 + down, w - 2, 11 - down, lit ? Self.GOLD : Self.WHITE)
+      if (!lit) { rect(x + 1, y + 12, w - 2, 2, 0xcdbf9f); }
+      text(key == Self.SPACE ? "스페이스" : key == Self.LEFT ? "←" : key == Self.RIGHT ? "→" : key == Self.UP ? "↑" : "↓", x + div(w, 2), y + 2 + down, Self.INK, 1, 0)
+    }
+    /** 자판 묶음을 그리고 너비를 돌려줍니다. */
+    @discardableResult func caps(_ keys: Int, _ x: Int, _ y: Int, _ pressedKeys: Int) -> Int {
+      var wide = 0
+      for k in stride(from: 0, to: 5, by: 1) {
+        // 화면에서는 ← ↓ ↑ → 스페이스 차례입니다.
+        let key = k == 0 ? Self.LEFT : k == 1 ? Self.DOWN : k == 2 ? Self.UP : k == 3 ? Self.RIGHT : Self.SPACE
+        if ((keys & key) != 0) {
+          if (y >= 0) { cap(key, x + wide, y, (pressedKeys & key) != 0); }
+          wide += key == Self.SPACE ? 48 : 15
+        }
+      }
+      return wide
+    }
+    func board() {
+      floorY = Self.DEEP
+      rect(0, Self.H, Self.W, Self.DEEP - Self.H, Self.CARD)
+      rect(0, Self.H, Self.W, 2, Self.DARKWOOD)
+      floorY = Self.H
+    }
+    func guide() {
+      if (shownKeys >= 0) { return; }
+      floorY = Self.DEEP
+      let mask = keyMask()
+      var whole = -14
+      for i in stride(from: 0, to: 3, by: 1) {
+        let keys = Self.KEYROW[game * 3 + i]
+        if (keys > 0) { whole += caps(keys, 0, -1, 0) + 3 + Self.KEYLONG[game * 3 + i] + 14; }
+      }
+      var x = 160 - div(whole, 2)
+      for i in stride(from: 0, to: 3, by: 1) {
+        let keys = Self.KEYROW[game * 3 + i]
+        if (keys > 0) {
+          x += caps(keys, x, 185, mask) + 3
+          text(Self.KEYSAY[game * 3 + i], x, 187, Self.INK, 0, 0)
+          x += Self.KEYLONG[game * 3 + i] + 14
+        }
+      }
+      text(Self.TIPS[game], 160, 207, 0x7a6350, 1, 0)
+      floorY = Self.H
     }
     // 상대가 막 받아친 입력이 늦게 오면 점수가 났다가 되돌아갑니다. 점수판에는 0.2초 동안 그대로인 점수만 올립니다.
     var firmScore: [Int] = [0, 0]
@@ -2403,12 +2440,11 @@ final class DuelGame {
       if (game == 4) { return str(s[p]) + "%"; }
       if (game == 6) { return "♥" + str(max(0, Self.HEARTS - s[p])); }
       if (game == 8) { return str(s[p]) + "칸"; }
-      if (game == 9) { return str(s[p]) + "년"; }
+      if (game == 9) { return str(s[p]) + "줄"; }
       if (game == 10) { return str(div(s[p], Self.PAGES)) + "쪽"; }
       if (game == 14) { return str(div(s[p], 10)) + "점"; }
-      if (game == 15) { return "오차 " + str(s[p]); }
+      if (game == 15) { return str(s[p]) + "점"; }
       if (game == 16) { return str(s[p]) + "개"; }
-      if (game == 17) { return str(s[p]) + "줄"; }
       return str(s[p])
     }
     /** 결과 화면에 적는 이 경기의 점수. */
@@ -2421,12 +2457,11 @@ final class DuelGame {
       }
       if (game == 4) { let far = min(10000, div(s[Self.DIST + p], div(Self.COURSE, 100))); return str(div(far, 100)) + "." + str(div(far % 100, 10)) + str(far % 10) + "%"; }
       if (game == 6) { return "놓침 " + str(s[p]) + "번"; }
-      if (game == 9 && s[0] == s[1]) { return str(s[p]) + "년 · 전과 " + str(s[Self.PRIOR + p]) + "범"; }
       if (game == 14) { return str(div(s[p], 10)) + "." + str(s[p] % 10) + "점"; }
       if (game == 12 || game == 15) {
         // 같은 수로 갈렸으면 걸린 시간도 적습니다.
         let spent = game == 15 ? s[Self.USED + p] : s[Self.HANDED + p] > 0 ? s[Self.HANDED + p] - Self.VIEW : Self.PLACE
-        let count = game == 15 ? "오차 " + str(s[p]) : str(s[p]) + "개"
+        let count = str(s[p]) + (game == 15 ? "점" : "개")
         return s[0] == s[1] ? count + " · " + str(div(spent, 30)) + "." + str(div(spent % 30, 3)) + "초" : count
       }
       if (game == 2) {
@@ -2435,7 +2470,7 @@ final class DuelGame {
         let shown = pull < 0 ? 500 - away : 500 + away
         return str(div(shown, 10)) + "." + str(shown % 10) + "%"
       }
-      if (game == 17 && s[Self.BKFULL + p] > 0) { return str(s[p]) + "줄 · 책장 넘침"; }
+      if (game == 9 && s[Self.BKFULL + p] > 0) { return str(s[p]) + "줄 · 책장 넘침"; }
       return scoreText(p)
     }
 
@@ -2452,7 +2487,7 @@ final class DuelGame {
       }
       for i in stride(from: 0, to: 8, by: 1) {
         let n = Self.NOTE + i * 4
-        if (s[n] == 2 - me && s[n + 2] <= 7) { box(dodgeX(s[n + 1]) - 30, 160, 60, 14, s[n + 1] == s[Self.DLANE + me] ? Self.GOLD : Self.WOOD, Self.INK); }
+        if (s[n] == 2 - me && s[n + 2] <= Self.CATCH) { box(dodgeX(s[n + 1]) - 30, 160, 60, 14, s[n + 1] == s[Self.DLANE + me] ? Self.GOLD : Self.WOOD, Self.INK); }
       }
       let them = 1 - me
       pet(them, s[Self.DHIT + them] > 0 ? 4 : s[Self.DARM + them] > 0 ? 3 : 0, dodgeX(s[Self.DLANE + them]), 60, 2, false)
@@ -2495,8 +2530,8 @@ final class DuelGame {
         let moving = held(p, Self.LEFT) || held(p, Self.RIGHT)
         pet(p, s[Self.VSWING + p] > 0 ? 3 : gait(moving), x, 159, 2, held(p, Self.RIGHT))
         if (s[Self.VHOLD + p] > 0) {
-          box(x - 14, 126, 28, 5, Self.CARD, Self.INK)
-          rect(x - 13, 127, div(min(8, s[Self.VHOLD + p]) * 26, 8), 3, s[Self.VHOLD + p] >= 8 ? Self.REDC : Self.GOLD)
+          box(x - 14, 113, 28, 5, Self.CARD, Self.INK)
+          rect(x - 13, 114, div(min(8, s[Self.VHOLD + p]) * 26, 8), 3, s[Self.VHOLD + p] >= 8 ? Self.REDC : Self.GOLD)
         }
       }
       let bx = div(glide(Self.BX), 100)
@@ -2519,7 +2554,7 @@ final class DuelGame {
         let heat = div(min(200, s[Self.HEAT + p]) * 46, 200)
         rect(x - 23, 149, heat, 8, s[Self.COLD + p] > 0 ? 0x9fb7c4 : s[Self.HEAT + p] > 120 ? Self.REDC : 0xf0a04b)
         rect(x - 23 + 27, 149, 1, 8, Self.INK)
-        if (s[Self.COLD + p] > 0) { text("과열! 식히는 중", x, 162, Self.REDC, 1, 0); }
+        if (s[Self.COLD + p] > 0) { text("과열! 식히는 중", clamp(x, 44, 276), 162, Self.REDC, 1, 0); }
       }
       let cx = 160 + div(glide(Self.ROPE), 100)
       for p in stride(from: 0, to: 2, by: 1) {
@@ -2543,22 +2578,35 @@ final class DuelGame {
         box(Self.DESKS[d], Self.DESKS[d + 1], Self.DESKS[d + 2], Self.DESKS[d + 3], Self.WOOD, Self.INK)
         rect(Self.DESKS[d] + 1, Self.DESKS[d + 1] + 1, Self.DESKS[d + 2] - 2, 3, 0xe0b98f)
       }
-      if (s[Self.CROWNED] == 0) { pic(Self.CROWNART, div(s[Self.KX], 100) - 11, div(s[Self.KY], 100) - 8 - div(tick, 8) % 2, 2, false); }
+      // 점수판 바로 밑의 막대가 끝까지 차면 이깁니다.
+      for p in stride(from: 0, to: 2, by: 1) {
+        let fill = div(min(Self.REIGN, s[p]) * 156, Self.REIGN)
+        rect(p == 0 ? 0 : 162, 21, 158, 5, Self.INK)
+        rect(p == 0 ? 1 : 163, 22, 156, 3, 0x6b5a48)
+        rect(p == 0 ? 1 : 319 - fill, 22, fill, 3, tint(p))
+      }
+      if (s[Self.CROWNED] == 0) { pic(Self.CROWNART, div(s[Self.KX], 100) - 11, div(s[Self.KY], 100) - 8 - div(tick, 8) % 2 * 2, 2, false); }
       for k in stride(from: 0, to: 2, by: 1) {
         let p = s[Self.CY] <= s[Self.CY + 1] ? k : 1 - k
         let x = div(glide(Self.CX + p), 100)
         let y = div(glide(Self.CY + p), 100)
         let moving = held(p, Self.LEFT) || held(p, Self.RIGHT) || held(p, Self.UP) || held(p, Self.DOWN)
         rect(x - 12, y + 7, 24, 3, tint(p))
+        // 돌진을 다시 쓸 때까지 발밑의 띠가 차오릅니다.
+        if (s[Self.REST + p] > 0) { rect(x + 12 - div(s[Self.REST + p] * 24, Self.AGAIN), y + 7, div(s[Self.REST + p] * 24, Self.AGAIN), 3, 0xa58f6a); }
         if (s[Self.DASH + p] > 0) {
           for i in stride(from: 1, to: 4, by: 1) { rect(x - s[Self.FACEX + p] * i * 9 - 3, y - s[Self.FACEY + p] * i * 9 - 3, 6, 6, 0xf7ecd6); }
         }
-        pet(p, s[Self.REST + p] > 0 ? 4 : s[Self.DASH + p] > 0 ? 3 : gait(moving), x, y + 9, 2, s[Self.FACEX + p] > 0)
+        pet(p, s[Self.STUN + p] > 0 ? 4 : s[Self.DASH + p] > 0 ? 3 : gait(moving), x, y + 9, 2, s[Self.FACEX + p] > 0)
+        if (s[Self.STUN + p] > 0) {
+          for i in stride(from: 0, to: 3, by: 1) { rect(x - 13 + (i * 11 + tick) % 27, y - 16 + (i + div(tick, 4)) % 2 * 2, 3, 3, Self.GOLD); }
+        }
         if (s[Self.CROWNED] == p + 1) {
           pic(Self.CROWNART, x - 11, y - 30, 2, false)
           if (s[Self.GUARD] > 0 && div(tick, 3) % 2 == 0) { rect(x - 16, y - 12, 2, 18, Self.WHITE); rect(x + 14, y - 12, 2, 18, Self.WHITE); }
         }
       }
+      if (s[Self.STUN + 1 - me] > 0) { text("뺏었다!", 160, 28, 0xb5552b, 1, 1); } else if (s[Self.STUN + me] > 0) { text("뺏겼다!", 160, 28, Self.REDC, 1, 1); } else { text(s[Self.CROWNED] == 0 ? "왕관을 먼저 집으세요!" : s[Self.CROWNED] == me + 1 ? "도망치세요!" : "쫓아가서 부딪히세요!", 160, 28, Self.INK, 1, 1); }
     }
     func raceBlock(_ i: Int, _ x: Int, _ top: Int, _ floor: Int, _ open: Bool) {
       let kind = s[Self.BLOCKKIND + i]
@@ -2624,7 +2672,14 @@ final class DuelGame {
           let kind = s[Self.BLOCKKIND + i]
           // 공과 비행기는 이쪽으로 다가와서 더 늦게 나타나고 더 빨리 옵니다.
           let x = 70 + (kind == 3 || kind == 4 ? div(far * 17, 10) : far)
-          if (x > -30 && x < Self.W + 30) { raceBlock(i, x, top, floor, far <= Self.PEEK); }
+          if (x > -30 && x < Self.W + 30) {
+            raceBlock(i, x, top, floor, far <= Self.PEEK)
+            if (row == 1 && i < 8 && x > 0 && x < Self.W - 14 && (kind < 5 || far <= Self.PEEK)) {
+              let twice = kind == 2
+              box(x - (twice ? 13 : 7), floor + 2, twice ? 27 : 15, 12, Self.GOLD, Self.INK)
+              text(twice ? "↑↑" : kind == 0 || kind == 3 || kind == 5 ? "↑" : "↓", x, floor + 3, Self.INK, 1, 0)
+            }
+          }
         }
         let up = div(glide(Self.RISE + p), 100)
         rect(60, floor - 1, 20, 2, Self.DARKWOOD)
@@ -2759,7 +2814,7 @@ final class DuelGame {
         rect(x + 1, y + 1, 3, 3, 0xcfd3d6)
         rect(x - 5, y - 6, 10, 2, tint(p))
         if (s[Self.MISS + p] > 0) { text("같이 잡아서 놓쳤다!", 160, 62, Self.REDC, 1, 1); }
-        if (s[Self.GOTAT + p] > 0) { text(s[Self.GOT + p] > 0 ? "+" + str(s[Self.GOT + p]) : "따끔! " + str(s[Self.GOT + p]), p == 0 ? 40 : 280, 24 + div(s[Self.GOTAT + p], 5), s[Self.GOT + p] > 0 ? Self.BLUE : Self.REDC, 1, 1); }
+        if (s[Self.GOTAT + p] > 0) { text(s[Self.GOT + p] > 0 ? "+" + str(s[Self.GOT + p]) : "따끔! " + str(s[Self.GOT + p]), p == 0 ? 29 : 291, 24 + div(s[Self.GOTAT + p], 5), s[Self.GOT + p] > 0 ? Self.BLUE : Self.REDC, 1, 1); }
       }
     }
     @discardableResult func landHead(_ path: Int, _ x: Int, _ y: Int) -> Bool { return x == s[Self.HX + path - 1] && y == s[Self.HY + path - 1]; }
@@ -2815,97 +2870,6 @@ final class DuelGame {
       rect(x - 2, y + 16, 5, 3, Self.INK)
       rect(x - 1, y + 15, 3, 3, c)
       text(what, x, y + 3, Self.INK, 1, 0)
-    }
-    static let DEEDS: [String] = ["", "침묵", "자백"]
-    static let DEEDC: [Int] = [0xcdbf9f, 0x9fd0ee, 0xf2a36b]
-    @discardableResult func yearText(_ years: Int) -> String { return years == 0 ? "석방" : str(years) + "년"; }
-    /** 고르는 칸 하나. 말할 때는 할 말만, 진짜로 고를 때는 상대에 따라 내가 받을 형량 두 줄. */
-    func jailCard(_ kind: Int, _ say: Bool, _ one: String, _ oneC: Int, _ two: String, _ twoC: Int) {
-      let x = kind == 1 ? 6 : 164
-      let picked = u[Self.UPICK] == kind
-      let h = say ? 22 : 39
-      if (picked) { box(x - 2, 128, 154, h + 4, Self.GOLD, Self.INK); }
-      box(x, 130, 150, h, picked ? Self.DEEDC[kind] : Self.CARD, Self.INK)
-      if (say) { text(one, x + 75, 135, Self.INK, 1, 1); return; }
-      if (kind == 1) { pic(Self.HUSHART, x + 19, 134, 1, false); } else { pic(Self.TELLART, x + 19, 135, 1, false); }
-      text((kind == 1 ? "← " : "→ ") + Self.DEEDS[kind], x + 24, 150, Self.INK, 1, 1)
-      text(one, x + 145, 135, oneC, 2, 0)
-      text(two, x + 145, 151, twoC, 2, 0)
-    }
-    @discardableResult func yearColor(_ years: Int) -> Int { return years < 2 ? 0x2f7a45 : years < 4 ? Self.INK : 0xc0392b; }
-    func jailDraw(_ now: Int) {
-      let turn = min(Self.DEALS - 1, div(tick, Self.DEAL))
-      let at = tick - turn * Self.DEAL
-      let told = at > Self.TALK
-      let shown = at > Self.CHOOSE
-      rect(0, 21, Self.W, 159, 0x717c90)
-      for j in stride(from: 0, to: 6, by: 1) {
-        rect(0, 36 + j * 13, Self.W, 1, 0x65708a)
-        for i in stride(from: 0, to: 9, by: 1) { rect(i * 40 + (j % 2) * 20, 36 + j * 13, 1, 13, 0x65708a); }
-      }
-      rect(0, 112, Self.W, 68, 0x4b5468)
-      for p in stride(from: 0, to: 2, by: 1) {
-        let mine = p == me
-        let x = mine ? 78 : 242
-        let years = s[Self.GAIN + p]
-        // 등불 아래에 앉은 펫. 형량을 받으면 창살이 내려옵니다.
-        line(x, 36, x, 42, 2, Self.INK)
-        for j in stride(from: 0, to: 58, by: 1) { rect(x - 12 - div(j * 3, 4), 50 + j, 24 + div(j * 3, 2), 1, j % 2 == 0 ? 0x9aa3ae : 0xa3aab0); }
-        box(x - 12, 42, 24, 8, Self.GOLD, Self.INK)
-        pet(p, shown ? (years == 0 ? 3 : years > 3 ? 4 : 0) : 0, x, 104, 3, mine)
-        box(x - 44, 100, 88, 12, Self.WOOD, Self.INK)
-        if (shown && years > 0) {
-          let down = min(78, (at - Self.CHOOSE) * 7)
-          for k in stride(from: 0, to: 9, by: 1) { rect(x - 58 + k * 14, 34, 4, down, 0x2f3646); rect(x - 57 + k * 14, 34, 1, down, 0x8d97a8); }
-          rect(x - 62, 34 + down - 4, 124, 4, 0x2f3646)
-        }
-        // 증거 카드: 내 것은 늘 보이고 상대 것은 공개 때 보입니다.
-        let cx = mine ? 6 : 284
-        box(cx, 76, 30, 34, Self.CARD, Self.INK)
-        rect(cx + 1, 77, 28, 11, Self.REDC)
-        text("증거", cx + 15, 76, Self.WHITE, 1, 0)
-        text(mine || shown ? str(s[Self.EVID + turn * 2 + p]) : "?", cx + 15, 92, Self.INK, 1, 1)
-        // 지난 사건: 색은 고른 것, 숫자는 그때의 증거.
-        for k in stride(from: 0, to: turn + on(shown), by: 1) {
-          let hx = mine ? 4 + k * 14 : Self.W - 17 - k * 14
-          box(hx, 22, 13, 13, Self.DEEDC[s[Self.PAST + k * 2 + p]], Self.INK)
-          text(str(s[Self.EVID + k * 2 + p]), hx + 7, 22, Self.INK, 1, 0)
-        }
-        text("전과 " + str(s[Self.PRIOR + p]) + "범", mine ? 150 : 170, 23, Self.WHITE, mine ? 2 : 0, 0)
-        if (shown) {
-          box(x - 48, 38, 96, 20, Self.DEEDC[s[Self.PICK + p]], Self.INK)
-          text(Self.DEEDS[s[Self.PICK + p]] + (years == 0 ? " · 석방!" : " · +" + str(years) + "년"), x, 42, Self.INK, 1, 1)
-          if (s[Self.SAID + p] > 0 && s[Self.SAID + p] != s[Self.PICK + p]) {
-            box(mine ? 108 : 166, 62, 46, 15, Self.GOLD, Self.INK)
-            text(s[Self.SAID + p] == 1 ? "거짓말!" : "허풍!", mine ? 131 : 189, 64, Self.REDC, 1, 0)
-          }
-        } else if (told) { bubble(s[Self.SAID + p] == 1 ? "침묵하자!" : s[Self.SAID + p] == 2 ? "난 자백할래" : "…", x, 46, 76, Self.CARD); }
-      }
-      box(156, 21, 8, 92, 0x4b5468, Self.INK)
-      let foe = 1 - me
-      if (shown) {
-        let a = s[Self.PICK + me]
-        let b = s[Self.PICK + foe]
-        box(16, 124, 288, 42, Self.CARD, Self.INK)
-        text(a == 1 && b == 1 ? "둘 다 입을 다물었다! 1년씩" : a == 2 && b == 1 ? "배신 성공! 혼자 풀려났다" : a == 1 ? "배신당했다… 혼자 뒤집어썼다" : "둘 다 불었다! 전과만큼 더 산다", 160, 130, Self.INK, 1, 1)
-        text(turn == Self.DEALS - 1 ? "형량이 적은 쪽이 이겨요" : a == 2 || b == 2 ? "자백한 쪽은 전과 +1 · 다음에 둘 다 자백하면 2년 더" : "전과는 그대로예요", 160, 149, 0x7a6350, 1, 0)
-        return
-      }
-      let evidence = s[Self.EVID + turn * 2 + me]
-      let both = jailYears(2, 2, evidence, s[Self.PRIOR + me])
-      let which = "사건 " + str(turn + 1) + "/" + str(Self.DEALS) + " · "
-      if (!told) {
-        text(which + "벽 너머로 뭐라고 말할까? (거짓말 가능)", 160, 114, Self.WHITE, 1, 0)
-        jailCard(1, true, "← “침묵하자!”", Self.INK, "", Self.INK)
-        jailCard(2, true, "→ “난 자백할래”", Self.INK, "", Self.INK)
-        text("증거 " + str(evidence) + " = 나만 침묵하면 " + str(evidence) + "년. 상대는 몰라요", 160, 157, Self.GOLD, 1, 0)
-      } else {
-        text(which + "진짜 고르기 (비밀)", 6, 114, Self.WHITE, 0, 0)
-        text("상대는 둘 다 자백하면 " + str(jailYears(2, 2, 0, s[Self.PRIOR + foe])) + "년", 314, 114, 0xc9d2e0, 2, 0)
-        jailCard(1, false, "상대도 침묵하면 1년", yearColor(1), "상대가 자백하면 " + yearText(evidence), yearColor(evidence))
-        jailCard(2, false, "상대가 침묵하면 석방", yearColor(0), "상대도 자백하면 " + yearText(both), yearColor(both))
-      }
-      pickBar((told ? Self.CHOOSE : Self.TALK) - now % Self.DEAL, told ? Self.CHOOSE - Self.TALK : Self.TALK, 173)
     }
     func teacher(_ x: Int, _ y: Int) {
       let mode = s[Self.TMODE]
@@ -2966,58 +2930,77 @@ final class DuelGame {
         // 읽은 쪽은 책상 위에 쌓입니다.
         let pile = min(16, div(s[p], Self.PAGES * 4))
         for i in stride(from: 0, to: pile, by: 1) { rect(x - 48, 149 - i * 2, 18, 1, i % 2 == 0 ? Self.REDC : Self.WHITE); rect(x - 48, 148 - i * 2, 18, 1, Self.INK); }
-        if (caught) { text("들켰다! -4쪽", x, 104, Self.REDC, 1, 1); } else if (reading) { text("×" + str(fast), x - 38, 104, 0xb5552b, 1, 1); }
+        if (caught) { box(x - 38, 86, 76, 16, Self.WHITE, Self.REDC); text("들켰다! -4쪽", x, 88, Self.REDC, 1, 1); } else if (reading) { text("×" + str(fast), x - 38, 104, 0xb5552b, 1, 1); }
       }
       if (s[Self.CAUGHT + me] > 34) { rect(0, 21, Self.W, 3, Self.REDC); rect(0, 177, Self.W, 3, Self.REDC); rect(0, 21, 3, 159, Self.REDC); rect(Self.W - 3, 21, 3, 159, Self.REDC); }
     }
     static let ZONES: [String] = ["칠판", "창문", "바닥"]
+    @discardableResult func cleanColor(_ i: Int) -> Int { return i == 0 ? 0x3d6d60 : i == 1 ? 0xbfe0f2 : 0xdcb88a; }
     func cleanDraw(_ now: Int) {
       let turn = min(Self.SHIFTS - 1, div(tick, Self.SHIFT))
       let at = tick - turn * Self.SHIFT
       let shown = at > Self.SEND
       let run = at - Self.SEND
       rect(0, 21, Self.W, 159, 0xe9e2cf)
-      var left = Self.CREW
       for i in stride(from: 0, to: 3, by: 1) {
         let y = 23 + i * 44
-        let chosen = !shown && u[Self.ULANE] == i
-        box(4, y, 312, 42, i == 0 ? 0x3d6d60 : i == 1 ? 0xbfe0f2 : 0xdcb88a, chosen ? Self.REDC : Self.INK)
-        if (chosen) { box(5, y + 1, 310, 40, i == 0 ? 0x3d6d60 : i == 1 ? 0xbfe0f2 : 0xdcb88a, Self.GOLD); }
-        if (i == 1) { rect(80, y + 2, 2, 38, 0xe8f5fb); rect(238, y + 2, 2, 38, 0xe8f5fb); }
+        let took = shown && run > Self.SWEEP * (i + 1) ? s[Self.TOOK + i] : 0
+        let since = run - Self.SWEEP * (i + 1)
+        let looking = shown && run > Self.SWEEP * i && since <= 0
+        box(4, y, 312, 42, cleanColor(i), Self.INK)
+        if (looking || (shown && since > 0 && since < 10)) { box(5, y + 1, 310, 40, cleanColor(i), Self.GOLD); }
+        if (i == 1) { rect(108, y + 2, 2, 38, 0xe8f5fb); rect(210, y + 2, 2, 38, 0xe8f5fb); }
         if (i == 2) { rect(6, y + 14, 308, 1, 0xc9a273); rect(6, y + 28, 308, 1, 0xc9a273); }
-        let took = shown && run > 24 ? s[Self.TOOK + i] : 0
-        let mineTook = took == me + 1
+        let ink = i == 0 ? Self.WHITE : Self.INK
+        text(Self.ZONES[i], 10, y + 15, ink, 0, 1)
         // 먼지는 차지한 쪽으로 쓸려 갑니다.
-        let pull = took == 0 || took == 3 ? 0 : min(84, (run - 24) * 6) * (mineTook ? -1 : 1)
         let dust = s[Self.DUST + i]
-        for k in stride(from: 0, to: min(9, div(dust + 1, 2)), by: 1) { pic(Self.DUSTART, 144 + pull + (k % 3 - 1) * 12, y + (took == 3 ? 21 : 28) - div(k, 3) * 5, 1, k % 2 == 0); }
-        if (took == 0 || took == 3) {
-          box(146, y + 3, 28, 17, Self.CARD, Self.INK)
-          text(str(dust), 160, y + 5, Self.INK, 1, 1)
+        let pull = took == 0 || took == 3 ? 0 : min(58, since * 6) * (took == me + 1 ? -1 : 1)
+        if (took == 0 || took == 3 || since < 14) {
+          for k in stride(from: 0, to: min(7, div(dust + 1, 2)), by: 1) { pic(Self.DUSTART, 152 + pull + (k % 3 - 1) * 13, y + 30 - div(k, 3) * 5, 1, k % 2 == 0); }
         }
-        text(Self.ZONES[i], 20, y + 4, i == 0 ? Self.WHITE : Self.INK, 1, 0)
+        if (took == 1 || took == 2) {
+          let mine = took == me + 1
+          text((mine ? "내가 +" : "상대 +") + str(dust), 160, y + 14, mine ? (i == 0 ? Self.GOLD : 0xb5552b) : (i == 0 ? Self.THEIRS : Self.BLUE), 1, 1)
+        } else {
+          let none = s[Self.PUT + i] + s[Self.PUT + 3 + i] == 0
+          let wide = took == 3 ? (none ? 62 : 92) : 52
+          box(160 - div(wide, 2), y + 3, wide, 15, took == 3 ? 0xf5c6bf : Self.CARD, Self.INK)
+          text(took == 3 ? (none ? "다음에 쌓임" : "비김! 다음에 쌓임") : "먼지 " + str(dust), 160, y + 5, Self.INK, 1, 0)
+        }
+        if (!shown) { text("?", 268, y + 10, ink, 1, 2); }
+      }
+      for i in stride(from: 0, to: 3, by: 1) {
+        let y = 23 + i * 44
+        let took = shown && run > Self.SWEEP * (i + 1) ? s[Self.TOOK + i] : 0
         for p in stride(from: 0, to: 2, by: 1) {
           let mine = p == me
-          let n = shown ? s[Self.PUT + p * 3 + i] : mine ? u[Self.UPUT + i] : 0
-          if (mine && !shown) { left -= n; }
-          let step = shown ? min(48, run * 3) : 0
-          for k in stride(from: 0, to: n, by: 1) {
-            let x = 46 + k % 3 * 20 + step
-            let run2 = shown && run < 18
-            pet(p, took == p + 1 ? 3 : took > 0 && took != 3 ? 4 : run2 ? gait(true) : 0, mine ? x : Self.W - x, y + 21 + div(k, 3) * 19, 1, mine)
+          for k in stride(from: 0, to: Self.CREW, by: 1) {
+            let place = shown ? s[Self.WENT + p * 2 + k] : mine ? u[Self.UPUT + k] : -1
+            if (place == i) {
+              // 상대의 펫은 공개될 때 옆에서 걸어 들어옵니다.
+              let walk = mine || !shown ? 0 : max(0, 90 - run * 6)
+              let x = 62 + k * 32 - walk
+              if (mine && !shown && u[Self.ULANE] == k) {
+                rect(x - 15, y + 37, 30, 4, Self.REDC)
+                rect(x - 14, y + 38, 28, 2, Self.GOLD)
+              }
+              pet(p, took == p + 1 ? 3 : took > 0 && took != 3 ? 4 : walk > 0 ? gait(true) : 0, mine ? x : Self.W - x, y + 39, 2, mine)
+            }
           }
-          if (shown || mine) { text(str(n), mine ? 20 : 300, y + 19, i == 0 ? Self.WHITE : Self.INK, 1, 1); }
-          if (!mine && !shown) { text("?", 300, y + 19, i == 0 ? Self.WHITE : Self.INK, 1, 1); }
-          if (took == p + 1) { text("+" + str(dust), 160, y + 14, mine ? (i == 0 ? Self.GOLD : 0xb5552b) : (i == 0 ? Self.THEIRS : Self.BLUE), 1, 1); }
         }
-        if (took == 3) { text("비겨서 흩날림", 160, y + 30, i == 0 ? Self.WHITE : Self.REDC, 1, 0); }
       }
-      text(str(turn + 1) + "/" + str(Self.SHIFTS), 8, 160, Self.INK, 0, 0)
-      if (shown) { text("더 많이 보낸 쪽이 먼지를 다 가져가요", 160, 161, Self.INK, 1, 1); } else {
-        text(left > 0 ? "남은 펫 " + str(left) : "↑↓ 구역 · ←→ 펫 나누기", 160, 159, left > 0 ? Self.REDC : Self.INK, 1, left > 0 ? 1 : 0)
-        for k in stride(from: 0, to: left, by: 1) { pet(me, 0, 206 + k * 18, 172, 1, true); }
-        pickBar(Self.SEND - now % Self.SHIFT, Self.SEND, 173)
+      text(str(turn + 1) + "/" + str(Self.SHIFTS), 8, 158, Self.INK, 0, 0)
+      if (shown) { text(run <= Self.SWEEP * 3 ? "누가 더 많이 보냈을까?" : "이번에 나 +" + str(cleanGot(me)) + " · 상대 +" + str(cleanGot(1 - me)), 160, 159, Self.INK, 1, 1); } else {
+        text("펫 두 마리를 어디로 보낼까?", 160, 156, Self.INK, 1, 1)
+        pickBar(Self.SEND - now % Self.SHIFT, Self.SEND, 172)
       }
+    }
+    /** 이번 차례에 얻은 먼지. */
+    @discardableResult func cleanGot(_ p: Int) -> Int {
+      var got = 0
+      for i in stride(from: 0, to: 3, by: 1) { got += s[Self.TOOK + i] == p + 1 ? s[Self.DUST + i] : 0; }
+      return got
     }
     func thing(_ i: Int, _ x: Int, _ y: Int, _ scale: Int) {
       if (i == 0) { pic(Self.PENCILART, x, y, scale, false); }
@@ -3223,55 +3206,68 @@ final class DuelGame {
         if (kind == 2) { rect(x + (i * 4 - 5) * scale, y + scale * (i % 2), scale, scale, Self.GOLD); }
       }
     }
-    func rollLane(_ y: Int, _ into: Bool) {
-      rect(0, y, 256, 44, into ? 0xd6ebcf : 0xfbdcc4)
-      rect(0, y + 42, 256, 2, into ? 0x7fb56f : 0xe0955f)
-      for i in stride(from: 0, to: 6, by: 1) {
-        let x = 34 + i * 40 + (into ? 1 : -1) * div(tick % 40, 2)
-        for k in stride(from: 0, to: 5, by: 1) { rect(into ? x + k * 2 : x + 8 - k * 2, y + 36 + k - 4, 2, 9 - k * 2, into ? 0xa9d39b : 0xf2b98d); }
-      }
-    }
     func rollDraw(_ now: Int) {
       let turn = min(Self.ROLLS - 1, div(tick, Self.ROLL))
       let at = tick - turn * Self.ROLL
-      let mine = s[Self.CLASS + turn]
-      rect(0, 21, Self.W, 159, 0xefe9da)
-      rollLane(54, true)
-      rollLane(102, false)
-      for i in stride(from: 0, to: Self.WALKERS, by: 1) {
-        let o = Self.WALK + (turn * Self.WALKERS + i) * 3
-        let gone = (at - s[o]) * 100 - 100 + part
-        let whole = rollPace(turn) * 100
-        if (gone >= 0 && gone < whole && tick < duration) {
-          let into = s[o + 1] == 1
-          let far = div(gone * 272, whole)
-          let x = into ? far - 10 : 262 - far
-          let y = (into ? 94 : 142) + i % 2 * 2
-          pet(i % 2, 1 + div(tick + i, 4) % 2, x, y, 2, into)
-          scarf(s[o + 2], x, y - 9, 2)
+      let want = s[Self.CLASS + turn]
+      let many = rollCrowd(turn)
+      let showing = at > Self.CALL
+      rect(0, 21, Self.W, 159, 0xe4ecd2)
+      for i in stride(from: 0, to: 40, by: 1) { rect((i * 83 + 11) % 316, 58 + (i * 47) % 118, 4, 1, 0xcfdcb6); }
+      // 아래쪽 펫이 앞에 옵니다.
+      var line2 = zeros(Self.FLOCK)
+      for i in stride(from: 0, to: many, by: 1) {
+        var k = i
+        while (k > 0 && s[Self.CROWD + line2[k - 1] * 5 + 1] > s[Self.CROWD + i * 5 + 1]) { line2[k] = line2[k - 1]; k -= 1; }
+        line2[k] = i
+      }
+      for pass in stride(from: 0, to: 2, by: 1) {
+        if (pass == 1 && showing) {
+          // 정답이 아닌 펫은 흐려지고 정답인 펫만 또렷이 남습니다.
+          for y in stride(from: 21, to: Self.H, by: 1) {
+            for x in stride(from: y % 2, to: Self.W, by: 1) {
+              if ((x + y) % 2 == 0) { px[y * Self.W + x] = 0xe4ecd2; }
+            }
+          }
+        }
+        var n = 0
+        for k in stride(from: 0, to: many, by: 1) {
+          let i = line2[k]
+          let o = Self.CROWD + i * 5
+          let right = s[o + 4] == want
+          if (pass == (showing && right ? 1 : 0)) {
+            let x = div(glide(o), 100)
+            let y = div(glide(o + 1), 100)
+            rect(x - 10, y - 1, 20, 2, 0xc3d1a8)
+            pet(i % 2, showing ? (right ? 3 : 0) : 1 + div(tick + i * 3, 5) % 2, x, y, 2, s[o + 2] > 0)
+            scarf(s[o + 4], x, y - 9, 2)
+            if (showing && right) {
+              n += 1
+              if (at - Self.CALL > n * 7) { box(x - 9, y - 46, 18, 16, Self.GOLD, Self.INK); text(str(n), x, y - 44, Self.INK, 1, 1); }
+            }
+          }
         }
       }
-      // 문은 걷는 펫보다 앞에 그려 들어가고 나오는 것이 보입니다.
-      box(252, 48, 64, 104, 0xb5815a, Self.INK)
-      box(256, 58, 34, 40, 0x6d5a45, Self.INK)
-      box(256, 106, 34, 40, 0x6d5a45, Self.INK)
-      rect(292, 60, 20, 30, 0xf3e4c6)
-      text("우리", 302, 63, Self.INK, 1, 0)
-      text("반", 302, 75, Self.INK, 1, 0)
-      text("들어와요 ▶", 4, 56, 0x4c7f3d, 0, 1)
-      text("◀ 나가요", 4, 104, 0xb5552b, 0, 1)
-      box(4, 24, 104, 26, Self.CARD, Self.INK)
-      text("우리 반", 26, 32, Self.INK, 1, 0)
-      scarf(mine, 74, 32, 3)
-      let asking = at >= Self.ASK && at < Self.CALL
-      let showing = at > Self.CALL
-      box(114, 24, 134, 26, asking ? Self.GOLD : Self.CARD, Self.INK)
-      if (at < 48) { text("처음엔 " + str(s[Self.FIRST + turn]) + "마리!", 181, 31, Self.REDC, 1, 1); } else if (showing) { text("정답 " + str(s[Self.RIGHTS + turn]) + "마리", 181, 31, Self.REDC, 1, 1); } else { text((asking ? "지금 몇 마리? " : "세는 중 ") + str(u[Self.UCOUNT]), 181, 31, Self.INK, 1, 1); }
-      text(str(turn + 1) + "/" + str(Self.ROLLS), 312, 30, Self.INK, 2, 0)
-      if (showing) { text("나 " + str(s[Self.COUNTED + me]) + " · 상대 " + str(s[Self.COUNTED + 1 - me]), 160, 158, Self.INK, 1, 1); } else if (asking) {
-        text(u[Self.USENT] > 0 ? "냈어요!" : "↑ ↓로 고치고 스페이스로 제출", 160, 156, Self.INK, 1, 1)
-        pickBar(Self.CALL - (now - turn * Self.ROLL), Self.CALL - Self.ASK, 172)
-      } else { text("들어오면 ↑ · 나가면 ↓ (다 지나간 뒤에 고쳐도 돼요)", 160, 158, Self.INK, 1, 0); }
+      box(4, 23, 116, 29, Self.CARD, Self.INK)
+      scarf(want, 24, 32, 3)
+      text("이 목도리만", 80, 26, Self.INK, 1, 0)
+      text("세어 보세요!", 80, 38, Self.INK, 1, 0)
+      let sent = u[Self.USENT] > 0
+      box(126, 23, 112, 22, sent || showing ? Self.CARD : Self.GOLD, Self.INK)
+      text(showing ? "정답 " + str(s[Self.RIGHTS + turn]) + "마리" : str(u[Self.UCOUNT]) + "마리" + (sent ? " 결정!" : ""), 182, 28, showing ? Self.REDC : Self.INK, 1, 1)
+      text(str(turn + 1) + "/" + str(Self.ROLLS), 312, 25, Self.INK, 2, 0)
+      if (showing) {
+        box(60, 156, 200, 20, Self.CARD, Self.INK)
+        text("나 " + str(s[Self.COUNTED + me]) + rollGain(me, turn) + " · 상대 " + str(s[Self.COUNTED + 1 - me]) + rollGain(1 - me, turn), 160, 160, Self.INK, 1, 1)
+      } else {
+        box(126, 46, 112, 6, Self.CARD, Self.INK)
+        let left = Self.CALL - (now - turn * Self.ROLL)
+        rect(127, 47, div(clamp(left, 0, Self.CALL) * 110, Self.CALL), 4, left < 90 ? Self.REDC : Self.GOLD)
+      }
+    }
+    @discardableResult func rollGain(_ p: Int, _ turn: Int) -> String {
+      let off = abs(s[Self.COUNTED + p] - s[Self.RIGHTS + turn])
+      return off == 0 ? "(+2)" : off == 1 ? "(+1)" : "(0)"
     }
 
     // ---- 종목 그림 ------------------------------------------------------------------------------------------------
@@ -3346,8 +3342,8 @@ final class DuelGame {
         let x = p == 0 ? 18 : Self.W - 18
         pet(p, s[Self.OVER] == p + 1 ? 3 : 0, x, 172, 2, p == 0)
         for i in stride(from: 0, to: Self.RUBS, by: 1) {
-          box(x - 9, 124 - i * 21, 18, 18, 0xcbb791, 0xb59d73)
-          if (i < s[p]) { rubber(x, 133 - i * 21, 8, tint(1 - p)); }
+          box(x - 9, 113 - i * 21, 18, 18, 0xcbb791, 0xb59d73)
+          if (i < s[p]) { rubber(x, 122 - i * 21, 8, tint(1 - p)); }
         }
       }
       if (aiming) {
@@ -3410,7 +3406,7 @@ final class DuelGame {
         if (p == me) { booksPiece(s[Self.BKKIND + p], s[Self.BKTURN + p], x, top + (booksFloor(p) - 2) * 8, 0xb9a88c, true); }
         booksPiece(s[Self.BKKIND + p], s[Self.BKTURN + p], x, top + (s[Self.BKY + p] - 2) * 8, Self.BOOKC[s[Self.BKKIND + p] + 1], false)
       }
-      if (s[Self.BKFULL + p] > 0) { box(left + 6, 84, 68, 20, Self.REDC, Self.INK); text("책장이 넘쳤어요", left + 40, 88, Self.WHITE, 1, 0); }
+      if (s[Self.BKFULL + p] > 0) { box(left - 4, 84, 88, 20, Self.REDC, Self.INK); text("책장이 넘쳤어요", left + 40, 88, Self.WHITE, 1, 0); }
       // 곧 올라올 줄: 책장 안쪽 기둥에 붉은 눈금으로 쌓입니다.
       let come = booksComing(p)
       let post = p == me ? left + 87 : left - 12
@@ -3458,26 +3454,28 @@ final class DuelGame {
       if (which == 6) { box(4, 6, 24, 5, Self.BLUE, Self.INK); box(22, 15, 22, 5, 0xe8c88f, Self.INK); box(6, 24, 20, 5, Self.BLUE, Self.INK); }
       if (which == 7) { line(24, 0, 16, 12, 1, Self.INK); box(11, 11, 10, 6, Self.REDC, Self.INK); pic(Self.FISHART, 28, 15, 1, true); pic(Self.CLAMPART, 6, 19, 1, false); }
       if (which == 8) { rect(4, 4, 18, 14, 0xffd970); rect(28, 12, 16, 14, 0xa9d3ee); line(22, 10, 27, 10, 2, 0xe8913a); line(27, 10, 27, 4, 2, 0xe8913a); }
-      if (which == 9) { box(3, 4, 19, 22, Self.DEEDC[1], Self.INK); box(26, 4, 19, 22, Self.DEEDC[2], Self.INK); pic(Self.HUSHART, 7, 10, 1, false); pic(Self.TELLART, 30, 11, 1, false); for k in stride(from: 0, to: 4, by: 1) { rect(5 + k * 5, 4, 1, 22, Self.INK); rect(28 + k * 5, 4, 1, 22, Self.INK); } }
+      if (which == 9) {
+        rect(0, 27, 48, 3, Self.DARKWOOD)
+        for i in stride(from: 0, to: 6, by: 1) {
+          if (i != 3) { spine(i * 8, 19, Self.BOOKC[1 + i]); }
+        }
+        spine(24, 3, Self.BOOKC[2])
+        spine(24, 11, Self.BOOKC[2])
+        spine(16, 3, Self.BOOKC[2])
+        spine(8, 11, Self.BOOKC[6])
+      }
       if (which == 10) { pic(Self.TEACHFRONT, 2, 3, 1, false); pic(Self.COMICART, 26, 14, 1, false); }
       if (which == 11) { pic(Self.BROOMART, 2, 5, 2, false); pic(Self.DUSTART, 27, 6, 1, false); pic(Self.DUSTART, 30, 18, 1, true); }
       if (which == 12) { thing(0, 4, 3, 1); thing(3, 20, 14, 1); thing(6, 33, 4, 1); }
       if (which == 13) { pic(Self.PLANEART, 6, 4, 2, false); box(30, 25, 14, 4, Self.REDC, Self.INK); }
       if (which == 14) { box(9, 2, 30, 26, Self.WHITE, Self.INK); line(12, 8, 24, 20, 2, 0x5c4636); line(24, 20, 36, 10, 2, 0x5c4636); line(12, 8, 22, 18, 4, 0xffe28a); pic(Self.TAPEART, 24, 6, 1, false); }
-      if (which == 15) { scarf(0, 12, 4, 1); scarf(1, 32, 4, 1); scarf(2, 22, 16, 2); }
+      if (which == 15) { box(2, 2, 21, 13, Self.GOLD, Self.INK); box(25, 15, 21, 13, Self.GOLD, Self.INK); scarf(1, 12, 5, 1); scarf(1, 35, 18, 1); scarf(0, 35, 5, 1); scarf(2, 12, 18, 1); }
       if (which == 16) { rect(0, 25, 48, 5, Self.WOOD); rect(0, 25, 48, 1, Self.INK); rubber(12, 17, 8, Self.MINE); rubber(34, 12, 8, Self.THEIRS); line(21, 15, 25, 14, 1, Self.INK); line(21, 19, 24, 20, 1, Self.INK); }
-      if (which == 17) {
-        rect(0, 27, 48, 3, Self.DARKWOOD)
-        for i in stride(from: 0, to: 6, by: 1) {
-          if (i != 3) { spine(i * 8, 19, Self.BOOKC[1 + i]); }
-        }
-        spine(24, 3, Self.BOOKC[2]); spine(24, 11, Self.BOOKC[2]); spine(16, 3, Self.BOOKC[2]); spine(8, 11, Self.BOOKC[6])
-      }
     }
     /** 그림이 두 플랫폼에서 같은지 견주는 값. */
     @discardableResult func inkDigest() -> Int {
       var h = 7
-      for i in stride(from: 0, to: Self.W * Self.H, by: 1) { h = (h * 31 + px[i]) % 1000003; }
+      for i in stride(from: 0, to: Self.W * Self.DEEP, by: 1) { h = (h * 31 + px[i]) % 1000003; }
       return h
     }
 
@@ -3519,6 +3517,8 @@ final class DuelGame {
     static let SEGS: Int = 300
     static let MATCHES: Int = 64
     static let LOGS: Int = 9000
+    static let RESULT: Int = 3500// 판 결과를 보여 주는 시간. 그다음은 다음 종목의 조작법입니다
+    static let READYBY: Int = 25000// 결과 뒤 이만큼 지나면 저절로 준비합니다(조작법 세 단계를 한 번 다 볼 수 있는 시간)
 
     var duelId: String = ""
     var hostId: String = ""
@@ -3692,10 +3692,10 @@ final class DuelGame {
         loadedSeg = -1
         answers = zeros(64)
         sealSent = zeros(64)
-        wantReady = false
         overBeat = false
       }
-      if (n > settledCount) { settledAt = now; }
+      // 준비는 판마다 새로 받습니다. 남겨 두면 결과도 조작법도 못 본 채 다음 판이 시작됩니다.
+      if (n > settledCount) { settledAt = now; wantReady = false; }
       settledCount = n
       series(order, best, seriesSeed, results, n)
       if (loadedSeg != nowSeg) { enterSegment(); } else if (logSeen < logCount) { takeLog(); }
@@ -3777,6 +3777,14 @@ final class DuelGame {
       if (now < from) { return 2; }
       return s[Self.OVER] != 0 ? 4 : 3
     }
+    /** 준비하는 동안 조작법을 보여 줄 종목. 보여 줄 때가 아니면 -1입니다. */
+    @discardableResult func teaching(_ now: Int) -> Int {
+      let what = phase(now)
+      if (loaded < 0 || (what != 1 && what != 5) || resulting(now)) { return -1; }
+      return playing
+    }
+    /** 방금 끝난 판의 결과를 보여 줄 때인지. 상대가 먼저 준비해 다음 판으로 넘어갔어도 보여 줍니다. */
+    @discardableResult func resulting(_ now: Int) -> Bool { return settledCount > 0 && now - settledAt < Self.RESULT && (phase(now) == 1 || phase(now) == 5); }
     /** 화면을 그릴 때마다 부릅니다. 내 조작을 받아 넣고 지금 틱까지 계산합니다. */
     func advance(_ now: Int) {
       if (loaded < 0) { return; }
@@ -3922,7 +3930,7 @@ final class DuelGame {
             if (ask(6, now)) { finalBody(winner + 1, Self.PLAYED); return post(3, 0, 0); }
             return ""
           }
-        } else if (wantReady || now - settledAt > 10000) {
+        } else if (wantReady || now - settledAt > Self.READYBY) {
           if (ask(7, now)) {
             add(here("now"), str(nowSeg + 1))
             add(segment(nowSeg + 1, "k"), str(loaded + 1))
@@ -3933,7 +3941,7 @@ final class DuelGame {
           }
           return ""
         }
-      } else if (from == 0 && lost == 0 && readyOf(me) == 0 && (wantReady || (loaded > 0 && now - settledAt > 10000))) {
+      } else if (from == 0 && lost == 0 && readyOf(me) == 0 && (wantReady || (loaded > 0 && now - settledAt > Self.READYBY))) {
         if (ask(7, now)) {
           add(segment(nowSeg, mine("r")), Self.STAMP)
           addBeat(now)
@@ -4132,9 +4140,10 @@ final class DuelGame {
       if (what == 2) { say(str(clamp(div(startsAt() - now + 999, 1000), 1, 3)), Self.TITLES[game] + " · " + Self.GOALS[game]); }
       if (what == 6) { say("연결이 끊겼어요", "상대의 복귀까지 " + str(clamp(div(sg[nowSeg * 8 + Self.FAT] + Self.WAIT - now + 999, 1000), 0, 30)) + "초"); }
       if (what == 7) { say("연결이 끊겼어요", "내 연결의 복귀까지 " + str(clamp(div(heardAt + Self.SILENT + Self.WAIT - now + 999, 1000), 0, 30)) + "초"); }
-      if (what == 5) {
-        let r = (ot[loaded * 2] - 1) % 4
-        if (r == 3) { say("비겼어요!", (best > 1 ? str(round + 1) + "판 " : "") + "동점 · " + Self.TITLES[game] + " → " + Self.TITLES[max(0, playing)]); } else { say(r == me + 1 ? "이번 판 승리!" : "이번 판은 졌어요", winText()); }
+      if (what == 5 || resulting(now)) {
+        let r = (ot[(settledCount - 1) * 2] - 1) % 4
+        let next = playing >= 0 ? " · 다음은 " + Self.TITLES[playing] : ""
+        if (r == 3) { say("비겼어요!", "동점" + next); } else { say(r == me + 1 ? "이번 판 승리!" : "이번 판은 졌어요", winText() + next); }
       }
     }
     func soloScene(_ now: Int) {
@@ -4142,5 +4151,353 @@ final class DuelGame {
       draw(tick)
       if (now < Self.COUNTDOWN) { say(str(clamp(div(Self.COUNTDOWN - now + 999, 1000), 1, 3)), Self.GOALS[game]); }
       if (s[Self.OVER] != 0) { say(s[Self.OVER] == 3 ? "비겼어요" : s[Self.OVER] == 1 ? "이겼어요!" : "연습 상대가 이겼어요", "연습은 전적에 남지 않아요"); }
+    }
+
+    // ---- 조작법 튜토리얼 ------------------------------------------------------------------------------------------
+    // 경기 전에 진짜 경기 화면을 대본대로 움직여 종목마다 세 단계로 보여 줍니다. 경기와 섞이지 않게 창이 따로 만든 DuelGame에서만 부릅니다.
+    //   lessonStart(종목) → 화면마다 lessonScene(밀리초) · ← →는 lessonMove(-1 또는 1)
+    static let STEPS: Int = 3
+    static let STEPLONG: Int = 156// 한 단계 5.2초
+    /** 단계마다 굵은 줄과 작은 줄. */
+    static let LESSON: [String] = ["← →로 옆자리로 피하세요", "종이가 날아오는 줄에 서 있으면 맞아요", "스페이스로 종이를 던지세요", "앞에 있는 상대를 맞히면 1점, 5점을 먼저 내면 승리", "코앞까지 온 종이는 스페이스로 받아치기", "내 책상이 노랗게 빛날 때 누르면 되돌아가요", "← →로 노란 표시까지 걸어가세요", "공이 떨어질 자리를 바닥에 미리 보여 줘요", "공이 내려올 때 스페이스를 눌렀다 떼기", "상대 쪽 바닥에 떨어지면 1점, 5점을 먼저 내면 승리", "오래 눌렀다 떼면 멀리 가는 강타", "막대가 빨갛게 차면 떼세요. ↓와 함께 떼면 짧은 공", "스페이스를 누르고 있으면 당겨요", "필통을 내 쪽 노란 선까지 끌어오면 승리", "빨갛게 뜨거워지면 잠깐 떼세요", "뜨거울 때 더 세게 당기지만, 떼야 식어요", "끝까지 누르면 과열! 2초 동안 못 당겨요", "막대가 끝까지 차기 전에 떼는 것이 요령이에요", "방향키로 달려가 왕관을 집으세요", "왕관을 쓰고 있는 동안 맨 위의 막대가 차요", "상대가 썼다면 부딪혀서 뺏으세요", "몸이 닿기만 하면 왕관이 내 것이 돼요", "스페이스를 누르면 빠르게 돌진해요", "맨 위의 막대를 먼저 끝까지(20초) 채우면 승리", "빨간 장애물은 ↑로 뛰어넘기", "바닥에 나오는 화살표를 그대로 누르면 돼요", "파란 장애물은 ↓로 미끄러지기", "위에 매달린 것은 아래로 지나가요", "높은 책탑은 ↑를 두 번!", "잘 피하면 게이지가 차고, 꽉 차면 스페이스로 질주해요", "방향키로 꺾으며 달리세요", "지나간 자리에 분필 선이 남아요", "선이나 벽에 닿으면 상대가 1점", "내 선에 닿아도 안 돼요. 3점을 먼저 내면 승리", "상대 앞을 가로질러 막으세요", "갈수록 빨라지고 가장자리도 지워져요", "← →로 걸어서 아래로 내려가세요", "화면이 계속 올라가니 따라 내려가야 해요", "금 간 노란 책갈피는 ↓로 뚫고 내려가기", "오래 서 있으면 저절로 부서져요", "붉은 압정을 밟으면 ♥를 잃어요", "화면 밖으로 나가도 잃어요. ♥를 먼저 다 잃으면 패배", "스페이스를 누르면 자석이 내려가요", "흔들리는 자석이 물건 쪽을 볼 때 누르세요", "물건마다 점수가 달라요", "멀고 움직이는 것일수록 점수가 높아요", "붉은 압정은 피하세요! -2점", "60초 동안 점수를 더 많이 모으면 승리", "방향키로 내 땅 밖에 선을 그으세요", "내 땅을 나서면 지나간 자리에 선이 남아요", "내 땅으로 돌아오면 그 안이 모두 내 땅!", "크게 돌수록 많이 얻어요. 칸이 많은 쪽이 승리", "돌아오기 전에 선을 밟히면 사라져요", "거꾸로 상대의 선을 밟아 끊을 수도 있어요", "← →로 옮기고 ↑로 돌리세요", "↓를 누르고 있으면 빨리 내려와요", "스페이스를 누르면 바로 꽂혀요", "가로 한 줄을 꽉 채우면 사라져요", "여러 줄을 한 번에 채우면 공격!", "상대 책장이 밀려 올라가요. 먼저 넘치는 쪽이 패배", "스페이스를 누르는 동안 만화책 읽기", "이어서 읽을수록 ×2, ×3으로 빨라져요", "분필이 멈추면 얼른 떼세요", "선생님이 곧 돌아본다는 신호예요", "돌아봤을 때 읽고 있으면 들켜요", "4쪽을 잃어요. 더 많이 읽은 쪽이 승리", "↑ ↓로 펫이 청소할 곳을 고르세요", "상대에게는 안 보여요. 시간이 되면 함께 공개돼요", "← →로 다른 펫을 고르세요", "두 마리를 한곳에 보내도, 나눠 보내도 돼요", "더 많이 보낸 쪽이 먼지를 다 가져가요", "같은 수면 비김! 그 먼지는 다음 차례에 쌓여요", "먼저 물건들의 자리를 외우세요", "8초가 지나면 물건이 모두 사라져요", "방향키로 칸을 고르고 스페이스로 놓기", "아래 노란 칸의 물건을 원래 자리에 놓으세요", "다 놓았으면 스페이스로 제출하기", "많이 맞힌 쪽이 승리, 같으면 먼저 낸 쪽이 승리", "↑ ↓로 각도, ← →로 힘을 맞추세요", "점선이 날아갈 방향을 조금 보여 줘요", "시간이 다 되면 저절로 날아가요", "표적에 더 가까우면 1점, 한가운데면 1점 더", "바람이 미는 만큼 반대로 겨누세요", "화살표가 많을수록 바람이 세요", "방향키로 찢어진 선까지 가세요", "스페이스를 떼고 움직이면 붙지 않아요", "스페이스를 누른 채 선을 따라가세요", "찢어진 곳을 많이 붙일수록 점수가 올라요", "글자를 가리면 5점을 잃어요", "글자 옆에서는 잠깐 떼고 지나가세요", "위에 나온 목도리를 한 펫만 세세요", "다른 목도리는 무시하세요. 색과 무늬가 달라요", "↑ ↓로 수를 맞추고 스페이스로 결정", "결정하지 않으면 시간이 끝났을 때의 수를 내요", "딱 맞히면 2점, 하나 차이는 1점", "네 번 세어서 점수가 높은 쪽이 승리", "← →로 방향, ↑ ↓로 지우개 고르기", "점선 쪽으로 튕겨요. 한 번씩 번갈아 해요", "스페이스를 누르고 있다가 떼세요", "오래 누를수록 세져요. 상대 지우개를 밀어 내세요", "너무 세면 내 지우개도 떨어져요", "상대 지우개 셋을 먼저 떨어뜨리면 승리"]
+    /** 단계마다 보여 줄 키. */
+    static let LESSONKEY: [Int] = [3, 19, 16, 19, 16, 16, 16, 16, 16, 15, 15, 31, 4, 8, 20, 15, 15, 15, 3, 8, 3, 16, 16, 16, 15, 15, 15, 7, 16, 16, 16, 16, 16, 12, 15, 0, 0, 31, 31, 15, 0, 15, 15, 31, 31, 0, 28, 0, 15, 16, 16]
+    var lessonStep: Int = 0
+    var lessonAt: Int = 0// 이 단계에서 지난 틱
+    var lessonFrom: Int = 0// 이 단계가 시작된 틱(창의 시계)
+    var lessonSeen: Bool = false// 세 단계를 다 보았는지
+    var lessonA: Int = 0// 이번 틱에 내가, 상대가 누르는 키
+    var lessonB: Int = 0
+
+    func lessonStart(_ which: Int) {
+      game = which
+      names = blank(2)
+      names[0] = "나"
+      names[1] = "상대"
+      lessonFrom = 0
+      lessonSeen = false
+      lessonSet(0)
+    }
+    /** a가 from부터 span틱 동안이면 key, 아니면 0. */
+    @discardableResult func tap(_ a: Int, _ from: Int, _ span: Int, _ key: Int) -> Int { return a >= from && a < from + span ? key : 0; }
+    func lessonTime(_ at: Int) {
+      tick = at
+      myTick = at - 1
+    }
+    /** 단계의 첫 장면을 차립니다. */
+    func lessonSet(_ n: Int) {
+      lessonStep = n
+      lessonAt = 0
+      start(game, 20231 + game * 31, 0)
+      shownKeys = 0
+      if (game == 1) {
+        s[Self.VSIDE] = 0
+        s[Self.BX] = n == 0 ? 12000 : 8000
+        s[Self.VX] = n == 0 ? 4500 : 8000
+      }
+      if (game == 2 && n == 2) { s[Self.HEAT] = 90; }
+      if (game == 3) {
+        s[Self.CX] = n == 1 ? 7000 : 4000
+        s[Self.CY] = 15900
+        s[Self.CY + 1] = 15900
+        s[Self.CX + 1] = n == 0 ? 28000 : n == 1 ? 17000 : 10000
+        s[Self.KX] = 13500
+        s[Self.KY] = 15900
+        if (n > 0) { s[Self.CROWNED] = 2; s[1] = 120; }
+      }
+      if (game == 4) {
+        for i in stride(from: 0, to: Self.BLOCKS, by: 1) {
+          s[Self.BLOCK + i] = i == 0 ? 300 : i == 1 && n < 2 ? 480 : 99999
+          s[Self.BLOCKKIND + i] = n
+        }
+        if (n == 2) { s[Self.CHARGE] = 92; }
+      }
+      if (game == 5) { lessonChalk(n); }
+      if (game == 6) { lessonPages(n); }
+      if (game == 7) {
+        for i in stride(from: 0, to: Self.ITEMS, by: 1) { fishPut(i, 0, 0, 1, 0); s[Self.ITEM + i * Self.IS + 3] = 9999; }
+        if (n == 0) { fishPut(0, 11300, 9500, 1, 0); fishPut(1, 7600, 11200, 2, 0); fishPut(2, 21000, 10000, 1, 0); fishPut(3, 25000, 13500, 2, 0); }
+        if (n == 1) { fishPut(0, 5200, 9000, 1, 0); fishPut(1, 11700, 11900, 2, 0); fishPut(2, 18500, 13200, 3, 0); fishPut(3, 26000, 11000, 4, 0); }
+        if (n == 2) { fishPut(0, 11400, 10800, 4, 0); fishPut(1, 20000, 9800, 1, 0); s[0] = 7; }
+      }
+      if (game == 8 && n == 2) { s[Self.HX + 1] = 12; s[Self.HY + 1] = 3; }
+      if (game == 9 && n > 0) {
+        s[Self.BKKIND] = 0
+        s[Self.BKX] = n == 1 ? 3 : 7
+        s[Self.BKY] = 6
+        s[Self.BKTURN] = n == 1 ? 0 : 1
+        let first = n == 1 ? 19 : 16
+        for y in stride(from: first, to: Self.SHELFH, by: 1) {
+          for x in stride(from: 0, to: Self.SHELFW, by: 1) {
+            if (n == 1 ? x < 3 || x > 6 : x < 9) { s[Self.BKGRID + y * Self.SHELFW + x] = 1 + div(x + y * 2, 3) % 7; }
+          }
+        }
+        for y in stride(from: 15, to: Self.SHELFH, by: 1) {
+          for x in stride(from: 0, to: Self.SHELFW, by: 1) {
+            if ((x * 5 + y * 3) % 7 > 1) { s[Self.BKGRID + (Self.SHELFH + y) * Self.SHELFW + x] = 1 + (x + y) % 7; }
+          }
+        }
+      }
+      if (game == 10) {
+        s[Self.TLEFT] = n == 0 ? 400 : n == 1 ? 62 : 34
+        if (n == 2) { s[Self.TMODE] = 1; s[0] = Self.PAGES * 10; }
+      }
+      if (game == 11) {
+        lessonTime(n == 2 ? Self.SEND - 24 : 30)
+        if (n == 1) { u[Self.UPUT + 1] = 2; }
+        if (n == 2) { u[Self.UPUT + 1] = 0; }
+      }
+      if (game == 12) { lessonDesk(n); }
+      if (game == 13) {
+        s[Self.WIND] = n == 2 ? -3 : 1
+        s[Self.AIM] = n == 2 ? 144 : 226
+        lessonTime(n == 0 ? 20 : Self.THROW - 34)
+        if (n > 0) { u[Self.UPOWER] = n == 1 ? 57 : 62; }
+      }
+      if (game == 14) {
+        if (n == 0) { s[Self.TX] = 3000; s[Self.TY] = 12600; }
+        if (n == 2) { s[Self.TX] = s[Self.WORD + 6] * 100 - 3600; s[Self.TY] = s[Self.WORD + 7] * 100; }
+      }
+      if (game == 15) {
+        if (n == 2) { u[Self.UCOUNT] = s[Self.RIGHTS]; lessonTime(Self.CALL - 37); }
+      }
+      if (game == 16) {
+        s[Self.ETURN] = 0
+        s[Self.ELAY] = 3
+        s[Self.EX + 1] = n == 1 ? 16800 : n == 2 ? 22500 : 9000
+        s[Self.EY + 1] = 10400
+        s[Self.EX + 4] = n == 1 ? 24300 : 9500
+        s[Self.EY + 4] = n == 0 ? 7000 : 10400
+        if (n == 2) { s[Self.EY + 4] = 7000; }
+      }
+    }
+    func lessonChalk(_ n: Int) {
+      for i in stride(from: 0, to: Self.CW * Self.CH, by: 1) { s[Self.BOARD + i] = 0; }
+      s[Self.PAUSE] = 14
+      s[Self.HX] = n == 0 ? 10 : n == 1 ? 14 : 26
+      s[Self.HY] = n == 0 ? 20 : n == 1 ? 12 : 10
+      s[Self.HX + 1] = n == 0 ? 52 : n == 1 ? 27 : 17
+      s[Self.HY + 1] = n == 0 ? 12 : n == 1 ? 28 : 16
+      s[Self.DIR] = 1
+      s[Self.DIR + 1] = n == 0 ? 3 : n == 1 ? 0 : 1
+      for p in stride(from: 0, to: 2, by: 1) { s[Self.BOARD + s[Self.HY + p] * Self.CW + s[Self.HX + p]] = p + 1; }
+    }
+    func lessonPages(_ n: Int) {
+      for r in stride(from: 0, to: 24, by: 1) {
+        for k in stride(from: 0, to: 4, by: 1) { pageSet(r, k, 0); }
+        if (r > 1) {
+          if (n == 0) { pageSet(r, r % 2 == 0 ? 2 : 3, 1); }
+          if (n == 1) { pageSet(r, 2, r < 7 ? 2 : 1); }
+          if (n == 2) { pageSet(r, r == 2 ? 2 : 3, r == 3 ? 3 : 1); }
+        }
+      }
+      if (n == 2) { pageSet(2, 0, 1); pageSet(4, 0, 1); }
+    }
+    func lessonDesk(_ n: Int) {
+      // 문구 여덟 개의 자리: 연필 3번째, 지우개 9번째 …
+      let where = 2 + 8 * 12
+      s[Self.SPOT] = where % 12
+      s[Self.SPOT + 1] = div(where, 12)
+      s[Self.SPOT + 2] = 0
+      s[Self.SPOT + 3] = 5
+      s[Self.SPOT + 4] = 7
+      s[Self.SPOT + 5] = 3
+      s[Self.SPOT + 6] = 10
+      s[Self.SPOT + 7] = 11
+      if (n == 0) { return; }
+      lessonTime(Self.VIEW + 60)
+      if (n == 2) {
+        for i in stride(from: 0, to: Self.THINGS - 1, by: 1) { u[Self.UPLACE + i] = s[Self.SPOT + i] + 1; }
+        u[Self.UHAND] = Self.THINGS
+        u[Self.UCURSOR] = 10
+      }
+    }
+    /** 이번 틱에 두 사람이 누르는 키를 정합니다. */
+    func lessonKeys(_ a: Int) {
+      let n = lessonStep
+      lessonA = 0
+      lessonB = 0
+      if (game == 0) {
+        if (n == 0) { lessonA = tap(a, 40, 9, Self.LEFT) + tap(a, 104, 9, Self.RIGHT); lessonB = tap(a, 16, 5, Self.SPACE) + tap(a, 66, 5, Self.LEFT) + tap(a, 78, 5, Self.SPACE); }
+        if (n == 1) { lessonA = tap(a, 22, 9, Self.SPACE) + tap(a, 88, 9, Self.RIGHT) + tap(a, 104, 9, Self.SPACE); lessonB = tap(a, 80, 5, Self.RIGHT); }
+        if (n == 2) { lessonA = tap(a, 51, 9, Self.SPACE) + tap(a, 131, 9, Self.SPACE); lessonB = tap(a, 17, 5, Self.SPACE) + tap(a, 97, 5, Self.SPACE); }
+      }
+      if (game == 1) {
+        if (n == 0) { lessonA = tap(a, 8, 25, Self.RIGHT) + tap(a, 56, 6, Self.SPACE); lessonB = tap(a, 68, 15, Self.LEFT) + tap(a, 99, 5, Self.SPACE); }
+        if (n == 1) { lessonA = tap(a, 56, 6, Self.SPACE); }
+        if (n == 2) { lessonA = tap(a, 42, 21, Self.SPACE); }
+      }
+      if (game == 2) {
+        if (n == 0) { lessonA = tap(a, 14, 56, Self.SPACE) + tap(a, 104, 46, Self.SPACE); lessonB = tap(a, 30, 20, Self.SPACE); }
+        if (n == 1) { lessonA = tap(a, 6, 74, Self.SPACE) + tap(a, 122, 40, Self.SPACE); lessonB = tap(a, 20, 30, Self.SPACE) + tap(a, 84, 30, Self.SPACE); }
+        if (n == 2) { lessonA = tap(a, 6, 74, Self.SPACE); lessonB = tap(a, 66, 74, Self.SPACE); }
+      }
+      if (game == 3) {
+        if (n == 0) { lessonA = tap(a, 14, 42, Self.RIGHT) + tap(a, 66, 20, Self.UP) + tap(a, 104, 40, Self.LEFT); lessonB = tap(a, 40, 34, Self.LEFT) + tap(a, 80, 18, Self.UP); }
+        if (n == 1) { lessonA = tap(a, 24, 80, Self.RIGHT) + tap(a, 104, 34, Self.UP); }
+        if (n == 2) { lessonA = tap(a, 10, 90, Self.RIGHT) + tap(a, 26, 9, Self.SPACE) + tap(a, 63, 9, Self.SPACE) + tap(a, 104, 34, Self.UP); lessonB = tap(a, 0, 54, Self.RIGHT); }
+      }
+      if (game == 4) {
+        if (n == 0) { lessonA = tap(a, 71, 9, Self.UP) + tap(a, 116, 9, Self.UP); lessonB = tap(a, 70, 5, Self.UP); }
+        if (n == 1) { lessonA = tap(a, 71, 9, Self.DOWN) + tap(a, 116, 9, Self.DOWN); lessonB = tap(a, 70, 5, Self.DOWN); }
+        if (n == 2) { lessonA = tap(a, 63, 5, Self.UP) + tap(a, 71, 6, Self.UP) + tap(a, 100, 9, Self.SPACE); lessonB = tap(a, 63, 5, Self.UP) + tap(a, 71, 5, Self.UP); }
+      }
+      if (game == 5) {
+        if (n == 0) { lessonA = tap(a, 40, 9, Self.UP) + tap(a, 72, 9, Self.RIGHT) + tap(a, 110, 9, Self.DOWN); lessonB = tap(a, 50, 5, Self.DOWN) + tap(a, 92, 5, Self.LEFT); }
+        if (n == 1) { lessonA = tap(a, 90, 9, Self.UP); }
+        if (n == 2) { lessonA = tap(a, 46, 9, Self.DOWN); }
+      }
+      if (game == 6) {
+        if (n == 0) { lessonA = tap(a, 18, 8, Self.RIGHT) + tap(a, 56, 8, Self.LEFT) + tap(a, 92, 8, Self.RIGHT) + tap(a, 126, 8, Self.LEFT); }
+        if (n == 1) { lessonA = tap(a, 18, 8, Self.DOWN) + tap(a, 48, 8, Self.DOWN) + tap(a, 78, 8, Self.DOWN) + tap(a, 108, 8, Self.DOWN); }
+        if (n == 2) { lessonA = tap(a, 30, 8, Self.RIGHT); }
+        // 상대는 거울처럼 움직입니다.
+        lessonB = (lessonA & Self.DOWN) + ((lessonA & Self.LEFT) != 0 ? Self.RIGHT : 0) + ((lessonA & Self.RIGHT) != 0 ? Self.LEFT : 0)
+        if (n == 2) { lessonB = tap(a, 60, 8, Self.RIGHT); }
+      }
+      if (game == 7) { lessonA = tap(a, 31, 9, Self.SPACE); lessonB = tap(a, 82, 5, Self.SPACE); }
+      if (game == 8) {
+        if (n == 0) { lessonA = tap(a, 16, 9, Self.RIGHT) + tap(a, 66, 9, Self.UP) + tap(a, 100, 9, Self.RIGHT); lessonB = tap(a, 26, 5, Self.LEFT) + tap(a, 60, 5, Self.DOWN); }
+        if (n == 1) { lessonA = tap(a, 10, 9, Self.RIGHT) + tap(a, 46, 9, Self.UP) + tap(a, 70, 9, Self.LEFT) + tap(a, 101, 9, Self.DOWN); lessonB = tap(a, 40, 5, Self.UP); }
+        if (n == 2) { lessonA = tap(a, 16, 9, Self.RIGHT) + tap(a, 104, 9, Self.LEFT); lessonB = tap(a, 48, 5, Self.DOWN); }
+      }
+      if (game == 9) {
+        if (n == 0) { lessonA = tap(a, 18, 5, Self.RIGHT) + tap(a, 32, 5, Self.RIGHT) + tap(a, 54, 6, Self.UP) + tap(a, 76, 5, Self.LEFT) + tap(a, 90, 5, Self.LEFT) + tap(a, 112, 6, Self.UP); lessonB = tap(a, 40, 5, Self.LEFT) + tap(a, 70, 5, Self.UP); }
+        if (n == 1) { lessonA = tap(a, 46, 9, Self.SPACE); }
+        if (n == 2) { lessonA = tap(a, 36, 9, Self.SPACE); lessonB = tap(a, 96, 5, Self.SPACE); }
+      }
+      if (game == 10) {
+        if (n == 0) { lessonA = tap(a, 18, 150, Self.SPACE); lessonB = tap(a, 60, 50, Self.SPACE); }
+        if (n == 1) { lessonA = tap(a, 0, 72, Self.SPACE) + tap(a, 142, 30, Self.SPACE); lessonB = tap(a, 10, 58, Self.SPACE); }
+        if (n == 2) { lessonA = tap(a, 0, 46, Self.SPACE); lessonB = tap(a, 0, 14, Self.SPACE); }
+      }
+      if (game == 11) {
+        if (n == 0) { lessonA = tap(a, 28, 8, Self.DOWN) + tap(a, 62, 8, Self.DOWN) + tap(a, 104, 8, Self.UP); }
+        if (n == 1) { lessonA = tap(a, 28, 8, Self.RIGHT) + tap(a, 62, 8, Self.UP) + tap(a, 104, 8, Self.LEFT); }
+      }
+      if (game == 12) {
+        if (n == 1) { lessonA = tap(a, 16, 7, Self.RIGHT) + tap(a, 34, 7, Self.RIGHT) + tap(a, 54, 8, Self.SPACE) + tap(a, 86, 7, Self.DOWN) + tap(a, 106, 8, Self.SPACE); }
+        if (n == 2) { lessonA = tap(a, 18, 7, Self.RIGHT) + tap(a, 44, 8, Self.SPACE) + tap(a, 88, 8, Self.SPACE); }
+      }
+      if (game == 13 && n == 0) { lessonA = tap(a, 18, 24, Self.UP) + tap(a, 58, 24, Self.RIGHT) + tap(a, 98, 30, Self.LEFT); }
+      if (game == 14) {
+        if (n < 2) { lessonFollow(n == 0 ? 44 : 0, n == 1); } else { lessonA = tap(a, 20, 80, Self.RIGHT) + tap(a, 20, 80, Self.SPACE); }
+      }
+      if (game == 15 && n == 1) {
+        for i in stride(from: 0, to: s[Self.RIGHTS], by: 1) { lessonA += tap(a, 16 + i * 13, 7, Self.UP); }
+        lessonA += tap(a, 30 + s[Self.RIGHTS] * 13, 9, Self.SPACE)
+      }
+      if (game == 16) {
+        if (n == 0) { lessonA = tap(a, 16, 20, Self.RIGHT) + tap(a, 58, 8, Self.DOWN) + tap(a, 88, 22, Self.LEFT) + tap(a, 126, 8, Self.UP); }
+        if (n == 1) { lessonA = tap(a, 26, 41, Self.SPACE); }
+        if (n == 2) { lessonA = tap(a, 26, 41, Self.SPACE); }
+      }
+    }
+    /** 찢어진 선을 따라가는 방향키. from번째 점부터 갑니다. */
+    func lessonFollow(_ from: Int, _ stick: Bool) {
+      var i = from
+      while (i < Self.STEM - 1 && (near(s[Self.TX] - s[Self.TEAR + i * 2] * 100, s[Self.TY] - s[Self.TEAR + i * 2 + 1] * 100, 260) || (s[Self.COVER + i] & 1) != 0)) { i += 1; }
+      if (from > 0 && i > from) { return; }
+      let dx = s[Self.TEAR + i * 2] * 100 - s[Self.TX]
+      let dy = s[Self.TEAR + i * 2 + 1] * 100 - s[Self.TY]
+      if (abs(dx) > 120) { lessonA += dx > 0 ? Self.RIGHT : Self.LEFT; }
+      if (abs(dy) > 120) { lessonA += dy > 0 ? Self.DOWN : Self.UP; }
+      if (stick) { lessonA += Self.SPACE; }
+    }
+    /** 비공개 종목에서 상대가 내는 답. */
+    @discardableResult func lessonFoe() -> Int {
+      if (game == 11) { return 3; }
+      if (game == 13) { return 45 + 68 * 128; }
+      if (game == 15) { return s[Self.RIGHTS] + 2 + 300 * 64; }
+      return 0
+    }
+    func lessonTick() {
+      lessonKeys(lessonAt)
+      if (Self.OPENLY[game] == 1) {
+        s[Self.KEY] = lessonA
+        s[Self.KEY + 1] = lessonB
+      } else {
+        for k in stride(from: 0, to: 5, by: 1) {
+          let key = 1 << k
+          if ((shownKeys & key) != (lessonA & key)) { uiKey(key, (lessonA & key) != 0); }
+        }
+        let turn = sealTurn()
+        if (sealTick(turn) == tick && !hasSeal(0, turn)) { unseal(0, turn, uiAnswer()); unseal(1, turn, lessonFoe()); }
+        uiTick(tick)
+      }
+      shownKeys = lessonA
+      outCount = 0
+      // 꼬리잡기는 부딪힌 장면에서 멈춰 둡니다.
+      if (game == 5 && s[Self.CRASH] != 0) { s[Self.PAUSE] = 9; }
+      step()
+      lessonAt += 1
+    }
+    /** 앞뒤 단계로 넘깁니다. 마지막에서 더 넘기면 처음으로 돌아갑니다. */
+    func lessonMove(_ by: Int) {
+      let next = lessonStep + by
+      if (next < 0) { lessonFrom += lessonAt; lessonSet(0); return; }
+      if (next >= Self.STEPS) { lessonSeen = true; }
+      lessonFrom += lessonAt
+      lessonSet(next % Self.STEPS)
+    }
+    /** 튜토리얼 한 화면. now는 lessonStart부터의 밀리초입니다. */
+    func lessonScene(_ now: Int) {
+      let total = div(now, 100) * 3 + div(now % 100 * 3, 100)
+      // 창이 오래 멈춰 있었으면 보던 단계를 처음부터 다시 보여 줍니다.
+      if (total - lessonFrom > Self.STEPLONG * 2) { lessonFrom = total; lessonSet(lessonStep); }
+      while (total - lessonFrom >= Self.STEPLONG) {
+        lessonFrom += Self.STEPLONG
+        if (lessonStep == Self.STEPS - 1) { lessonSeen = true; }
+        lessonSet((lessonStep + 1) % Self.STEPS)
+      }
+      while (lessonAt < total - lessonFrom) { lessonTick(); }
+      part = now * 3 % 100
+      draw(tick)
+      lessonMarks()
+      lessonBoard()
+    }
+    /** 경기에는 없는 표시: 물건의 점수, 세어야 할 펫의 번호. */
+    func lessonMarks() {
+      if (game == 7 && lessonStep == 1) {
+        for i in stride(from: 0, to: 4, by: 1) {
+          let o = Self.ITEM + i * Self.IS
+          let x = div(s[o], 100)
+          if (s[o + 3] == 0) { text((i == 3 ? "-2" : i == 0 ? "1" : i == 1 ? "3" : "5") + "점", x, div(s[o + 1], 100) + 10, i == 3 ? Self.REDC : Self.INK, 1, 1); }
+        }
+      }
+      if (game == 15 && lessonStep == 0) {
+        for i in stride(from: 0, to: s[Self.RIGHTS], by: 1) {
+          let o = Self.CROWD + i * 5
+          if (lessonAt > 24 + i * 14) {
+            let x = div(glide(o), 100)
+            let y = div(glide(o + 1), 100)
+            box(x - 9, y - 46, 18, 16, Self.GOLD, Self.INK)
+            text(str(i + 1), x, y - 44, Self.INK, 1, 1)
+          }
+        }
+      }
+    }
+    /** 안내판: 왼쪽에 ‘조작법’, 가운데에 키, 오른쪽에 단계, 그 아래 설명 두 줄. */
+    func lessonBoard() {
+      floorY = Self.DEEP
+      rect(0, Self.H, div(Self.W * lessonAt, Self.STEPLONG), 2, Self.GOLD)
+      box(5, 184, 38, 14, Self.BLUE, Self.INK)
+      text("조작법", 24, 186, Self.WHITE, 1, 0)
+      for i in stride(from: 0, to: Self.STEPS, by: 1) { box(Self.W - 40 + i * 12, 187, 9, 9, i == lessonStep ? Self.GOLD : Self.CARD, Self.INK); }
+      let keys = Self.LESSONKEY[game * Self.STEPS + lessonStep]
+      if (keys > 0) { caps(keys, 160 - div(caps(keys, 0, -1, 0), 2), 184, shownKeys); }
+      text(Self.LESSON[(game * Self.STEPS + lessonStep) * 2], 160, keys > 0 ? 200 : 192, Self.INK, 1, 1)
+      text(Self.LESSON[(game * Self.STEPS + lessonStep) * 2 + 1], 160, keys > 0 ? 213 : 208, 0x7a6350, 1, 0)
+      floorY = Self.H
+    }
+    /** 자체 검사: 튜토리얼을 15초 돌린 그림의 값. Windows와 Mac이 원본과 같아야 합니다. */
+    @discardableResult func lessonDigest(_ which: Int) -> Int {
+      lessonStart(which)
+      var h = 7
+      for i in stride(from: 1, to: 16, by: 1) {
+        lessonScene(i * 1010)
+        h = (h * 31 + inkDigest() + textCount) % 1000003
+      }
+      return h
     }
 }

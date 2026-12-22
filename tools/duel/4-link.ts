@@ -37,6 +37,8 @@ const LAG: int = 3;
 const SEGS: int = 300;
 const MATCHES: int = 64;
 const LOGS: int = 9000;
+const RESULT: int = 3500; // 판 결과를 보여 주는 시간. 그다음은 다음 종목의 조작법입니다
+const READYBY: int = 25000; // 결과 뒤 이만큼 지나면 저절로 준비합니다(조작법 세 단계를 한 번 다 볼 수 있는 시간)
 
 let duelId: string = '';
 let hostId: string = '';
@@ -210,10 +212,10 @@ function refresh(now: int): void {
     loadedSeg = -1;
     answers = zeros(64);
     sealSent = zeros(64);
-    wantReady = false;
     overBeat = false;
   }
-  if (n > settledCount) { settledAt = now; }
+  // 준비는 판마다 새로 받습니다. 남겨 두면 결과도 조작법도 못 본 채 다음 판이 시작됩니다.
+  if (n > settledCount) { settledAt = now; wantReady = false; }
   settledCount = n;
   series(order, best, seriesSeed, results, n);
   if (loadedSeg !== nowSeg) { enterSegment(); } else if (logSeen < logCount) { takeLog(); }
@@ -295,6 +297,14 @@ function phase(now: int): int {
   if (now < from) { return 2; }
   return s[OVER] !== 0 ? 4 : 3;
 }
+/** 준비하는 동안 조작법을 보여 줄 종목. 보여 줄 때가 아니면 -1입니다. */
+function teaching(now: int): int {
+  const what = phase(now);
+  if (loaded < 0 || (what !== 1 && what !== 5) || resulting(now)) { return -1; }
+  return playing;
+}
+/** 방금 끝난 판의 결과를 보여 줄 때인지. 상대가 먼저 준비해 다음 판으로 넘어갔어도 보여 줍니다. */
+function resulting(now: int): boolean { return settledCount > 0 && now - settledAt < RESULT && (phase(now) === 1 || phase(now) === 5); }
 /** 화면을 그릴 때마다 부릅니다. 내 조작을 받아 넣고 지금 틱까지 계산합니다. */
 function advance(now: int): void {
   if (loaded < 0) { return; }
@@ -440,7 +450,7 @@ function poll(now: int): string {
         if (ask(6, now)) { finalBody(winner + 1, PLAYED); return post(3, 0, 0); }
         return '';
       }
-    } else if (wantReady || now - settledAt > 10000) {
+    } else if (wantReady || now - settledAt > READYBY) {
       if (ask(7, now)) {
         add(here('now'), str(nowSeg + 1));
         add(segment(nowSeg + 1, 'k'), str(loaded + 1));
@@ -451,7 +461,7 @@ function poll(now: int): string {
       }
       return '';
     }
-  } else if (from === 0 && lost === 0 && readyOf(me) === 0 && (wantReady || (loaded > 0 && now - settledAt > 10000))) {
+  } else if (from === 0 && lost === 0 && readyOf(me) === 0 && (wantReady || (loaded > 0 && now - settledAt > READYBY))) {
     if (ask(7, now)) {
       add(segment(nowSeg, mine('r')), STAMP);
       addBeat(now);
@@ -653,9 +663,10 @@ function scene(now: int): void {
   if (what === 2) { say(str(clamp(div(startsAt() - now + 999, 1000), 1, 3)), TITLES[game] + ' · ' + GOALS[game]); }
   if (what === 6) { say('연결이 끊겼어요', '상대의 복귀까지 ' + str(clamp(div(sg[nowSeg * 8 + FAT] + WAIT - now + 999, 1000), 0, 30)) + '초'); }
   if (what === 7) { say('연결이 끊겼어요', '내 연결의 복귀까지 ' + str(clamp(div(heardAt + SILENT + WAIT - now + 999, 1000), 0, 30)) + '초'); }
-  if (what === 5) {
-    const r = (ot[loaded * 2] - 1) % 4;
-    if (r === 3) { say('비겼어요!', (best > 1 ? str(round + 1) + '판 ' : '') + '동점 · ' + TITLES[game] + ' → ' + TITLES[max(0, playing)]); } else { say(r === me + 1 ? '이번 판 승리!' : '이번 판은 졌어요', winText()); }
+  if (what === 5 || resulting(now)) {
+    const r = (ot[(settledCount - 1) * 2] - 1) % 4;
+    const next = playing >= 0 ? ' · 다음은 ' + TITLES[playing] : '';
+    if (r === 3) { say('비겼어요!', '동점' + next); } else { say(r === me + 1 ? '이번 판 승리!' : '이번 판은 졌어요', winText() + next); }
   }
 }
 function soloScene(now: int): void {

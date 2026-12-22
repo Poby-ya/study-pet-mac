@@ -75,7 +75,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
 
     // ---- 화면 바꾸기 -----------------------------------------------------------------------------------------------
     private var canvas: DuelCanvas?
-    private var line: NSTextField?, sub: NSTextField?, study: NSTextField?
+    private var line: NSTextField?, study: NSTextField?
     private var primary: ClosureButton?, columns = 4
     private var ready: ClosureButton?, inviteButton: ClosureButton?, leaveButton: ClosureButton?, rehearse: ClosureButton?
     private weak var list: NSScrollView?
@@ -87,7 +87,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     private func refill() {
         let kept = at == .setup ? list?.contentView.bounds.origin : nil
         body.subviews.forEach { $0.removeFromSuperview() }
-        canvas = nil; line = nil; sub = nil; study = nil; ready = nil; primary = nil; inviteButton = nil; leaveButton = nil; rehearse = nil; shown = ""
+        canvas = nil; line = nil; study = nil; ready = nil; primary = nil; inviteButton = nil; leaveButton = nil; rehearse = nil; shown = ""
         switch at {
         case .setup, nil: setup()
         case .waiting: waiting()
@@ -246,7 +246,41 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     // ---- 경기와 연습 -----------------------------------------------------------------------------------------------
     private var solo: DuelGame?, soloFrom = 0.0, soloGame = 0
     private var soloTime: Int { Int((ProcessInfo.processInfo.systemUptime - soloFrom) * 1000) }
-    private func practise(_ which: Int) {
+    /// 조작법 튜토리얼: 경기와 따로 도는 게임입니다. 연습에서는 `taught`가 켜질 때까지, 대결에서는 준비하는 동안 나옵니다.
+    private(set) var lesson: DuelGame?
+    private var lessonFrom = 0.0, taught = false
+    private var teaching: Int {
+        if at == .practice { return taught ? -1 : soloGame }
+        guard at == .play, let link = desk.link else { return -1 }
+        return link.game.teaching(link.clock)
+    }
+    /// 준비 단계라 방향키와 스페이스를 경기로 보내지 않는 동안.
+    private var preparing: Bool {
+        if at == .practice { return !taught }
+        return at == .play && [1, 5].contains(desk.link?.phase ?? 0)
+    }
+    private func teach(_ shown: DuelGame, _ which: Int) -> DuelGame {
+        let now = ProcessInfo.processInfo.systemUptime
+        let game: DuelGame
+        if let kept = lesson, kept.game == which { game = kept } else {
+            game = DuelGame()
+            // 튜토리얼에서는 언제나 내가 왼쪽입니다.
+            let half = shown.petPx.count / 2
+            if at == .play && desk.link?.side == 1 { game.petPx = Array(shown.petPx[half...]) + Array(shown.petPx[..<half]) } else { game.petPx = shown.petPx }
+            game.lessonStart(which); lesson = game; lessonFrom = now
+        }
+        game.lessonScene(Int((now - lessonFrom) * 1000))
+        return game
+    }
+    /// 조작법을 끝까지 보기 전에는 건너뛰기, 다 본 뒤에는 준비·시작입니다.
+    private var skip: String {
+        let seen = lesson?.lessonSeen == true
+        if at == .practice { return seen ? "연습 시작" : "건너뛰고 시작" }
+        return seen ? "준비" : "건너뛰고 준비"
+    }
+    private func practise(_ which: Int, known: Bool = false) {
+        taught = known; lesson = nil
+        if at == .practice { at = nil } // 버튼이 바뀌므로 화면을 새로 만듭니다
         let game = DuelGame()
         game.names = [desk.host.name().isEmpty ? "나" : desk.host.name(), "연습 상대"]; game.petPx = DuelPets.pixels(desk.host.pet(), nil)
         game.soloStart(which, Int.random(in: 1..<2_147_483_647))
@@ -255,26 +289,29 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     }
     private var game: DuelGame? { at == .practice ? solo : desk.link?.game }
     private var playing: Bool {
-        if at == .practice { return solo.map { soloTime >= DuelGame.COUNTDOWN && $0.s[DuelGame.OVER] == 0 } ?? false }
+        if at == .practice { return taught && solo.map { soloTime >= DuelGame.COUNTDOWN && $0.s[DuelGame.OVER] == 0 } ?? false }
         return at == .play && desk.link?.phase == 3
     }
     private func stage(_ practice: Bool) {
-        let view = DuelCanvas(frame: NSRect(x: 0, y: 0, width: wide, height: max(180, high - 96))); view.autoresizingMask = [.width, .height]
+        let view = DuelCanvas(frame: NSRect(x: 0, y: 0, width: wide, height: max(180, high - 72))); view.autoresizingMask = [.width, .height]
         body.addSubview(view); canvas = view
-        line = words(" ", 12, high - 88, wide - 24, PixelTheme.font()); sub = words(" ", 12, high - 64, wide - 24)
+        line = words(" ", 12, high - 64, wide - 24, PixelTheme.font()) // 조작법은 그림 안의 안내판에 있습니다
         var foot: [ClosureButton] = []
         if practice {
-            foot = [button("다시 연습", .primary) { [unowned self] in self.practise(self.soloGame) }, button(desk.link == nil ? "연습 끝내고 목록으로" : "대결 준비로 돌아가기") { [unowned self] in self.solo = nil; self.follow() }]
+            let go = button(taught ? "다시 연습" : skip, .primary) { [unowned self] in self.practise(self.soloGame, known: true) }; ready = go
+            foot = [go]
+            if taught { foot.append(button("조작법 보기") { [unowned self] in self.practise(self.soloGame) }) }
+            foot += [button(desk.link == nil ? "연습 끝내고 목록으로" : "대결 준비로 돌아가기") { [unowned self] in self.solo = nil; self.follow() }]
         } else {
-            let b = button("준비", .primary) { [unowned self] in self.desk.link?.game.wantReady = true }; ready = b; b.isEnabled = false
+            let b = button(skip, .primary) { [unowned self] in self.desk.link?.game.wantReady = true }; ready = b; b.isEnabled = false
             let out = button("기권하고 나가기") { [unowned self] in self.quit() }; leaveButton = out // 넓은 글로 자리를 잡고, 시작 전에는 ‘신청 취소’로 보입니다
-            let try_ = button("잠깐 연습") { [unowned self] in if let link = self.desk.link { self.practise(link.game.game) } }; rehearse = try_
+            let try_ = button("잠깐 연습") { [unowned self] in if let link = self.desk.link { self.practise(link.game.game, known: true) } }; rehearse = try_
             foot = [b, out, try_]
             let said = words(" ", out.frame.width + b.frame.width + 30, high - 32, 260); said.autoresizingMask = [.minYMargin]; study = said
         }
         for (i, b) in foot.enumerated() { b.setFrameOrigin(NSPoint(x: i == 0 ? 12 : foot[i - 1].frame.maxX + 6, y: high - 40)); body.addSubview(b) }
         foot.forEach { $0.autoresizingMask = [.minYMargin] } // 뒤집힌 좌표에서 아래에 붙음
-        line?.autoresizingMask = [.minYMargin, .width]; sub?.autoresizingMask = [.minYMargin, .width]
+        line?.autoresizingMask = [.minYMargin, .width]
         wasPlaying = false
         makeFirstResponder(nil)
     }
@@ -291,14 +328,11 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         case 126: return 4
         case 125: return 8
         case 49, 36, 76: return 16 // 스페이스, 엔터
-        case 18, 83: return 101
-        case 19, 84: return 102
-        case 20, 85: return 103
         default: return 0
         }
     }
     private var capturing: Bool {
-        if at == .practice { return solo?.s[DuelGame.OVER] == 0 }
+        if at == .practice { return taught && solo?.s[DuelGame.OVER] == 0 }
         return at == .play && [2, 3, 4, 6, 7].contains(desk.link?.phase ?? 0)
     }
     /// 버튼에 초점이 있어도 경기 키는 경기로 갑니다.
@@ -306,9 +340,18 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         if event.type == .keyDown, event.modifierFlags.intersection([.command, .control, .option]).isEmpty, capturing, Self.code(event.keyCode) > 0 {
             press(event.keyCode, true, again: event.isARepeat); return
         }
+        if event.type == .keyDown, event.modifierFlags.intersection([.command, .control, .option]).isEmpty, preparing, turn(event.keyCode, again: event.isARepeat) { return }
         if event.type == .keyDown, event.modifierFlags.intersection([.command, .control, .option]).isEmpty, !(firstResponder is NSControl), browse(event.keyCode) { return }
         if event.type == .keyUp, held.contains(event.keyCode) { press(event.keyCode, false); return }
         super.sendEvent(event)
+    }
+    /// 조작법이 나오는 동안: ← →는 앞뒤 단계, 엔터는 건너뛰기(버튼), 스페이스는 잘못 넘기지 않게 삼킵니다.
+    /// 경기에서 누르고 있던 엔터가 되풀이돼 오는 것과 결과가 나오는 동안의 엔터도 준비로 세지 않습니다.
+    func turn(_ key: UInt16, again: Bool = false) -> Bool {
+        let pressed = Self.code(key)
+        guard pressed > 0 else { return false }
+        if pressed <= 2, let lesson, teaching >= 0, !again { lesson.lessonMove(pressed == 1 ? -1 : 1) }
+        return !(key == 36 || key == 76) || again || teaching < 0
     }
     private var shownGames: [Int] { let rules = DuelGame(); return (0..<DuelGame.GAMES).filter { group < 0 || rules.category($0) == group } }
     /// 경기 밖에서도 키보드로: 엔터는 가장 큰 버튼, 고르는 화면의 방향키는 종목.
@@ -331,13 +374,18 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     /// 화면마다(약 15ms) DuelDesk가 부릅니다.
     func frameTick() {
         let now = ProcessInfo.processInfo.systemUptime
-        if at == .practice, let solo { solo.soloTick(soloTime) }
+        if at == .practice, taught, let solo { solo.soloTick(soloTime) }
         if let canvas, let g = game {
             // 카운트다운 동안 누르고 있던 방향키는 시작할 때 넣습니다.
             if playing && !wasPlaying { for k in held where Self.code(k) < 16 { g.uiKey(Self.code(k), true) } }
             wasPlaying = playing
-            if at == .practice { g.soloScene(soloTime) } else if let link = desk.link { g.scene(link.clock) }
-            canvas.show(g); say(g)
+            let which = teaching
+            if which >= 0 { canvas.show(teach(g, which)) } else {
+                lesson = nil
+                if at == .practice { g.soloScene(soloTime) } else if let link = desk.link { g.scene(link.clock) }
+                canvas.show(g)
+            }
+            say(g)
         }
         if at == .waiting, let link = desk.link {
             if link.game.accepted { go(.play) }
@@ -351,16 +399,18 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         }
     }
     private func say(_ g: DuelGame) {
-        // 판 사이에는 다음 종목의 조작법을 미리 보여 줍니다.
+        // 판 사이에는 다음 종목을 미리 알립니다.
         let next = at == .play && desk.link?.phase == 5 && g.playing >= 0 ? g.playing : g.game
-        let which = at == .practice ? soloGame : next, how = DuelGame.CONTROLS[which]; var top = "연습 · \(DuelGame.TITLES[which]) — \(DuelGame.GOALS[which])"
+        let which = at == .practice ? soloGame : next; var top = "\(taught ? "연습" : "조작법") · \(DuelGame.TITLES[which]) — \(DuelGame.GOALS[which])"
         if at == .play, let link = desk.link {
             let phase = link.phase, mine = link.side == 0 ? g.winsA : g.winsB, theirs = link.side == 0 ? g.winsB : g.winsA
             var place = link.meta.best == 1 ? DuelGame.TITLES[which] : "\(min(g.round + 1, link.meta.best))판 \(DuelGame.TITLES[which]) · \(mine) 대 \(theirs)"
             if g.replay > 0 { place = "재경기 · " + place }
             let waits = g.readyOf(link.side) > 0 || g.wantReady
             switch phase {
-            case 1: top = waits ? "\(place) — \(peerName)의 준비를 기다려요" : "\(place) — \(DuelGame.GOALS[which])"
+            case 1:
+                let peerReady = g.readyOf(1 - link.side) > 0
+                top = waits ? "\(place) — \(peerName)의 준비를 기다려요" : peerReady ? "\(place) — \(peerName)의 준비가 끝났어요" : "\(place) — \(DuelGame.GOALS[which])"
             case 5 where g.playing < 0: top = "\(place) — 승부가 났어요. 결과를 정리하고 있어요"
             case 5:
                 let turn = (g.replay > 0 ? "재경기 · " : "") + (link.meta.best > 1 ? "\(g.round + 1)판 " : "") + DuelGame.TITLES[which]
@@ -378,8 +428,9 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             study?.isHidden = rehearse?.isHidden == false // 두 자리가 겹칩니다
             if let study, study.stringValue != desk.host.study() { study.stringValue = desk.host.study() }
         }
-        if top + how == shown { return }
-        shown = top + how; line?.stringValue = top; sub?.stringValue = how
+        if let ready, teaching >= 0, ready.title != skip { ready.title = skip; ready.setAccessibilityLabel(skip); ready.needsDisplay = true }
+        if top == shown { return }
+        shown = top; line?.stringValue = top
     }
 
     // ---- 결과와 전적 -----------------------------------------------------------------------------------------------

@@ -7,8 +7,7 @@ let sealedTurns: int = 0;
 let myTick: int = 0;
 
 const UMASK: int = 0;
-const UPICK: int = 1; // 죄수의 딜레마에서 고른 것
-const ULANE: int = 2; // 청소할 구역
+const ULANE: int = 2; // 청소 당번에서 고른 펫
 const UCOUNT: int = 3;
 const UHAND: int = 4; // 들고 있는 문구 + 1
 const UCURSOR: int = 5; // 기억력: 0~11 칸, 12~19 필통, 20 제출
@@ -19,7 +18,7 @@ const UANGLE: int = 12;
 const UPOWER: int = 13;
 const UBACK: int = 14; // 필통에서 돌아갈 칸
 const UPLACE: int = 16; // 문구를 놓은 칸 + 1
-const UPUT: int = 24; // 구역마다 보낼 펫
+const UPUT: int = 24; // 펫마다 보낼 곳
 const SUBMIT: int = 20;
 
 function uiStart(): void {
@@ -32,17 +31,13 @@ function uiStart(): void {
   u[UANGLE] = 45;
   u[UPOWER] = 65;
   u[UHAND] = 1;
-  for (let i = 0; i < 3; i++) { u[UPUT + i] = 2; }
+  u[UPUT + 1] = 1;
 }
 function emit(value: int, turn: int): void {
   if (outCount < 64) { outValue[outCount] = value; outTurn[outCount] = turn; outCount += 1; }
 }
-/** 방향키와 스페이스는 1·2·4·8·16, 숫자 1·2·3은 101·102·103입니다. */
+/** 방향키와 스페이스는 1·2·4·8·16입니다. */
 function uiKey(code: int, down: boolean): void {
-  if (code > 100) {
-    if (down && game === 9 && code < 103) { u[UPICK] = code - 100; }
-    return;
-  }
   let key = code;
   if (me === 1 && (MIRROR[game] === 1 || game === 0)) { key = code === LEFT ? RIGHT : code === RIGHT ? LEFT : code; }
   const mask = down ? u[UMASK] | key : u[UMASK] & (31 - key);
@@ -50,25 +45,24 @@ function uiKey(code: int, down: boolean): void {
   u[UMASK] = mask;
   if (OPENLY[game] === 1) { emit(mask, 0); } else if (down && key === SPACE) { uiPress(); } else if (down) { uiMove(key); }
 }
-/** 방향키를 누르고 있으면 0.3초 뒤부터 되풀이하고, 오래 누를수록 빨라집니다. */
+/** 방향키를 누르고 있으면 0.3초 뒤부터 되풀이하고, 오래 누를수록 빨라집니다. 펫 세기는 한 마리씩 맞추기 쉽게 느립니다. */
 function uiRepeat(): void {
   for (let k = 0; k < 4; k++) {
     const key = 1 << k;
     if ((u[UMASK] & key) !== 0) {
       u[UHELD + k] += 1;
-      if (u[UHELD + k] > 8 && (u[UHELD + k] > 30 || u[UHELD + k] % 3 === 0)) { uiMove(key); }
+      if (u[UHELD + k] > 8 && (game === 15 ? u[UHELD + k] % 6 === 0 : u[UHELD + k] > 30 || u[UHELD + k] % 3 === 0)) { uiMove(key); }
     } else {
       u[UHELD + k] = 0;
     }
   }
 }
 function uiMove(key: int): void {
-  if (game === 9 && (key === LEFT || key === RIGHT)) { u[UPICK] = key === LEFT ? 1 : 2; }
-  if (game === 11) {
-    if (key === UP) { u[ULANE] = max(0, u[ULANE] - 1); }
-    if (key === DOWN) { u[ULANE] = min(2, u[ULANE] + 1); }
-    if (key === LEFT) { u[UPUT + u[ULANE]] = max(0, u[UPUT + u[ULANE]] - 1); }
-    if (key === RIGHT && u[UPUT] + u[UPUT + 1] + u[UPUT + 2] < CREW) { u[UPUT + u[ULANE]] += 1; }
+  if (game === 11 && myTick % SHIFT < SEND) {
+    if (key === LEFT) { u[ULANE] = 0; }
+    if (key === RIGHT) { u[ULANE] = 1; }
+    if (key === UP) { u[UPUT + u[ULANE]] = max(0, u[UPUT + u[ULANE]] - 1); }
+    if (key === DOWN) { u[UPUT + u[ULANE]] = min(2, u[UPUT + u[ULANE]] + 1); }
   }
   if (game === 12) { memoryMove(key); }
   if (game === 13) {
@@ -77,14 +71,14 @@ function uiMove(key: int): void {
     if (key === RIGHT) { u[UPOWER] = min(100, u[UPOWER] + 1); }
     if (key === LEFT) { u[UPOWER] = max(30, u[UPOWER] - 1); }
   }
-  if (game === 15 && u[USENT] === 0) {
+  if (game === 15 && u[USENT] === 0 && myTick % ROLL < CALL) {
     if (key === UP) { u[UCOUNT] = min(30, u[UCOUNT] + 1); }
     if (key === DOWN) { u[UCOUNT] = max(0, u[UCOUNT] - 1); }
   }
 }
 function uiPress(): void {
   if (game === 12) { memoryPress(); }
-  if (game === 15 && u[USENT] === 0 && myTick % ROLL >= ASK && myTick % ROLL < CALL) { u[USENT] = 1; u[UUSED] = myTick % ROLL - ASK; }
+  if (game === 15 && u[USENT] === 0 && u[UCOUNT] > 0 && myTick % ROLL < CALL) { u[USENT] = 1; u[UUSED] = max(0, myTick) % ROLL; }
 }
 function memoryMove(key: int): void {
   if (myTick < VIEW || u[USENT] > 0) { return; }
@@ -146,22 +140,20 @@ function uiTick(now: int): void {
   myTick = now;
   for (let i = max(before, now - 6); i < now; i++) { uiRepeat(); }
   if (game === 15 && now < duration) {
-    if (before < 0 || div(before, ROLL) !== div(now, ROLL)) { u[UCOUNT] = s[FIRST + div(now, ROLL)]; }
+    if (before < 0 || div(before, ROLL) !== div(now, ROLL)) { u[UCOUNT] = 0; }
   }
   let due = sealTick(sealedTurns);
   while (due >= 0 && now >= due) {
     emit(uiAnswer(), sealedTurns + 1);
     sealedTurns += 1;
-    u[UPICK] = 0;
     if (game === 15) { u[USENT] = 0; }
     due = sealTick(sealedTurns);
   }
 }
 function uiAnswer(): int {
-  if (game === 9) { return u[UPICK]; }
-  if (game === 11) { return u[UPUT] + u[UPUT + 1] * 7 + u[UPUT + 2] * 49; }
+  if (game === 11) { return u[UPUT] + u[UPUT + 1] * 3; }
   if (game === 13) { return u[UANGLE] + u[UPOWER] * 128; }
-  if (game === 15) { return u[UCOUNT] + (u[USENT] > 0 ? u[UUSED] : CALL - ASK) * 64; }
+  if (game === 15) { return u[UCOUNT] + (u[USENT] > 0 ? u[UUSED] : CALL) * 64; }
   if (game === 12) {
     let answer = 0;
     for (let i = 0; i < THINGS; i++) { answer = answer * 13 + u[UPLACE + THINGS - 1 - i]; }
@@ -175,7 +167,6 @@ function uiResume(now: int, turns: int): void {
   sealedTurns = turns;
   outCount = 0;
   u[UMASK] = 0;
-  if (game === 15 && now < duration) { u[UCOUNT] = s[FIRST + div(max(0, now), ROLL)]; }
   if (OPENLY[game] === 1) { emit(0, 0); }
 }
 
@@ -197,14 +188,9 @@ function botInput(side: int, at: int): int {
   return next;
 }
 function botSeal(turn: int): int {
-  if (game === 9) { return 1 + botRnd(2); }
-  if (game === 11) {
-    const a = botRnd(CREW + 1);
-    const b = botRnd(CREW + 1 - a);
-    return a + b * 7 + (CREW - a - b) * 49;
-  }
+  if (game === 11) { return botRnd(9); }
   if (game === 13) { return 35 + botRnd(20) + (60 + botRnd(30)) * 128; }
-  if (game === 15) { return max(0, s[RIGHTS + turn] + botRnd(5) - 2) + botRnd(CALL - ASK) * 64; }
+  if (game === 15) { return max(0, s[RIGHTS + turn] + botRnd(3) - 1) + (150 + botRnd(CALL - 150)) * 64; }
   let answer = 0;
   for (let i = 0; i < THINGS; i++) { answer = answer * 13 + (botRnd(2) === 0 ? s[SPOT + THINGS - 1 - i] + 1 : 0); }
   return answer;

@@ -1,13 +1,20 @@
 
 // ---- 그림 도구 ------------------------------------------------------------------------------------------------
-// 320 × 180 칸의 색 배열(px)에 직접 그립니다. 글자는 text*에 모아 두고 플랫폼이 그 위에 씁니다.
+// 320 × 224 칸의 색 배열(px)에 직접 그립니다. 위 180줄이 경기장이고 아래 44줄은 조작법을 적는 안내판입니다. 글자는 text*에 모아 두고 플랫폼이 그 위에 씁니다.
 //#region native
 function blank(n: int): string[] { return new Array(n).fill(''); }
 //#endregion
+const DEEP: int = 224;
 let px: int[] = [];
+/** 여기부터 아래에는 그리지 않습니다. 안내판을 그릴 때만 맨 아래까지 엽니다. */
+let floorY: int = 180;
 /** 지금 틱에서 다음 틱까지 온 만큼(%). 화면은 1초에 60번, 규칙은 30번 돕니다. */
 let part: int = 100;
-/** 두 사람의 책상 펫: 사람 2 × 자세 5(앉기·걷기·걷기·기쁨·엎드림) × 12줄 × 17칸, 빈칸은 -1. */
+/** 두 사람의 책상 펫: 사람 2 × 자세 5(앉기·걷기·걷기·기쁨·엎드림) × 19줄 × 21칸, 빈칸은 -1. 펫은 17×12이고 모자가 나올 자리를 위로 7줄, 양옆으로 2칸 둡니다. */
+const PETW: int = 21;
+const PETH: int = 19;
+const PETDX: int = 2;
+const PETDY: int = 7;
 let petPx: int[] = [];
 let names: string[] = [];
 let textCount: int = 0;
@@ -46,8 +53,6 @@ const TEACHFRONT: int[] = art('....hhhhhhhhhh....', '...hhhhhhhhhhhh...', '..hhh
 const TEACHBACK: int[] = art('....hhhhhhhhhh....', '...hhhhhhhhhhhh...', '..hhhhhHHHHhhhhh..', '..hhhhHHHHHHhhhh..', '..hhhhHHHHHHhhhh..', '..hhhhhHHHHhhhhh..', '..hhhhhhhhhhhhhh..', '..fhhhhhhhhhhhhf..', '..fhhhhhhhhhhhhf..', '..fhhhhhhhhhhhhf..', '...hhhhhhhhhhhh...', '...fhhhhhhhhhhf...', '....fhhhhhhhhf....', '.....ffffffff.....', '.......ffff.......', '....iiiiiiiiii....', '...iiiiiiiiiiiii..', '..iiiiiiiiiiiiii..', '..iijiiiiiiiijii..', '..iijiiiiiiiijii..', '..iijiiiiiiiijii..', '..iijiiiiiiiijii..', '..ffjiiiiiiiijff..', '....jjjjjjjjjj....', '....jjjjjjjjjj....', '....jjjjjjjjjj....');
 const FISHART: int[] = art('....kkkkkk......', '..kkccccbbkk..kk', '.kcccccbbbbbkkbk', 'kcwkcccbbbbbbbbk', 'kckkcccbbbbbbbbk', 'kccccccbbbbbbbbk', '.kcccccbbbbbkkbk', '..kkccccbbkk..kk', '....kkkkkk......');
 const TACKART: int[] = art('...kkk...', '..krrrk..', '..krwrk..', '..krrrk..', '.krrrrrk.', '.kkkkkkk.', '....l....', '....l....', '....k....');
-const HUSHART: int[] = art('...kkkkk...', '.kkyyyyykk.', '.kyyyyyyyk.', 'kyykyyykyyk', 'kyykyyykyyk', 'kyyyyyyyyyk', 'kykwkwkwkyk', 'kykkkkkkkyk', '.kyyyyyyyk.', '.kkyyyyykk.', '...kkkkk...');
-const TELLART: int[] = art('.kkkkkkkkk.', 'kwwwwwwwwwk', 'kwrrrrrrrwk', 'kwwwwwwwwwk', 'kwrrrrrwwwk', 'kwwwwwwwwwk', '.kkkwwkkkk.', '...kwk.....', '...kk......');
 const PLANEART: int[] = art('kk...........', 'kwkkk........', '.kwwwkkk.....', '.kwwwwwwkkk..', '..kkkkkkkkkkk', '..kllllkkk...', '..klkkk......', '..kk.........');
 const ERASERART: int[] = art('.kkkkkkkk.', 'kccccbbbbk', 'kccccbbbbk', 'kccccbbbbk', '.kkkkkkkk.');
 const PENCILART: int[] = art('.........kk.', '........kcck', '.......klck.', '......kylk..', '.....kyyk...', '....kyyk....', '...kyyk.....', '..kyyk......', '.kwyk.......', '.kwk........', '.kk.........', '............');
@@ -59,7 +64,8 @@ const CUPART: int[] = art('............', '..kkkkkkk...', '.kwwwwwwwk..', '.kkkk
 const STAPLERART: int[] = art('............', '........kkk.', '.....kkkvvk.', '..kkkvvvvvk.', '.kvvvvvvvk..', '.kkkkkkkk...', '.kllllk.....', '.kkkkkkkkkk.', '.kddddddddk.', '.kkkkkkkkkk.', '............', '............');
 
 function clear(c: int): void {
-  if (px.length === 0) { px = zeros(W * H); }
+  if (px.length === 0) { px = zeros(W * DEEP); }
+  floorY = H;
   rect(0, 0, W, H, c);
   textCount = 0;
   if (textX.length === 0) {
@@ -75,7 +81,7 @@ function rect(x: int, y: int, w: int, h: int, c: int): void {
   const x0 = max(0, x);
   const x1 = min(W, x + w);
   const y0 = max(0, y);
-  const y1 = min(H, y + h);
+  const y1 = min(floorY, y + h);
   let j = y0;
   while (j < y1) {
     let i = x0 + j * W;
@@ -99,12 +105,12 @@ function pic(a: int[], x: int, y: int, scale: int, flip: boolean): void {
 }
 /** 펫의 가운데 아래를 (x, y)에 놓습니다. frame: 0 앉기, 1·2 걷기, 3 기쁨, 4 엎드림. 걷는 그림은 원래 왼쪽을 봅니다. */
 function pet(p: int, frame: int, x: int, y: int, scale: int, right: boolean): void {
-  if (petPx.length < 2040) { rect(x - 6 * scale, y - 9 * scale, 12 * scale, 9 * scale, p === me ? GOLD : BLUE); return; }
-  const from = (p * 5 + frame) * 204;
-  for (let j = 0; j < 12; j++) {
-    for (let i = 0; i < 17; i++) {
-      const c = petPx[from + j * 17 + (right ? 16 - i : i)];
-      if (c >= 0) { rect(x + (i - 8) * scale, y + (j - 12) * scale, scale, scale, c); }
+  if (petPx.length < PETW * PETH * 10) { rect(x - 6 * scale, y - 9 * scale, 12 * scale, 9 * scale, p === me ? GOLD : BLUE); return; }
+  const from = (p * 5 + frame) * PETW * PETH;
+  for (let j = 0; j < PETH; j++) {
+    for (let i = 0; i < PETW; i++) {
+      const c = petPx[from + j * PETW + (right ? PETW - 1 - i : i)];
+      if (c >= 0) { rect(x + (i - 10) * scale, y + (j - PETH) * scale, scale, scale, c); }
     }
   }
 }
@@ -147,6 +153,8 @@ function gait(moving: boolean): int { return moving ? 1 + div(tick, 5) % 2 : 0; 
 // ---- 한 장면 --------------------------------------------------------------------------------------------------
 function draw(now: int): void {
   clear(PAPER);
+  // 점수판을 먼저 그려야 맨 위로 올라간 펫의 머리와 모자가 가려지지 않습니다. 책갈피는 판이 점수판 밑으로 사라지므로 나중에 그립니다.
+  if (game !== 6) { hudBar(now); }
   if (game === 0) { dodgeDraw(); }
   if (game === 1) { volleyDraw(); }
   if (game === 2) { magnetDraw(); }
@@ -156,7 +164,7 @@ function draw(now: int): void {
   if (game === 6) { pageDraw(); }
   if (game === 7) { fishDraw(); }
   if (game === 8) { landDraw(); }
-  if (game === 9) { jailDraw(now); }
+  if (game === 9) { booksDraw(); }
   if (game === 10) { comicDraw(); }
   if (game === 11) { cleanDraw(now); }
   if (game === 12) { memoryDraw(now); }
@@ -164,13 +172,19 @@ function draw(now: int): void {
   if (game === 14) { posterDraw(); }
   if (game === 15) { rollDraw(now); }
   if (game === 16) { rubberDraw(); }
-  if (game === 17) { booksDraw(); }
   if (MIRROR[game] === 1 && me === 1) { mirror(); }
+  if (game === 6) { hudBar(now); }
   hud(now);
+  board();
+  guide();
 }
-function hud(now: int): void {
+function secondsLeft(now: int): int { return shownKeys >= 0 ? 99 : clamp(div(duration - now + TPS - 1, TPS), 0, SECONDS[game]); }
+function hudBar(now: int): void {
   rect(0, 0, W, 19, CHALK);
   rect(0, 19, W, 2, DARKWOOD);
+  box(145, 2, 30, 15, secondsLeft(now) <= 5 ? REDC : CARD, INK);
+}
+function hud(now: int): void {
   rect(4, 4, 4, 11, MINE);
   rect(W - 8, 4, 4, 11, THEIRS);
   if (names.length > 1) {
@@ -180,9 +194,75 @@ function hud(now: int): void {
   const points = game === 0 || game === 1 || game === 5;
   text(points ? str(firm(me, now)) : scoreText(me), 132, 3, MINE, 2, 1);
   text(points ? str(firm(1 - me, now)) : scoreText(1 - me), 188, 3, THEIRS, 0, 1);
-  const left = clamp(div(duration - now + TPS - 1, TPS), 0, SECONDS[game]);
-  box(145, 2, 30, 15, left <= 5 ? REDC : CARD, INK);
+  const left = secondsLeft(now);
+  if (shownKeys >= 0) { text(str(lessonStep + 1) + '/' + str(STEPS), 160, 3, INK, 1, 1); return; }
   text(str(left), 160, 3, left <= 5 ? WHITE : INK, 1, 1);
+}
+
+// ---- 안내판 ---------------------------------------------------------------------------------------------------
+// 경기장 아래에 늘 이 종목의 키를 보여 줍니다. 누른 키에는 불이 들어옵니다.
+const KEYROW: int[] = [3, 16, 0, 3, 16, 0, 16, 0, 0, 15, 16, 0, 4, 8, 16, 15, 0, 0, 3, 8, 0, 16, 0, 0, 15, 0, 0, 3, 4, 16, 16, 0, 0, 3, 12, 0, 15, 16, 0, 12, 3, 0, 15, 16, 0, 12, 16, 0, 3, 12, 16];
+const KEYSAY: string[] = ['옮기기', '던지기', '', '옮기기', '눌렀다 떼서 치기', '', '누르면 당기기, 떼면 식히기', '', '', '움직이기', '돌진', '', '뛰기', '미끄러지기', '질주', '방향 꺾기', '', '', '걷기', '내려가기', '', '자석 내리기', '', '', '선 긋기', '', '', '옮기기', '돌리기', '꽂기', '누르는 동안 읽기', '', '', '펫 고르기', '청소할 곳 고르기', '', '칸 고르기', '놓기, 집기', '', '각도', '힘', '', '움직이기', '누르는 동안 붙이기', '', '수 맞추기', '결정', '', '방향', '고르기', '눌렀다 떼기'];
+/** 위 글의 너비(칸). duel.test.mjs가 글자 수와 견줍니다. */
+const KEYLONG: int[] = [30, 30, 0, 30, 78, 0, 126, 0, 0, 40, 20, 0, 20, 50, 20, 44, 0, 0, 20, 40, 0, 54, 0, 0, 34, 0, 0, 30, 30, 20, 78, 0, 0, 44, 78, 0, 44, 48, 0, 20, 10, 0, 40, 88, 0, 44, 20, 0, 20, 30, 54];
+const TIPS: string[] = ['종이가 코앞까지 왔을 때 던지면 되받아쳐요', '오래 누르면 강타, ↓와 함께 떼면 짧은 공', '게이지가 끝까지 차면 2초 동안 못 당겨요', '왕관을 쓴 쪽은 조금 느려요. 부딪히기만 하면 뺏어요', '빨간 것은 ↑, 파란 것은 ↓, 높은 책탑은 ↑ 두 번', '선이나 벽에 닿으면 상대 점수! 앞을 막아 보세요', '노란 금 간 책갈피는 ↓로 내려가고, 붉은 압정은 피해요', '클립 1점, 금색 집게 3점, 물고기 5점, 압정은 -2점', '내 땅 밖으로 선을 긋고 돌아오면 그 안이 내 땅이 돼요', '한 번에 여러 줄을 채우면 상대 책장이 밀려 올라가요', '분필이 멈추면 선생님이 곧 돌아봐요. 얼른 떼세요!', '한곳에 더 많이 보낸 쪽이 그곳의 먼지를 다 가져가요', '다 놓았으면 맨 아래의 이렇게 제출하기를 누르세요', '시간이 다 되면 저절로 날아가요. 바람을 보고 겨누세요', '찢어진 선을 따라 붙이되 글자는 가리지 마세요', '위에 나온 목도리만 세요. 딱 맞히면 2점, 하나 차이는 1점', '상대 지우개를 책상 밖으로! 너무 세면 나도 떨어져요'];
+/** 이 기기에서 누르고 있는 키. 튜토리얼에서는 시범을 보이는 키입니다. */
+let shownKeys: int = -1;
+function keyMask(): int {
+  if (shownKeys >= 0) { return shownKeys; }
+  // 둘째 사람의 화면이 뒤집히는 종목은 눌린 키도 뒤집어 저장됩니다.
+  const mask = u[UMASK];
+  if (me === 0 || (MIRROR[game] === 0 && game !== 0)) { return mask; }
+  return (mask & 28) + (mask & LEFT) * 2 + div(mask & RIGHT, 2);
+}
+/** 자판 한 개. 누르면 불이 들어오고 한 칸 내려갑니다. */
+function cap(key: int, x: int, y: int, lit: boolean): void {
+  const w = key === SPACE ? 46 : 14;
+  const down = lit ? 1 : 0;
+  rect(x, y + 1, w, 14, INK);
+  rect(x + 1, y + 2 + down, w - 2, 11 - down, lit ? GOLD : WHITE);
+  if (!lit) { rect(x + 1, y + 12, w - 2, 2, 0xcdbf9f); }
+  text(key === SPACE ? '스페이스' : key === LEFT ? '←' : key === RIGHT ? '→' : key === UP ? '↑' : '↓', x + div(w, 2), y + 2 + down, INK, 1, 0);
+}
+/** 자판 묶음을 그리고 너비를 돌려줍니다. */
+function caps(keys: int, x: int, y: int, pressedKeys: int): int {
+  let wide = 0;
+  for (let k = 0; k < 5; k++) {
+    // 화면에서는 ← ↓ ↑ → 스페이스 차례입니다.
+    const key = k === 0 ? LEFT : k === 1 ? DOWN : k === 2 ? UP : k === 3 ? RIGHT : SPACE;
+    if ((keys & key) !== 0) {
+      if (y >= 0) { cap(key, x + wide, y, (pressedKeys & key) !== 0); }
+      wide += key === SPACE ? 48 : 15;
+    }
+  }
+  return wide;
+}
+function board(): void {
+  floorY = DEEP;
+  rect(0, H, W, DEEP - H, CARD);
+  rect(0, H, W, 2, DARKWOOD);
+  floorY = H;
+}
+function guide(): void {
+  if (shownKeys >= 0) { return; }
+  floorY = DEEP;
+  const mask = keyMask();
+  let whole = -14;
+  for (let i = 0; i < 3; i++) {
+    const keys = KEYROW[game * 3 + i];
+    if (keys > 0) { whole += caps(keys, 0, -1, 0) + 3 + KEYLONG[game * 3 + i] + 14; }
+  }
+  let x = 160 - div(whole, 2);
+  for (let i = 0; i < 3; i++) {
+    const keys = KEYROW[game * 3 + i];
+    if (keys > 0) {
+      x += caps(keys, x, 185, mask) + 3;
+      text(KEYSAY[game * 3 + i], x, 187, INK, 0, 0);
+      x += KEYLONG[game * 3 + i] + 14;
+    }
+  }
+  text(TIPS[game], 160, 207, 0x7a6350, 1, 0);
+  floorY = H;
 }
 // 상대가 막 받아친 입력이 늦게 오면 점수가 났다가 되돌아갑니다. 점수판에는 0.2초 동안 그대로인 점수만 올립니다.
 let firmScore: int[] = [0, 0];
@@ -201,12 +281,11 @@ function scoreText(p: int): string {
   if (game === 4) { return str(s[p]) + '%'; }
   if (game === 6) { return '♥' + str(max(0, HEARTS - s[p])); }
   if (game === 8) { return str(s[p]) + '칸'; }
-  if (game === 9) { return str(s[p]) + '년'; }
+  if (game === 9) { return str(s[p]) + '줄'; }
   if (game === 10) { return str(div(s[p], PAGES)) + '쪽'; }
   if (game === 14) { return str(div(s[p], 10)) + '점'; }
-  if (game === 15) { return '오차 ' + str(s[p]); }
+  if (game === 15) { return str(s[p]) + '점'; }
   if (game === 16) { return str(s[p]) + '개'; }
-  if (game === 17) { return str(s[p]) + '줄'; }
   return str(s[p]);
 }
 /** 결과 화면에 적는 이 경기의 점수. */
@@ -219,12 +298,11 @@ function finalText(p: int): string {
   }
   if (game === 4) { const far = min(10000, div(s[DIST + p], div(COURSE, 100))); return str(div(far, 100)) + '.' + str(div(far % 100, 10)) + str(far % 10) + '%'; }
   if (game === 6) { return '놓침 ' + str(s[p]) + '번'; }
-  if (game === 9 && s[0] === s[1]) { return str(s[p]) + '년 · 전과 ' + str(s[PRIOR + p]) + '범'; }
   if (game === 14) { return str(div(s[p], 10)) + '.' + str(s[p] % 10) + '점'; }
   if (game === 12 || game === 15) {
     // 같은 수로 갈렸으면 걸린 시간도 적습니다.
     const spent = game === 15 ? s[USED + p] : s[HANDED + p] > 0 ? s[HANDED + p] - VIEW : PLACE;
-    const count = game === 15 ? '오차 ' + str(s[p]) : str(s[p]) + '개';
+    const count = str(s[p]) + (game === 15 ? '점' : '개');
     return s[0] === s[1] ? count + ' · ' + str(div(spent, 30)) + '.' + str(div(spent % 30, 3)) + '초' : count;
   }
   if (game === 2) {
@@ -233,7 +311,7 @@ function finalText(p: int): string {
     const shown = pull < 0 ? 500 - away : 500 + away;
     return str(div(shown, 10)) + '.' + str(shown % 10) + '%';
   }
-  if (game === 17 && s[BKFULL + p] > 0) { return str(s[p]) + '줄 · 책장 넘침'; }
+  if (game === 9 && s[BKFULL + p] > 0) { return str(s[p]) + '줄 · 책장 넘침'; }
   return scoreText(p);
 }
 
@@ -250,7 +328,7 @@ function dodgeDraw(): void {
   }
   for (let i = 0; i < 8; i++) {
     const n = NOTE + i * 4;
-    if (s[n] === 2 - me && s[n + 2] <= 7) { box(dodgeX(s[n + 1]) - 30, 160, 60, 14, s[n + 1] === s[DLANE + me] ? GOLD : WOOD, INK); }
+    if (s[n] === 2 - me && s[n + 2] <= CATCH) { box(dodgeX(s[n + 1]) - 30, 160, 60, 14, s[n + 1] === s[DLANE + me] ? GOLD : WOOD, INK); }
   }
   const them = 1 - me;
   pet(them, s[DHIT + them] > 0 ? 4 : s[DARM + them] > 0 ? 3 : 0, dodgeX(s[DLANE + them]), 60, 2, false);
@@ -293,8 +371,8 @@ function volleyDraw(): void {
     const moving = held(p, LEFT) || held(p, RIGHT);
     pet(p, s[VSWING + p] > 0 ? 3 : gait(moving), x, 159, 2, held(p, RIGHT));
     if (s[VHOLD + p] > 0) {
-      box(x - 14, 126, 28, 5, CARD, INK);
-      rect(x - 13, 127, div(min(8, s[VHOLD + p]) * 26, 8), 3, s[VHOLD + p] >= 8 ? REDC : GOLD);
+      box(x - 14, 113, 28, 5, CARD, INK);
+      rect(x - 13, 114, div(min(8, s[VHOLD + p]) * 26, 8), 3, s[VHOLD + p] >= 8 ? REDC : GOLD);
     }
   }
   const bx = div(glide(BX), 100);
@@ -317,7 +395,7 @@ function magnetDraw(): void {
     const heat = div(min(200, s[HEAT + p]) * 46, 200);
     rect(x - 23, 149, heat, 8, s[COLD + p] > 0 ? 0x9fb7c4 : s[HEAT + p] > 120 ? REDC : 0xf0a04b);
     rect(x - 23 + 27, 149, 1, 8, INK);
-    if (s[COLD + p] > 0) { text('과열! 식히는 중', x, 162, REDC, 1, 0); }
+    if (s[COLD + p] > 0) { text('과열! 식히는 중', clamp(x, 44, 276), 162, REDC, 1, 0); }
   }
   const cx = 160 + div(glide(ROPE), 100);
   for (let p = 0; p < 2; p++) {
@@ -341,22 +419,35 @@ function crownDraw(): void {
     box(DESKS[d], DESKS[d + 1], DESKS[d + 2], DESKS[d + 3], WOOD, INK);
     rect(DESKS[d] + 1, DESKS[d + 1] + 1, DESKS[d + 2] - 2, 3, 0xe0b98f);
   }
-  if (s[CROWNED] === 0) { pic(CROWNART, div(s[KX], 100) - 11, div(s[KY], 100) - 8 - div(tick, 8) % 2, 2, false); }
+  // 점수판 바로 밑의 막대가 끝까지 차면 이깁니다.
+  for (let p = 0; p < 2; p++) {
+    const fill = div(min(REIGN, s[p]) * 156, REIGN);
+    rect(p === 0 ? 0 : 162, 21, 158, 5, INK);
+    rect(p === 0 ? 1 : 163, 22, 156, 3, 0x6b5a48);
+    rect(p === 0 ? 1 : 319 - fill, 22, fill, 3, tint(p));
+  }
+  if (s[CROWNED] === 0) { pic(CROWNART, div(s[KX], 100) - 11, div(s[KY], 100) - 8 - div(tick, 8) % 2 * 2, 2, false); }
   for (let k = 0; k < 2; k++) {
     const p = s[CY] <= s[CY + 1] ? k : 1 - k;
     const x = div(glide(CX + p), 100);
     const y = div(glide(CY + p), 100);
     const moving = held(p, LEFT) || held(p, RIGHT) || held(p, UP) || held(p, DOWN);
     rect(x - 12, y + 7, 24, 3, tint(p));
+    // 돌진을 다시 쓸 때까지 발밑의 띠가 차오릅니다.
+    if (s[REST + p] > 0) { rect(x + 12 - div(s[REST + p] * 24, AGAIN), y + 7, div(s[REST + p] * 24, AGAIN), 3, 0xa58f6a); }
     if (s[DASH + p] > 0) {
       for (let i = 1; i < 4; i++) { rect(x - s[FACEX + p] * i * 9 - 3, y - s[FACEY + p] * i * 9 - 3, 6, 6, 0xf7ecd6); }
     }
-    pet(p, s[REST + p] > 0 ? 4 : s[DASH + p] > 0 ? 3 : gait(moving), x, y + 9, 2, s[FACEX + p] > 0);
+    pet(p, s[STUN + p] > 0 ? 4 : s[DASH + p] > 0 ? 3 : gait(moving), x, y + 9, 2, s[FACEX + p] > 0);
+    if (s[STUN + p] > 0) {
+      for (let i = 0; i < 3; i++) { rect(x - 13 + (i * 11 + tick) % 27, y - 16 + (i + div(tick, 4)) % 2 * 2, 3, 3, GOLD); }
+    }
     if (s[CROWNED] === p + 1) {
       pic(CROWNART, x - 11, y - 30, 2, false);
       if (s[GUARD] > 0 && div(tick, 3) % 2 === 0) { rect(x - 16, y - 12, 2, 18, WHITE); rect(x + 14, y - 12, 2, 18, WHITE); }
     }
   }
+  if (s[STUN + 1 - me] > 0) { text('뺏었다!', 160, 28, 0xb5552b, 1, 1); } else if (s[STUN + me] > 0) { text('뺏겼다!', 160, 28, REDC, 1, 1); } else { text(s[CROWNED] === 0 ? '왕관을 먼저 집으세요!' : s[CROWNED] === me + 1 ? '도망치세요!' : '쫓아가서 부딪히세요!', 160, 28, INK, 1, 1); }
 }
 function raceBlock(i: int, x: int, top: int, floor: int, open: boolean): void {
   const kind = s[BLOCKKIND + i];
@@ -422,7 +513,14 @@ function raceDraw(): void {
       const kind = s[BLOCKKIND + i];
       // 공과 비행기는 이쪽으로 다가와서 더 늦게 나타나고 더 빨리 옵니다.
       const x = 70 + (kind === 3 || kind === 4 ? div(far * 17, 10) : far);
-      if (x > -30 && x < W + 30) { raceBlock(i, x, top, floor, far <= PEEK); }
+      if (x > -30 && x < W + 30) {
+        raceBlock(i, x, top, floor, far <= PEEK);
+        if (row === 1 && i < 8 && x > 0 && x < W - 14 && (kind < 5 || far <= PEEK)) {
+          const twice = kind === 2;
+          box(x - (twice ? 13 : 7), floor + 2, twice ? 27 : 15, 12, GOLD, INK);
+          text(twice ? '↑↑' : kind === 0 || kind === 3 || kind === 5 ? '↑' : '↓', x, floor + 3, INK, 1, 0);
+        }
+      }
     }
     const up = div(glide(RISE + p), 100);
     rect(60, floor - 1, 20, 2, DARKWOOD);
@@ -557,7 +655,7 @@ function fishDraw(): void {
     rect(x + 1, y + 1, 3, 3, 0xcfd3d6);
     rect(x - 5, y - 6, 10, 2, tint(p));
     if (s[MISS + p] > 0) { text('같이 잡아서 놓쳤다!', 160, 62, REDC, 1, 1); }
-    if (s[GOTAT + p] > 0) { text(s[GOT + p] > 0 ? '+' + str(s[GOT + p]) : '따끔! ' + str(s[GOT + p]), p === 0 ? 40 : 280, 24 + div(s[GOTAT + p], 5), s[GOT + p] > 0 ? BLUE : REDC, 1, 1); }
+    if (s[GOTAT + p] > 0) { text(s[GOT + p] > 0 ? '+' + str(s[GOT + p]) : '따끔! ' + str(s[GOT + p]), p === 0 ? 29 : 291, 24 + div(s[GOTAT + p], 5), s[GOT + p] > 0 ? BLUE : REDC, 1, 1); }
   }
 }
 function landHead(path: int, x: int, y: int): boolean { return x === s[HX + path - 1] && y === s[HY + path - 1]; }
@@ -613,97 +711,6 @@ function bubble(what: string, x: int, y: int, w: int, c: int): void {
   rect(x - 2, y + 16, 5, 3, INK);
   rect(x - 1, y + 15, 3, 3, c);
   text(what, x, y + 3, INK, 1, 0);
-}
-const DEEDS: string[] = ['', '침묵', '자백'];
-const DEEDC: int[] = [0xcdbf9f, 0x9fd0ee, 0xf2a36b];
-function yearText(years: int): string { return years === 0 ? '석방' : str(years) + '년'; }
-/** 고르는 칸 하나. 말할 때는 할 말만, 진짜로 고를 때는 상대에 따라 내가 받을 형량 두 줄. */
-function jailCard(kind: int, say: boolean, one: string, oneC: int, two: string, twoC: int): void {
-  const x = kind === 1 ? 6 : 164;
-  const picked = u[UPICK] === kind;
-  const h = say ? 22 : 39;
-  if (picked) { box(x - 2, 128, 154, h + 4, GOLD, INK); }
-  box(x, 130, 150, h, picked ? DEEDC[kind] : CARD, INK);
-  if (say) { text(one, x + 75, 135, INK, 1, 1); return; }
-  if (kind === 1) { pic(HUSHART, x + 19, 134, 1, false); } else { pic(TELLART, x + 19, 135, 1, false); }
-  text((kind === 1 ? '← ' : '→ ') + DEEDS[kind], x + 24, 150, INK, 1, 1);
-  text(one, x + 145, 135, oneC, 2, 0);
-  text(two, x + 145, 151, twoC, 2, 0);
-}
-function yearColor(years: int): int { return years < 2 ? 0x2f7a45 : years < 4 ? INK : 0xc0392b; }
-function jailDraw(now: int): void {
-  const turn = min(DEALS - 1, div(tick, DEAL));
-  const at = tick - turn * DEAL;
-  const told = at > TALK;
-  const shown = at > CHOOSE;
-  rect(0, 21, W, 159, 0x717c90);
-  for (let j = 0; j < 6; j++) {
-    rect(0, 36 + j * 13, W, 1, 0x65708a);
-    for (let i = 0; i < 9; i++) { rect(i * 40 + (j % 2) * 20, 36 + j * 13, 1, 13, 0x65708a); }
-  }
-  rect(0, 112, W, 68, 0x4b5468);
-  for (let p = 0; p < 2; p++) {
-    const mine = p === me;
-    const x = mine ? 78 : 242;
-    const years = s[GAIN + p];
-    // 등불 아래에 앉은 펫. 형량을 받으면 창살이 내려옵니다.
-    line(x, 36, x, 42, 2, INK);
-    for (let j = 0; j < 58; j++) { rect(x - 12 - div(j * 3, 4), 50 + j, 24 + div(j * 3, 2), 1, j % 2 === 0 ? 0x9aa3ae : 0xa3aab0); }
-    box(x - 12, 42, 24, 8, GOLD, INK);
-    pet(p, shown ? (years === 0 ? 3 : years > 3 ? 4 : 0) : 0, x, 104, 3, mine);
-    box(x - 44, 100, 88, 12, WOOD, INK);
-    if (shown && years > 0) {
-      const down = min(78, (at - CHOOSE) * 7);
-      for (let k = 0; k < 9; k++) { rect(x - 58 + k * 14, 34, 4, down, 0x2f3646); rect(x - 57 + k * 14, 34, 1, down, 0x8d97a8); }
-      rect(x - 62, 34 + down - 4, 124, 4, 0x2f3646);
-    }
-    // 증거 카드: 내 것은 늘 보이고 상대 것은 공개 때 보입니다.
-    const cx = mine ? 6 : 284;
-    box(cx, 76, 30, 34, CARD, INK);
-    rect(cx + 1, 77, 28, 11, REDC);
-    text('증거', cx + 15, 76, WHITE, 1, 0);
-    text(mine || shown ? str(s[EVID + turn * 2 + p]) : '?', cx + 15, 92, INK, 1, 1);
-    // 지난 사건: 색은 고른 것, 숫자는 그때의 증거.
-    for (let k = 0; k < turn + on(shown); k++) {
-      const hx = mine ? 4 + k * 14 : W - 17 - k * 14;
-      box(hx, 22, 13, 13, DEEDC[s[PAST + k * 2 + p]], INK);
-      text(str(s[EVID + k * 2 + p]), hx + 7, 22, INK, 1, 0);
-    }
-    text('전과 ' + str(s[PRIOR + p]) + '범', mine ? 150 : 170, 23, WHITE, mine ? 2 : 0, 0);
-    if (shown) {
-      box(x - 48, 38, 96, 20, DEEDC[s[PICK + p]], INK);
-      text(DEEDS[s[PICK + p]] + (years === 0 ? ' · 석방!' : ' · +' + str(years) + '년'), x, 42, INK, 1, 1);
-      if (s[SAID + p] > 0 && s[SAID + p] !== s[PICK + p]) {
-        box(mine ? 108 : 166, 62, 46, 15, GOLD, INK);
-        text(s[SAID + p] === 1 ? '거짓말!' : '허풍!', mine ? 131 : 189, 64, REDC, 1, 0);
-      }
-    } else if (told) { bubble(s[SAID + p] === 1 ? '침묵하자!' : s[SAID + p] === 2 ? '난 자백할래' : '…', x, 46, 76, CARD); }
-  }
-  box(156, 21, 8, 92, 0x4b5468, INK);
-  const foe = 1 - me;
-  if (shown) {
-    const a = s[PICK + me];
-    const b = s[PICK + foe];
-    box(16, 124, 288, 42, CARD, INK);
-    text(a === 1 && b === 1 ? '둘 다 입을 다물었다! 1년씩' : a === 2 && b === 1 ? '배신 성공! 혼자 풀려났다' : a === 1 ? '배신당했다… 혼자 뒤집어썼다' : '둘 다 불었다! 전과만큼 더 산다', 160, 130, INK, 1, 1);
-    text(turn === DEALS - 1 ? '형량이 적은 쪽이 이겨요' : a === 2 || b === 2 ? '자백한 쪽은 전과 +1 · 다음에 둘 다 자백하면 2년 더' : '전과는 그대로예요', 160, 149, 0x7a6350, 1, 0);
-    return;
-  }
-  const evidence = s[EVID + turn * 2 + me];
-  const both = jailYears(2, 2, evidence, s[PRIOR + me]);
-  const which = '사건 ' + str(turn + 1) + '/' + str(DEALS) + ' · ';
-  if (!told) {
-    text(which + '벽 너머로 뭐라고 말할까? (거짓말 가능)', 160, 114, WHITE, 1, 0);
-    jailCard(1, true, '← “침묵하자!”', INK, '', INK);
-    jailCard(2, true, '→ “난 자백할래”', INK, '', INK);
-    text('증거 ' + str(evidence) + ' = 나만 침묵하면 ' + str(evidence) + '년. 상대는 몰라요', 160, 157, GOLD, 1, 0);
-  } else {
-    text(which + '진짜 고르기 (비밀)', 6, 114, WHITE, 0, 0);
-    text('상대는 둘 다 자백하면 ' + str(jailYears(2, 2, 0, s[PRIOR + foe])) + '년', 314, 114, 0xc9d2e0, 2, 0);
-    jailCard(1, false, '상대도 침묵하면 1년', yearColor(1), '상대가 자백하면 ' + yearText(evidence), yearColor(evidence));
-    jailCard(2, false, '상대가 침묵하면 석방', yearColor(0), '상대도 자백하면 ' + yearText(both), yearColor(both));
-  }
-  pickBar((told ? CHOOSE : TALK) - now % DEAL, told ? CHOOSE - TALK : TALK, 173);
 }
 function teacher(x: int, y: int): void {
   const mode = s[TMODE];
@@ -764,58 +771,77 @@ function comicDraw(): void {
     // 읽은 쪽은 책상 위에 쌓입니다.
     const pile = min(16, div(s[p], PAGES * 4));
     for (let i = 0; i < pile; i++) { rect(x - 48, 149 - i * 2, 18, 1, i % 2 === 0 ? REDC : WHITE); rect(x - 48, 148 - i * 2, 18, 1, INK); }
-    if (caught) { text('들켰다! -4쪽', x, 104, REDC, 1, 1); } else if (reading) { text('×' + str(fast), x - 38, 104, 0xb5552b, 1, 1); }
+    if (caught) { box(x - 38, 86, 76, 16, WHITE, REDC); text('들켰다! -4쪽', x, 88, REDC, 1, 1); } else if (reading) { text('×' + str(fast), x - 38, 104, 0xb5552b, 1, 1); }
   }
   if (s[CAUGHT + me] > 34) { rect(0, 21, W, 3, REDC); rect(0, 177, W, 3, REDC); rect(0, 21, 3, 159, REDC); rect(W - 3, 21, 3, 159, REDC); }
 }
 const ZONES: string[] = ['칠판', '창문', '바닥'];
+function cleanColor(i: int): int { return i === 0 ? 0x3d6d60 : i === 1 ? 0xbfe0f2 : 0xdcb88a; }
 function cleanDraw(now: int): void {
   const turn = min(SHIFTS - 1, div(tick, SHIFT));
   const at = tick - turn * SHIFT;
   const shown = at > SEND;
   const run = at - SEND;
   rect(0, 21, W, 159, 0xe9e2cf);
-  let left = CREW;
   for (let i = 0; i < 3; i++) {
     const y = 23 + i * 44;
-    const chosen = !shown && u[ULANE] === i;
-    box(4, y, 312, 42, i === 0 ? 0x3d6d60 : i === 1 ? 0xbfe0f2 : 0xdcb88a, chosen ? REDC : INK);
-    if (chosen) { box(5, y + 1, 310, 40, i === 0 ? 0x3d6d60 : i === 1 ? 0xbfe0f2 : 0xdcb88a, GOLD); }
-    if (i === 1) { rect(80, y + 2, 2, 38, 0xe8f5fb); rect(238, y + 2, 2, 38, 0xe8f5fb); }
+    const took = shown && run > SWEEP * (i + 1) ? s[TOOK + i] : 0;
+    const since = run - SWEEP * (i + 1);
+    const looking = shown && run > SWEEP * i && since <= 0;
+    box(4, y, 312, 42, cleanColor(i), INK);
+    if (looking || (shown && since > 0 && since < 10)) { box(5, y + 1, 310, 40, cleanColor(i), GOLD); }
+    if (i === 1) { rect(108, y + 2, 2, 38, 0xe8f5fb); rect(210, y + 2, 2, 38, 0xe8f5fb); }
     if (i === 2) { rect(6, y + 14, 308, 1, 0xc9a273); rect(6, y + 28, 308, 1, 0xc9a273); }
-    const took = shown && run > 24 ? s[TOOK + i] : 0;
-    const mineTook = took === me + 1;
+    const ink = i === 0 ? WHITE : INK;
+    text(ZONES[i], 10, y + 15, ink, 0, 1);
     // 먼지는 차지한 쪽으로 쓸려 갑니다.
-    const pull = took === 0 || took === 3 ? 0 : min(84, (run - 24) * 6) * (mineTook ? -1 : 1);
     const dust = s[DUST + i];
-    for (let k = 0; k < min(9, div(dust + 1, 2)); k++) { pic(DUSTART, 144 + pull + (k % 3 - 1) * 12, y + (took === 3 ? 21 : 28) - div(k, 3) * 5, 1, k % 2 === 0); }
-    if (took === 0 || took === 3) {
-      box(146, y + 3, 28, 17, CARD, INK);
-      text(str(dust), 160, y + 5, INK, 1, 1);
+    const pull = took === 0 || took === 3 ? 0 : min(58, since * 6) * (took === me + 1 ? -1 : 1);
+    if (took === 0 || took === 3 || since < 14) {
+      for (let k = 0; k < min(7, div(dust + 1, 2)); k++) { pic(DUSTART, 152 + pull + (k % 3 - 1) * 13, y + 30 - div(k, 3) * 5, 1, k % 2 === 0); }
     }
-    text(ZONES[i], 20, y + 4, i === 0 ? WHITE : INK, 1, 0);
+    if (took === 1 || took === 2) {
+      const mine = took === me + 1;
+      text((mine ? '내가 +' : '상대 +') + str(dust), 160, y + 14, mine ? (i === 0 ? GOLD : 0xb5552b) : (i === 0 ? THEIRS : BLUE), 1, 1);
+    } else {
+      const none = s[PUT + i] + s[PUT + 3 + i] === 0;
+      const wide = took === 3 ? (none ? 62 : 92) : 52;
+      box(160 - div(wide, 2), y + 3, wide, 15, took === 3 ? 0xf5c6bf : CARD, INK);
+      text(took === 3 ? (none ? '다음에 쌓임' : '비김! 다음에 쌓임') : '먼지 ' + str(dust), 160, y + 5, INK, 1, 0);
+    }
+    if (!shown) { text('?', 268, y + 10, ink, 1, 2); }
+  }
+  for (let i = 0; i < 3; i++) {
+    const y = 23 + i * 44;
+    const took = shown && run > SWEEP * (i + 1) ? s[TOOK + i] : 0;
     for (let p = 0; p < 2; p++) {
       const mine = p === me;
-      const n = shown ? s[PUT + p * 3 + i] : mine ? u[UPUT + i] : 0;
-      if (mine && !shown) { left -= n; }
-      const step = shown ? min(48, run * 3) : 0;
-      for (let k = 0; k < n; k++) {
-        const x = 46 + k % 3 * 20 + step;
-        const run2 = shown && run < 18;
-        pet(p, took === p + 1 ? 3 : took > 0 && took !== 3 ? 4 : run2 ? gait(true) : 0, mine ? x : W - x, y + 21 + div(k, 3) * 19, 1, mine);
+      for (let k = 0; k < CREW; k++) {
+        const place = shown ? s[WENT + p * 2 + k] : mine ? u[UPUT + k] : -1;
+        if (place === i) {
+          // 상대의 펫은 공개될 때 옆에서 걸어 들어옵니다.
+          const walk = mine || !shown ? 0 : max(0, 90 - run * 6);
+          const x = 62 + k * 32 - walk;
+          if (mine && !shown && u[ULANE] === k) {
+            rect(x - 15, y + 37, 30, 4, REDC);
+            rect(x - 14, y + 38, 28, 2, GOLD);
+          }
+          pet(p, took === p + 1 ? 3 : took > 0 && took !== 3 ? 4 : walk > 0 ? gait(true) : 0, mine ? x : W - x, y + 39, 2, mine);
+        }
       }
-      if (shown || mine) { text(str(n), mine ? 20 : 300, y + 19, i === 0 ? WHITE : INK, 1, 1); }
-      if (!mine && !shown) { text('?', 300, y + 19, i === 0 ? WHITE : INK, 1, 1); }
-      if (took === p + 1) { text('+' + str(dust), 160, y + 14, mine ? (i === 0 ? GOLD : 0xb5552b) : (i === 0 ? THEIRS : BLUE), 1, 1); }
     }
-    if (took === 3) { text('비겨서 흩날림', 160, y + 30, i === 0 ? WHITE : REDC, 1, 0); }
   }
-  text(str(turn + 1) + '/' + str(SHIFTS), 8, 160, INK, 0, 0);
-  if (shown) { text('더 많이 보낸 쪽이 먼지를 다 가져가요', 160, 161, INK, 1, 1); } else {
-    text(left > 0 ? '남은 펫 ' + str(left) : '↑↓ 구역 · ←→ 펫 나누기', 160, 159, left > 0 ? REDC : INK, 1, left > 0 ? 1 : 0);
-    for (let k = 0; k < left; k++) { pet(me, 0, 206 + k * 18, 172, 1, true); }
-    pickBar(SEND - now % SHIFT, SEND, 173);
+  text(str(turn + 1) + '/' + str(SHIFTS), 8, 158, INK, 0, 0);
+  if (shown) { text(run <= SWEEP * 3 ? '누가 더 많이 보냈을까?' : '이번에 나 +' + str(cleanGot(me)) + ' · 상대 +' + str(cleanGot(1 - me)), 160, 159, INK, 1, 1); } else {
+    text('펫 두 마리를 어디로 보낼까?', 160, 156, INK, 1, 1);
+    pickBar(SEND - now % SHIFT, SEND, 172);
   }
+}
+/** 이번 차례에 얻은 먼지. */
+function cleanGot(p: int): int {
+  let got = 0;
+  for (let i = 0; i < 3; i++) { got += s[TOOK + i] === p + 1 ? s[DUST + i] : 0; }
+  return got;
 }
 function thing(i: int, x: int, y: int, scale: int): void {
   if (i === 0) { pic(PENCILART, x, y, scale, false); }
@@ -1021,55 +1047,68 @@ function scarf(kind: int, x: int, y: int, scale: int): void {
     if (kind === 2) { rect(x + (i * 4 - 5) * scale, y + scale * (i % 2), scale, scale, GOLD); }
   }
 }
-function rollLane(y: int, into: boolean): void {
-  rect(0, y, 256, 44, into ? 0xd6ebcf : 0xfbdcc4);
-  rect(0, y + 42, 256, 2, into ? 0x7fb56f : 0xe0955f);
-  for (let i = 0; i < 6; i++) {
-    const x = 34 + i * 40 + (into ? 1 : -1) * div(tick % 40, 2);
-    for (let k = 0; k < 5; k++) { rect(into ? x + k * 2 : x + 8 - k * 2, y + 36 + k - 4, 2, 9 - k * 2, into ? 0xa9d39b : 0xf2b98d); }
-  }
-}
 function rollDraw(now: int): void {
   const turn = min(ROLLS - 1, div(tick, ROLL));
   const at = tick - turn * ROLL;
-  const mine = s[CLASS + turn];
-  rect(0, 21, W, 159, 0xefe9da);
-  rollLane(54, true);
-  rollLane(102, false);
-  for (let i = 0; i < WALKERS; i++) {
-    const o = WALK + (turn * WALKERS + i) * 3;
-    const gone = (at - s[o]) * 100 - 100 + part;
-    const whole = rollPace(turn) * 100;
-    if (gone >= 0 && gone < whole && tick < duration) {
-      const into = s[o + 1] === 1;
-      const far = div(gone * 272, whole);
-      const x = into ? far - 10 : 262 - far;
-      const y = (into ? 94 : 142) + i % 2 * 2;
-      pet(i % 2, 1 + div(tick + i, 4) % 2, x, y, 2, into);
-      scarf(s[o + 2], x, y - 9, 2);
+  const want = s[CLASS + turn];
+  const many = rollCrowd(turn);
+  const showing = at > CALL;
+  rect(0, 21, W, 159, 0xe4ecd2);
+  for (let i = 0; i < 40; i++) { rect((i * 83 + 11) % 316, 58 + (i * 47) % 118, 4, 1, 0xcfdcb6); }
+  // 아래쪽 펫이 앞에 옵니다.
+  const line2 = zeros(FLOCK);
+  for (let i = 0; i < many; i++) {
+    let k = i;
+    while (k > 0 && s[CROWD + line2[k - 1] * 5 + 1] > s[CROWD + i * 5 + 1]) { line2[k] = line2[k - 1]; k -= 1; }
+    line2[k] = i;
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass === 1 && showing) {
+      // 정답이 아닌 펫은 흐려지고 정답인 펫만 또렷이 남습니다.
+      for (let y = 21; y < H; y++) {
+        for (let x = y % 2; x < W; x++) {
+          if ((x + y) % 2 === 0) { px[y * W + x] = 0xe4ecd2; }
+        }
+      }
+    }
+    let n = 0;
+    for (let k = 0; k < many; k++) {
+      const i = line2[k];
+      const o = CROWD + i * 5;
+      const right = s[o + 4] === want;
+      if (pass === (showing && right ? 1 : 0)) {
+        const x = div(glide(o), 100);
+        const y = div(glide(o + 1), 100);
+        rect(x - 10, y - 1, 20, 2, 0xc3d1a8);
+        pet(i % 2, showing ? (right ? 3 : 0) : 1 + div(tick + i * 3, 5) % 2, x, y, 2, s[o + 2] > 0);
+        scarf(s[o + 4], x, y - 9, 2);
+        if (showing && right) {
+          n += 1;
+          if (at - CALL > n * 7) { box(x - 9, y - 46, 18, 16, GOLD, INK); text(str(n), x, y - 44, INK, 1, 1); }
+        }
+      }
     }
   }
-  // 문은 걷는 펫보다 앞에 그려 들어가고 나오는 것이 보입니다.
-  box(252, 48, 64, 104, 0xb5815a, INK);
-  box(256, 58, 34, 40, 0x6d5a45, INK);
-  box(256, 106, 34, 40, 0x6d5a45, INK);
-  rect(292, 60, 20, 30, 0xf3e4c6);
-  text('우리', 302, 63, INK, 1, 0);
-  text('반', 302, 75, INK, 1, 0);
-  text('들어와요 ▶', 4, 56, 0x4c7f3d, 0, 1);
-  text('◀ 나가요', 4, 104, 0xb5552b, 0, 1);
-  box(4, 24, 104, 26, CARD, INK);
-  text('우리 반', 26, 32, INK, 1, 0);
-  scarf(mine, 74, 32, 3);
-  const asking = at >= ASK && at < CALL;
-  const showing = at > CALL;
-  box(114, 24, 134, 26, asking ? GOLD : CARD, INK);
-  if (at < 48) { text('처음엔 ' + str(s[FIRST + turn]) + '마리!', 181, 31, REDC, 1, 1); } else if (showing) { text('정답 ' + str(s[RIGHTS + turn]) + '마리', 181, 31, REDC, 1, 1); } else { text((asking ? '지금 몇 마리? ' : '세는 중 ') + str(u[UCOUNT]), 181, 31, INK, 1, 1); }
-  text(str(turn + 1) + '/' + str(ROLLS), 312, 30, INK, 2, 0);
-  if (showing) { text('나 ' + str(s[COUNTED + me]) + ' · 상대 ' + str(s[COUNTED + 1 - me]), 160, 158, INK, 1, 1); } else if (asking) {
-    text(u[USENT] > 0 ? '냈어요!' : '↑ ↓로 고치고 스페이스로 제출', 160, 156, INK, 1, 1);
-    pickBar(CALL - (now - turn * ROLL), CALL - ASK, 172);
-  } else { text('들어오면 ↑ · 나가면 ↓ (다 지나간 뒤에 고쳐도 돼요)', 160, 158, INK, 1, 0); }
+  box(4, 23, 116, 29, CARD, INK);
+  scarf(want, 24, 32, 3);
+  text('이 목도리만', 80, 26, INK, 1, 0);
+  text('세어 보세요!', 80, 38, INK, 1, 0);
+  const sent = u[USENT] > 0;
+  box(126, 23, 112, 22, sent || showing ? CARD : GOLD, INK);
+  text(showing ? '정답 ' + str(s[RIGHTS + turn]) + '마리' : str(u[UCOUNT]) + '마리' + (sent ? ' 결정!' : ''), 182, 28, showing ? REDC : INK, 1, 1);
+  text(str(turn + 1) + '/' + str(ROLLS), 312, 25, INK, 2, 0);
+  if (showing) {
+    box(60, 156, 200, 20, CARD, INK);
+    text('나 ' + str(s[COUNTED + me]) + rollGain(me, turn) + ' · 상대 ' + str(s[COUNTED + 1 - me]) + rollGain(1 - me, turn), 160, 160, INK, 1, 1);
+  } else {
+    box(126, 46, 112, 6, CARD, INK);
+    const left = CALL - (now - turn * ROLL);
+    rect(127, 47, div(clamp(left, 0, CALL) * 110, CALL), 4, left < 90 ? REDC : GOLD);
+  }
+}
+function rollGain(p: int, turn: int): string {
+  const off = abs(s[COUNTED + p] - s[RIGHTS + turn]);
+  return off === 0 ? '(+2)' : off === 1 ? '(+1)' : '(0)';
 }
 
 // ---- 종목 그림 ------------------------------------------------------------------------------------------------
@@ -1144,8 +1183,8 @@ function rubberDraw(): void {
     const x = p === 0 ? 18 : W - 18;
     pet(p, s[OVER] === p + 1 ? 3 : 0, x, 172, 2, p === 0);
     for (let i = 0; i < RUBS; i++) {
-      box(x - 9, 124 - i * 21, 18, 18, 0xcbb791, 0xb59d73);
-      if (i < s[p]) { rubber(x, 133 - i * 21, 8, tint(1 - p)); }
+      box(x - 9, 113 - i * 21, 18, 18, 0xcbb791, 0xb59d73);
+      if (i < s[p]) { rubber(x, 122 - i * 21, 8, tint(1 - p)); }
     }
   }
   if (aiming) {
@@ -1208,7 +1247,7 @@ function booksShelf(p: int, left: int): void {
     if (p === me) { booksPiece(s[BKKIND + p], s[BKTURN + p], x, top + (booksFloor(p) - 2) * 8, 0xb9a88c, true); }
     booksPiece(s[BKKIND + p], s[BKTURN + p], x, top + (s[BKY + p] - 2) * 8, BOOKC[s[BKKIND + p] + 1], false);
   }
-  if (s[BKFULL + p] > 0) { box(left + 6, 84, 68, 20, REDC, INK); text('책장이 넘쳤어요', left + 40, 88, WHITE, 1, 0); }
+  if (s[BKFULL + p] > 0) { box(left - 4, 84, 88, 20, REDC, INK); text('책장이 넘쳤어요', left + 40, 88, WHITE, 1, 0); }
   // 곧 올라올 줄: 책장 안쪽 기둥에 붉은 눈금으로 쌓입니다.
   const come = booksComing(p);
   const post = p === me ? left + 87 : left - 12;
@@ -1256,25 +1295,27 @@ function icon(which: int): void {
   if (which === 6) { box(4, 6, 24, 5, BLUE, INK); box(22, 15, 22, 5, 0xe8c88f, INK); box(6, 24, 20, 5, BLUE, INK); }
   if (which === 7) { line(24, 0, 16, 12, 1, INK); box(11, 11, 10, 6, REDC, INK); pic(FISHART, 28, 15, 1, true); pic(CLAMPART, 6, 19, 1, false); }
   if (which === 8) { rect(4, 4, 18, 14, 0xffd970); rect(28, 12, 16, 14, 0xa9d3ee); line(22, 10, 27, 10, 2, 0xe8913a); line(27, 10, 27, 4, 2, 0xe8913a); }
-  if (which === 9) { box(3, 4, 19, 22, DEEDC[1], INK); box(26, 4, 19, 22, DEEDC[2], INK); pic(HUSHART, 7, 10, 1, false); pic(TELLART, 30, 11, 1, false); for (let k = 0; k < 4; k++) { rect(5 + k * 5, 4, 1, 22, INK); rect(28 + k * 5, 4, 1, 22, INK); } }
+  if (which === 9) {
+    rect(0, 27, 48, 3, DARKWOOD);
+    for (let i = 0; i < 6; i++) {
+      if (i !== 3) { spine(i * 8, 19, BOOKC[1 + i]); }
+    }
+    spine(24, 3, BOOKC[2]);
+    spine(24, 11, BOOKC[2]);
+    spine(16, 3, BOOKC[2]);
+    spine(8, 11, BOOKC[6]);
+  }
   if (which === 10) { pic(TEACHFRONT, 2, 3, 1, false); pic(COMICART, 26, 14, 1, false); }
   if (which === 11) { pic(BROOMART, 2, 5, 2, false); pic(DUSTART, 27, 6, 1, false); pic(DUSTART, 30, 18, 1, true); }
   if (which === 12) { thing(0, 4, 3, 1); thing(3, 20, 14, 1); thing(6, 33, 4, 1); }
   if (which === 13) { pic(PLANEART, 6, 4, 2, false); box(30, 25, 14, 4, REDC, INK); }
   if (which === 14) { box(9, 2, 30, 26, WHITE, INK); line(12, 8, 24, 20, 2, 0x5c4636); line(24, 20, 36, 10, 2, 0x5c4636); line(12, 8, 22, 18, 4, 0xffe28a); pic(TAPEART, 24, 6, 1, false); }
-  if (which === 15) { scarf(0, 12, 4, 1); scarf(1, 32, 4, 1); scarf(2, 22, 16, 2); }
+  if (which === 15) { box(2, 2, 21, 13, GOLD, INK); box(25, 15, 21, 13, GOLD, INK); scarf(1, 12, 5, 1); scarf(1, 35, 18, 1); scarf(0, 35, 5, 1); scarf(2, 12, 18, 1); }
   if (which === 16) { rect(0, 25, 48, 5, WOOD); rect(0, 25, 48, 1, INK); rubber(12, 17, 8, MINE); rubber(34, 12, 8, THEIRS); line(21, 15, 25, 14, 1, INK); line(21, 19, 24, 20, 1, INK); }
-  if (which === 17) {
-    rect(0, 27, 48, 3, DARKWOOD);
-    for (let i = 0; i < 6; i++) {
-      if (i !== 3) { spine(i * 8, 19, BOOKC[1 + i]); }
-    }
-    spine(24, 3, BOOKC[2]); spine(24, 11, BOOKC[2]); spine(16, 3, BOOKC[2]); spine(8, 11, BOOKC[6]);
-  }
 }
 /** 그림이 두 플랫폼에서 같은지 견주는 값. */
 function inkDigest(): int {
   let h = 7;
-  for (let i = 0; i < W * H; i++) { h = (h * 31 + px[i]) % 1000003; }
+  for (let i = 0; i < W * DEEP; i++) { h = (h * 31 + px[i]) % 1000003; }
   return h;
 }

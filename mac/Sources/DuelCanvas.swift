@@ -1,7 +1,7 @@
 import AppKit
 import CoreText
 
-/// DuelGame이 그린 320×180칸을 화면 점에 맞는 배율로 보여 줍니다. Windows: DuelCanvas.cs.
+/// DuelGame이 그린 320×224칸(경기장 180 + 아래 조작 안내판 44)을 화면 점에 맞는 배율로 보여 줍니다. Windows: DuelCanvas.cs.
 final class DuelCanvas: NSView {
     private var game: DuelGame?
     override var isFlipped: Bool { true }
@@ -15,12 +15,12 @@ final class DuelCanvas: NSView {
 
     /// 레티나 화면에서는 반 칸 배율까지 씁니다: 그래도 그림 한 칸이 화면 점의 정수 배입니다.
     private var zoom: CGFloat {
-        let dots = max(1, window?.backingScaleFactor ?? 2), fit = min(bounds.width / CGFloat(DuelGame.W), bounds.height / CGFloat(DuelGame.H))
+        let dots = max(1, window?.backingScaleFactor ?? 2), fit = min(bounds.width / CGFloat(DuelGame.W), bounds.height / CGFloat(DuelGame.DEEP))
         return max(1, (fit * dots).rounded(.down) / dots)
     }
     private var origin: NSPoint {
         let k = zoom
-        return NSPoint(x: ((bounds.width - CGFloat(DuelGame.W) * k) / 2).rounded(.down), y: ((bounds.height - CGFloat(DuelGame.H) * k) / 2).rounded(.down))
+        return NSPoint(x: ((bounds.width - CGFloat(DuelGame.W) * k) / 2).rounded(.down), y: ((bounds.height - CGFloat(DuelGame.DEEP) * k) / 2).rounded(.down))
     }
 
     /// draw가 game.px와 글자 목록을 채운 뒤 부릅니다.
@@ -31,8 +31,8 @@ final class DuelCanvas: NSView {
         if let game { Self.paint(game, at: origin, zoom: zoom) }
     }
     static func paint(_ game: DuelGame, at o: NSPoint, zoom k: CGFloat) {
-        let wide = CGFloat(DuelGame.W) * k, high = CGFloat(DuelGame.H) * k
-        guard game.px.count >= DuelGame.W * DuelGame.H, let picture = image(game.px, DuelGame.W, DuelGame.H, stride: DuelGame.W) else { return }
+        let wide = CGFloat(DuelGame.W) * k, high = CGFloat(DuelGame.DEEP) * k
+        guard game.px.count >= DuelGame.W * DuelGame.DEEP, let picture = image(game.px, DuelGame.W, DuelGame.DEEP, stride: DuelGame.W) else { return }
         picture.draw(in: NSRect(x: o.x, y: o.y, width: wide, height: high), from: .zero, operation: .copy, fraction: 1, respectFlipped: true,
                      hints: [.interpolation: NSImageInterpolation.none.rawValue])
         guard let context = NSGraphicsContext.current?.cgContext else { return }
@@ -71,7 +71,7 @@ final class DuelCanvas: NSView {
     /// 종목 그림(48×30칸).
     static func icon(_ which: Int, _ k: CGFloat) -> NSImage {
         let game = DuelGame()
-        game.px = [Int](repeating: 0, count: DuelGame.W * DuelGame.H)
+        game.px = [Int](repeating: 0, count: DuelGame.W * DuelGame.DEEP)
         game.icon(which)
         let small = image(game.px, 48, 30, stride: DuelGame.W)
         return NSImage(size: NSSize(width: 48 * k, height: 30 * k), flipped: true) { rect in

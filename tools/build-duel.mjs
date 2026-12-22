@@ -83,6 +83,7 @@ internal sealed class DuelGame
     /// 원본을 Node에서 돌린 값(종목 × 씨앗 4개)과 그림의 값. 자체 검사가 견줍니다.
     public static readonly int[] Golden = { ${golden.play.join(', ')} };
     public static readonly int[] GoldenInk = { ${golden.ink.join(', ')} };
+    public static readonly int[] GoldenLesson = { ${golden.lesson.join(', ')} };
 
 ${body}
 }
@@ -99,6 +100,7 @@ final class DuelGame {
     /// 원본을 Node에서 돌린 값(종목 × 씨앗 4개)과 그림의 값. 자체 검사가 견줍니다.
     static let golden: [Int] = [${golden.play.join(', ')}]
     static let goldenInk: [Int] = [${golden.ink.join(', ')}]
+    static let goldenLesson: [Int] = [${golden.lesson.join(', ')}]
 
 ${body.replace(/;(\s*)$/gm, '$1').replace(/;(\s*)(\/\/.*)$/gm, '$1$2')}
 }
@@ -107,15 +109,16 @@ ${body.replace(/;(\s*)$/gm, '$1').replace(/;(\s*)(\/\/.*)$/gm, '$1$2')}
 
 /** 두 플랫폼의 자체 검사가 그대로 되풀이하는 값. */
 export function goldenOf(d) {
-  const play = [], ink = [];
-  d.setPets(Array.from({length: 2040}, (_, i) => i % 3 === 0 ? -1 : i * 7919 % 16777216));
+  const play = [], ink = [], lesson = [];
+  d.setPets(Array.from({length: d.PETW * d.PETH * 10}, (_, i) => i % 3 === 0 ? -1 : i * 7919 % 16777216));
   for (let g = 0; g < d.GAMES; g++) for (let seed = 1; seed <= 4; seed++) play.push(d.rehearse(g, seed, 4000, 0));
   for (let g = 0; g < d.GAMES; g++) for (let side = 0; side < 2; side++) {
     d.rehearse(g, 9, d.SECONDS[g] * 12, side);
     d.draw(d.tick);
     ink.push(d.inkDigest());
   }
-  return {play, ink};
+  for (let g = 0; g < d.GAMES; g++) lesson.push(d.lessonDigest(g));
+  return {play, ink, lesson};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
