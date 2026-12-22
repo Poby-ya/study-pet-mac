@@ -36,7 +36,7 @@ async function begin(a, b, order, best = 1, more = {}) {
 }
 /** 한 기기: 스트림 하나와 PATCH. net.delay로 보내기·받기를 늦춥니다. */
 class Device {
-  static async open(who, id, meta, side, net = {}) { const c = new Device(); Object.assign(c, {who, id, net, bytes: 0, sent: 0, writes: 0, refused: [], lagSeen: [], up: true}); c.p = await Peer.create(id, meta, side); c.listen(); c.loop(); return c; }
+  static async open(who, id, meta, side, net = {}) { const c = new Device(); Object.assign(c, {who, id, net, bytes: 0, sent: 0, writes: 0, keys: new Map(), refused: [], lagSeen: [], up: true}); c.p = await Peer.create(id, meta, side); c.listen(); c.loop(); return c; }
   now() { return Date.now(); } // 에뮬레이터와 같은 PC라 시계 차이가 없습니다.
   async listen() {
     while (!this.closed) {
@@ -68,8 +68,8 @@ class Device {
   async post([id, body], at) {
     await wait(this.net.delay?.() ?? 0);
     if (!this.up) { await wait(300); return this.p.ack(id, 0, at); }
-    this.sent += body.length; this.writes++;
-    const ok = await send(this.who, body); if (!ok) this.refused.push([this.now() - this.p.base, body.slice(0, 260)]);
+    this.sent += body.length; this.writes++; const keys = Object.keys(JSON.parse(body)).filter(k => !k.includes('/beat/')); for (const k of keys) this.keys.set(k, (this.keys.get(k) ?? 0) + 1);
+    const ok = await send(this.who, body); if (!ok) this.refused.push([this.now() - this.p.base, body.slice(0, 260), keys]);
     await wait(this.net.delay?.() ?? 0);
     this.p.ack(id, !this.up ? 0 : ok ? 1 : -1, at);
   }
@@ -83,8 +83,8 @@ const until = async (check, ms, what) => { const end = Date.now() + ms; while (!
 const state = c => JSON.stringify(c.map(k => ({phase: k.p.phase(k.now()), match: k.p.d.loaded, tick: k.p.d.tick, refused: k.refused.slice(-2)})));
 /** 비기면 다른 종목이 이어지므로 거기서 첫 사람이 기권해 검사를 짧게 끝냅니다. */
 const finished = (c, ms) => until(() => { if (c[0].p.d.loaded > 0) c[0].p.d.setQuit(true); return c.every(k => k.p.d.done()); }, ms, () => state(c));
-/** 거절된 쓰기. 상대가 기권을 확정한 순간에 이미 떠난 ‘살아 있음’ 신호는 거절되는 것이 맞습니다. */
-const refusals = c => c.flatMap(k => k.refused).filter(([, body]) => !(c[0].p.d.fn[9] === 2 && /^\{"duels\/\w+\/beat\/p\d":\{[^}]*\}[^}]*\}\}$/.test(body)));
+/** 거절되면 안 되는데 거절된 쓰기. 답이 늦어 같은 것을 다시 보냈거나, 결과가 난 뒤에 도착한 ‘살아 있음’ 신호는 거절되는 것이 맞습니다. */
+const refusals = async c => { const over = await get('owner', `duels/${c[0].id}/final/at`) ?? Infinity; return c.flatMap(k => k.refused.filter(([at, , keys]) => !(keys.length ? keys.every(x => k.keys.get(x) > 1) : at + k.p.base >= over))); };
 
 async function permissions() {
   const d = await loadDuel();
@@ -186,7 +186,7 @@ async function dodge() {
   await finished(c, 60000); stop.abort();
   const [x, y] = c.map(k => k.p.d); lags.sort((p, q) => p - q);
   assert.equal(x.fn[x.FW], y.fn[y.FW]); assert.equal(x.fn[x.FWHY], x.loaded > 0 ? 2 : 1); assert.ok(x.fn[x.FW] > 0);
-  assert.deepEqual(refusals(c), []); assert.equal(third.bytes, 0, '제3자에게 경기 입력이 가지 않음');
+  assert.deepEqual(await refusals(c), []); assert.equal(third.bytes, 0, '제3자에게 경기 입력이 가지 않음');
   const score = await get('aa', 'duelScores/aa/bb'); assert.equal((score.w ?? 0) + (score.l ?? 0), 1);
   console.log(`쪽지 피구 실측(에뮬레이터, 보내기·받기 각각 15~105ms 지연): 판 ${x.message ? x.nowSeg + 1 : 0}구간, 받은 바이트 ${c.map(k => k.bytes)}, 보낸 본문 ${c.map(k => k.sent)}, 쓰기 ${c.map(k => k.writes)}회, 추가 연결 1개씩, 입력이 상대에 닿기까지 중앙 ${lags[lags.length >> 1]}ms 최대 ${lags.at(-1)}ms`);
   c.forEach(k => k.close());
@@ -194,11 +194,12 @@ async function dodge() {
 
 async function snack() {
   const b = await begin('gg', 'hh', [9]); const c = await pair(b, 'gg', 'hh', () => ({delay: () => 10 + Math.floor(Math.random() * 60)}));
-  const same = []; let early = 0; // 같은 순간의 두 화면. 둘 다 그 차례의 두 답을 받은 뒤만 견줍니다(늦게 온 답은 그때 다시 셈합니다).
+  // 두 답을 다 받은 뒤의 화면을 틱마다 적어, 양쪽에 있는 틱끼리 견줍니다(늦게 온 답은 그때 다시 셈합니다).
+  const seen = [new Map(), new Map()]; let early = 0;
   // 내 답을 내기 전에 상대 답을 알게 되는 일이 없어야 합니다(서버가 막는 것은 '권한과 신청'에서 확인).
-  for (const k of c) k.each = () => { const d = k.p.d; for (let t = 0; t < 6; t++) if (d.answers[t * 2 + 1 - k.p.side] !== 0 && d.answers[t * 2 + k.p.side] === 0) early++; };
-  await until(() => { const [p, q] = c.map(k => k.p.d); if (p.loaded > 0) p.setQuit(true); const t = Math.floor(p.tick / 90) * 2; if (p.loaded === q.loaded && p.tick === q.tick && p.tick % 90 > 70 && [p, q].every(d => d.answers[t] && d.answers[t + 1])) same.push(p.digest() === q.digest() || `${p.tick}틱`); return c.every(k => k.p.d.done()); }, 60000, () => state(c));
-  assert.ok(same.length > 5, '견준 화면 ' + same.length); assert.deepEqual(same.filter(s => s !== true), [], '두 화면이 다름'); assert.equal(early, 0); assert.deepEqual(refusals(c), []); assert.equal(c[0].p.d.fn[8], c[1].p.d.fn[8]);
+  for (const [i, k] of c.entries()) k.each = () => { const d = k.p.d, turn = Math.floor(d.tick / 90) * 2, known = d.answers[turn] && d.answers[turn + 1]; if (d.loaded === 0 && known && k.knew === turn && d.tick % 90 > 70) seen[i].set(d.tick, d.digest()); k.knew = known ? turn : -1; for (let t = 0; t < 6; t++) if (d.answers[t * 2 + 1 - k.p.side] !== 0 && d.answers[t * 2 + k.p.side] === 0) early++; };
+  await finished(c, 60000); const same = [...seen[0]].filter(([t]) => seen[1].has(t)).map(([t, v]) => v === seen[1].get(t) || t + '틱');
+  assert.ok(same.length > 5, `견준 화면 ${same.length} (${seen.map(m => m.size)})`); assert.deepEqual(same.filter(s => s !== true), [], '두 화면이 다름'); assert.equal(early, 0); assert.deepEqual(await refusals(c), []); assert.equal(c[0].p.d.fn[8], c[1].p.d.fn[8]);
   c.forEach(k => k.close());
 }
 

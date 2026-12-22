@@ -1012,7 +1012,7 @@ enum SelfTest {
         b.leaveNote(other, ["from": friend, "name": "친구", "look": "boy", "message": "쪽지: 저녁에 봐", "at": Room.serverTime]); b.flush()
         check(waitFor { come.contains { $0.message == "쪽지: 저녁에 봐" && !$0.letter.isEmpty } }, "mail: a note comes with its number"); home.flush(); look()
         check(waitFor { mail.contains { $0.text == "쪽지: 저녁에 봐" && $0.who == friend && $0.name == "친구" && !$0.mine && !$0.seen } }, "mail: and is kept, unread, for my phone")
-        check(finish { guard try await Room.call("GET", invite.url("bells/\(other)/\(second)", ""), nil) != "null" else { throw RoomError("no bell") } } != nil, "mail: the bell a phone listens to rang")
+        check(finish { () -> Bool in try await Room.call("GET", invite.url("bells/\(other)/\(second)", ""), nil) != "null" } == true, "mail: the bell a phone listens to rang")
         if let note = mail.first(where: { $0.text == "쪽지: 저녁에 봐" }) { home.seen(note); home.flush(); look(); check(waitFor { mail.contains { $0.id == note.id && $0.seen } }, "mail: read here, it is read there") }
         patch(["rooms/\(second)/oldRules": true]); b.poke(other, ["from": friend, "name": "친구", "look": "boy", "message": "옛 규칙", "at": Room.serverTime])
         check(waitFor { come.contains { $0.message == "옛 규칙" } }, "mail: rules from before 2.6 still take a call"); patch(["rooms/\(second)/oldRules": NSNull()]); home.dispose()
