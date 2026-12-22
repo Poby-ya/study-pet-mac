@@ -51,6 +51,10 @@ jobs:
           sleep 2
           before="$(pgrep -f "$app")"
           test -n "$before"
+          # The running app hears its shortcut from any other app: control+option+F turns the focus mode on.
+          osascript -e 'tell application "System Events" to key code 3 using {control down, option down}' && pressed=1 || pressed=0
+          sleep 1
+          echo "shortcut: pressed=$pressed $(grep -h focusMode "$HOME/Library/Application Support/StudyPet/settings.txt" || echo 'not heard')"
           bash mac/install-mac.sh
           sleep 2
           after="$(pgrep -f "$app")"

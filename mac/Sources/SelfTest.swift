@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 /// `StudyPet --selftest <folder> [invite]`: checks the record keeping, the room logic and
 /// the sprite grids, and writes selftest.txt (PASS or the failures) plus pictures of the
@@ -431,6 +432,21 @@ enum SelfTest {
         check(window.testSelected.skin == 3 && filter == "신상품", "looks: a skin card and a drop-down work by mouse in the modal window (skin \(window.testSelected.skin), \(filter ?? "-"); \(trail))")
     }
 
+    /// The three shortcuts, really pressed where this process may press keys (2.7): registered, heard, each its own.
+    private static func checkHotkeys(_ out: URL) {
+        let keys = Hotkeys(), codes: [(UInt32, Int)] = [(1, kVK_ANSI_S), (2, kVK_ANSI_X), (4, kVK_ANSI_F)]
+        var heard: [UInt32] = []; let before = Hotkeys.pressed; Hotkeys.pressed = { heard.append($0) }
+        let on = codes.map { keys.register($0.0, keyCode: $0.1) }
+        check(on == [true, true, true], "hotkeys: ⌃⌥S, ⌃⌥X and ⌃⌥F are registered \(on)")
+        for (_, code) in codes {
+            for down in [true, false] { let e = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: down); e?.flags = [.maskControl, .maskAlternate]; e?.post(tap: .cghidEventTap) }
+            let until = Date().addingTimeInterval(0.7); while Date() < until { if let e = NSApp.nextEvent(matching: .any, until: until, inMode: .default, dequeue: true) { NSApp.sendEvent(e) } }
+        }
+        let may = AXIsProcessTrusted(); Hotkeys.pressed = before
+        check(!may || heard == [1, 2, 4], "hotkeys: pressed, each does its own \(heard)")
+        try? "registered \(on), may press \(may), heard \(heard)\n".write(to: out.appendingPathComponent("hotkeys.txt"), atomically: true, encoding: .utf8)
+    }
+
     static func run(outDir: String?, invite: String?) -> Int32 {
         let out = URL(fileURLWithPath: outDir ?? NSTemporaryDirectory() + "StudyPet-selftest")
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -440,6 +456,7 @@ enum SelfTest {
         let helpSections = HelpWindow.sections()
         check(helpSections.count == 12 && helpSections.contains { $0.0 == "교실 놀러가기" && $0.1.contains("인생네컷") && $0.1.contains("선물하기") },
               "help: all twelve sections including classroom visits, photos and gifts are bundled")
+        checkHotkeys(out)
         checkCustomization(out)
         checkRevision(out)
         checkRecords()
@@ -1014,6 +1031,10 @@ enum SelfTest {
         check(waitFor { come.contains { $0.message == "쪽지: 저녁에 봐" && !$0.letter.isEmpty } }, "mail: a note comes with its number"); home.flush(); look()
         check(waitFor { mail.contains { $0.text == "쪽지: 저녁에 봐" && $0.who == friend && $0.name == "친구" && !$0.mine && !$0.seen } }, "mail: and is kept, unread, for my phone")
         check(finish { () -> Bool in try await Room.call("GET", invite.url("bells/\(other)/\(second)", ""), nil) != "null" } == true, "mail: the bell a phone listens to rang")
+        // Sitting down to study rings it too (2.7); a break, coming back and another subject do not.
+        func rang(_ state: String, _ subject: String = "수학") -> Bool { patch(["bells/\(other)": NSNull()]); var s = status("친구", 0); s["state"] = state; s["subject"] = subject; b.publish(s); b.flush(); return finish { () -> Bool in try await Room.call("GET", invite.url("bells/\(other)/\(second)", ""), nil) != "null" } == true }
+        _ = rang("off"); let rings = [rang("studying"), rang("paused"), rang("studying"), rang("studying", "영어"), rang("off"), rang("studying")]
+        check(rings == [true, false, false, false, false, true], "mail: a friend's phone hears when I begin to study, and only then \(rings)"); _ = rang("off")
         if let note = mail.first(where: { $0.text == "쪽지: 저녁에 봐" }) { home.seen(note); home.flush(); look(); check(waitFor { mail.contains { $0.id == note.id && $0.seen } }, "mail: read here, it is read there") }
         patch(["rooms/\(second)/oldRules": true]); b.poke(other, ["from": friend, "name": "친구", "look": "boy", "message": "옛 규칙", "at": Room.serverTime])
         check(waitFor { come.contains { $0.message == "옛 규칙" } }, "mail: rules from before 2.6 still take a call"); patch(["rooms/\(second)/oldRules": NSNull()]); home.dispose()

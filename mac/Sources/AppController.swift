@@ -246,10 +246,11 @@ final class AppController: NSObject, NSMenuDelegate {
         pet.animalMenu = { [unowned self] second in self.animalMenu(second) }
 
         Hotkeys.pressed = { [weak self] id in
-            if id == 1 { self?.toggle() } else { self?.stop() }
+            if id == 1 { self?.toggle() } else if id == 2 { self?.stop() } else { self?.toggleFocus() }
         }
         let startKey = hotkeys.register(1, keyCode: kVK_ANSI_S)
         let stopKey = hotkeys.register(2, keyCode: kVK_ANSI_X)
+        _ = hotkeys.register(4, keyCode: kVK_ANSI_F) // an extra, as on Windows: taken by another program, the menu still has it
         if !startKey || !stopKey {
             alert("⌃⌥S 또는 ⌃⌥X를 다른 프로그램이 쓰고 있어요. 메뉴 막대의 펫 얼굴을 눌러 시작할 수 있어요.")
         }
@@ -1747,6 +1748,7 @@ final class AppController: NSObject, NSMenuDelegate {
         toggleItem.keyEquivalent = "s"
         toggleItem.keyEquivalentModifierMask = [.control, .option]
         let focusItem = item("집중 모드", #selector(toggleFocus)); focusItem.state = pet.focus ? .on : .off
+        focusItem.keyEquivalent = "f"; focusItem.keyEquivalentModifierMask = [.control, .option]
         // 2026-12-19 (user: so much in here that nothing is easy to find): above the first line what acts at once, then the places to go,
         // grouped by what I want to do, then settings. 꾸미기 has the names and the order of the dressing room's own tabs. Windows: the same order.
         menu.addItem(focusItem)
@@ -2374,14 +2376,15 @@ final class LimitedInput: NSView, NSTextFieldDelegate {
     func controlTextDidEndEditing(_ note: Notification) { controlTextDidChange(note) }
 }
 
-/// ⌃⌥S and ⌃⌥X anywhere, through Carbon's hot keys (no accessibility permission needed).
+/// ⌃⌥S, ⌃⌥X and ⌃⌥F anywhere, through Carbon's hot keys (no accessibility permission needed).
 final class Hotkeys {
     static var pressed: ((UInt32) -> Void)?
     private var refs: [EventHotKeyRef?] = []
 
     init() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+        // At the dispatcher, which sees them first whatever window, menu or question is open.
+        InstallEventHandler(GetEventDispatcherTarget(), { _, event, _ in
             var id = EventHotKeyID()
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
                               MemoryLayout<EventHotKeyID>.size, nil, &id)
@@ -2390,10 +2393,12 @@ final class Hotkeys {
         }, 1, &spec, nil, nil)
     }
 
+    deinit { for ref in refs { if let ref { UnregisterEventHotKey(ref) } } }
+
     func register(_ id: UInt32, keyCode: Int) -> Bool {
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(UInt32(keyCode), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x53545950, id: id),
-                                         GetApplicationEventTarget(), 0, &ref)
+                                         GetEventDispatcherTarget(), 0, &ref)
         if status == noErr { refs.append(ref) }
         return status == noErr
     }

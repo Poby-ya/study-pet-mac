@@ -421,7 +421,17 @@ final class Room: @unchecked Sendable {
         if let feeling { side("\(roomPath)/feelings/\(me)", feeling == 0 ? nil : feeling) }
         if let animal { side("\(roomPath)/pets/\(me)", animal is String ? nil : animal) }
         if let desk { side("\(roomPath)/desks/\(me)", desk) }
+        ringStart(member["state"] as? String ?? "", member["minutes"] as? Int ?? 0)
     }
+    /// A friend's phone hears only its bell (2.7): it rings when I sit down to study, not after a break, a restart or a change of subject. Windows: Room.RingStart.
+    private func ringStart(_ state: String, _ minutes: Int) {
+        let began = state == "studying" && minutes <= 1 && (presence.isEmpty || presence == "off")
+        sentLock.lock(); let to = others; sentLock.unlock()
+        if began && to.isEmpty { return } // the room has not been read yet: with the next publish
+        presence = state
+        if began { for id in to { write("PUT", "bells/\(id)/\(invite.roomId)", Self.serverTime, quiet: true) } }
+    }
+    private var presence = "", others: [String] = [] // what I last said I was doing; everyone else let into this room (under sentLock)
 
 
     func setViewing(_ device: String, _ viewing: Bool) {
@@ -645,6 +655,7 @@ final class Room: @unchecked Sendable {
         guard let e = Room.event(json) else { return }
         tree = Room.applyEvent(tree, type, e.path, e.data)
         let roomName = Room.str(tree, "name")
+        let seated = (tree["approved"] as? [String: Any] ?? [:]).keys.filter { $0 != me }; sentLock.lock(); others = Array(seated); sentLock.unlock()
         let members = Room.members(tree)
         for (guest, v) in tree["chatInvites"] as? [String:[String:Any]] ?? [:] {
             let host = Room.str(v,"host"), sid = Room.str(v,"sid"), at = Room.num(v,"at")
