@@ -432,6 +432,71 @@ enum SelfTest {
         check(window.testSelected.skin == 3 && filter == "신상품", "looks: a skin card and a drop-down work by mouse in the modal window (skin \(window.testSelected.skin), \(filter ?? "-"); \(trail))")
     }
 
+    /// Left on all day (2.7): five desks drawn 800 times must leave no memory behind, which is what would bring an 8 GB Mac to its knees.
+    /// long.txt has that, and what the desks cost in real time, here and in the system's own drawing.
+    private static func checkLong(_ out: URL) {
+        #if arch(arm64)
+        func memory() -> Double { // MB, as Activity Monitor counts it
+            var info = task_vm_info_data_t()
+            var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+            let read = withUnsafeMutablePointer(to: &info) { p in
+                p.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+            }
+            return read == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : -1
+        }
+        func mine() -> Double { // seconds of processor
+            var u = rusage(); getrusage(RUSAGE_SELF, &u)
+            let whole = Double(u.ru_utime.tv_sec) + Double(u.ru_stime.tv_sec)
+            return whole + (Double(u.ru_utime.tv_usec) + Double(u.ru_stime.tv_usec)) / 1_000_000
+        }
+        func server() -> Double {
+            let ps = Process(), pipe = Pipe()
+            ps.executableURL = URL(fileURLWithPath: "/bin/ps"); ps.arguments = ["-Axo", "time=,comm="]; ps.standardOutput = pipe
+            guard (try? ps.run()) != nil else { return 0 }
+            let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            guard let line = text.split(separator: "\n").first(where: { $0.hasSuffix("/WindowServer") }), let time = line.split(separator: " ").first else { return 0 }
+            return time.split(separator: ":").reduce(0.0) { $0 * 60 + (Double($1) ?? 0) }
+        }
+        let friends = [("민지", "g213402", true), ("준혁", "b120310", false), ("서연", "g302114", true), ("도윤", "b231022", false)]
+        var minute = 0
+        let pet = PetWindow()
+        pet.myName = { "지우" }
+        pet.bubbleText = { "영어\n\(minute)분째 공부 중" }
+        pet.board = { ("공부 중 5", ["민지 · 수학 · \(minute)분"]) }
+        pet.arrangement = { (5, 1, 2) }
+        pet.cells = (0..<PetWindow.maxCells).map { cell -> () -> PetWindow.Seat? in
+            {
+                guard cell < 5, cell != 2 else { return nil }
+                let f = friends[cell < 2 ? cell : cell - 1]
+                var seat = PetWindow.Seat(name: f.0, look: Look.parse(f.1, girl: f.2), here: true, dozing: cell == 1, text: "수학\n\(minute)분째 공부 중")
+                seat.id = "long\(cell)"
+                return seat
+            }
+        }
+        pet.appear(.studying)
+        func frames(_ n: Int) {
+            for i in 0..<n {
+                autoreleasepool {
+                    minute = i / 5
+                    pet.advanceAnimation(1); pet.redraw(); pet.displayIfNeeded(); CATransaction.flush()
+                    _ = render(pet.canvasSize) { pet.paint() }
+                }
+            }
+        }
+        frames(200); let before = memory()
+        frames(800); let after = memory()
+        let from = Date(), cpu = mine(), drawing = server()
+        RunLoop.main.run(until: Date().addingTimeInterval(20))
+        let seconds = Date().timeIntervalSince(from)
+        let app = (mine() - cpu) / seconds * 100, system = (server() - drawing) / seconds * 100
+        pet.minimizeScene()
+        let told = String(format: "memory %.1f MB, after 800 more frames %.1f MB; in real time the app %.1f%%, WindowServer %.1f%% of one core\n", before, after, app, system)
+        try? told.write(to: out.appendingPathComponent("long.txt"), atomically: true, encoding: .utf8)
+        check(after - before < 20, "long: the desks keep no memory: " + told)
+        check(app < 40, "long: the desks are light: " + told)
+        #endif
+    }
+
     /// The three shortcuts, really pressed where this process may press keys (2.7): registered, heard, each its own.
     private static func checkHotkeys(_ out: URL) {
         let keys = Hotkeys(), codes: [(UInt32, Int)] = [(1, kVK_ANSI_S), (2, kVK_ANSI_X), (4, kVK_ANSI_F)]
@@ -483,6 +548,7 @@ enum SelfTest {
             }
         }, out, "motion.png")
         checkDuel(out)
+        checkLong(out)
         if let invite { checkNetwork(invite, out); checkManyRooms(invite); checkDuelOnline(invite, out) }
 
         save(render(Sprites.sheetSize(scale: 4)) { Sprites.drawSheet(scale: 4) }, out, "sprites.png")
