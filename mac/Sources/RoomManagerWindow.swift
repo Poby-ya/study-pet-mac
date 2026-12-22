@@ -30,6 +30,7 @@ final class RoomManagerWindow: NSWindow {
     /// No connection to check whose rooms these are: nothing to read or press until there is.
     func lock() {
         guard !locked else { return }
+        rooms = []; columns.subviews.forEach { $0.removeFromSuperview() } // names and rooms go with the right to see them
         locked = true; scroll.isHidden = true; tools.forEach { $0.isEnabled = false }; status.stringValue = "연결이 끊겨 잠갔어요. 다시 연결되면 열려요."
     }
     /// The rooms that are mine now: read again only when that differs from what is on screen.

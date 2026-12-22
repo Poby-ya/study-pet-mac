@@ -8,7 +8,7 @@ const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const token = uid => { const t = Math.floor(Date.now() / 1000); return `${b64({alg:'none',typ:'JWT'})}.${b64({sub:uid,user_id:uid,iat:t,exp:t+3600,auth_time:t,aud:NS,iss:'https://securetoken.google.com/'+NS,provider_id:'anonymous',firebase:{sign_in_provider:'anonymous',identities:{}}})}.`; };
 const url = (path, who, more = '') => `http://${host}/${path}.json?ns=${NS}${who === 'owner' ? '' : '&auth=' + token(who)}${more}`;
 const owner = {Authorization: 'Bearer owner'};
-const get = async (who, path) => { const r = await fetch(url(path, who), who === 'owner' ? {headers: owner} : {}); return r.ok ? await r.json() : 'denied'; };
+const get = async (who, path) => { const r = await fetch(url(path, who), {headers: who === 'owner' ? owner : {}, signal: AbortSignal.timeout(30_000)}); return r.ok ? await r.json() : 'denied'; };
 const send = async (who, body) => { const r = await fetch(url('', who).replace('/.json', '/.json'), {method: 'PATCH', body: typeof body === 'string' ? body : JSON.stringify(body), headers: who === 'owner' ? owner : {}}); return r.ok ? await r.json() : false; };
 const NOW = {'.sv': 'timestamp'}, ONE = {'.sv': {increment: 1}};
 let Peer, fidget, loadDuel, serial = 0;
@@ -78,7 +78,7 @@ class Device {
   back() { this.up = true; }
   close() { this.closed = true; this.line?.abort(); }
 }
-const pair = async (b, x, y, net) => { const c = await Promise.all([Device.open(x, b.id, b.meta, 0, net?.()), Device.open(y, b.id, b.meta, 1, net?.())]); while (c.some(k => k.p.d.loaded < 0)) await wait(20); c.forEach(k => k.p.d.setReady(true)); return c; };
+const pair = async (b, x, y, net) => { const c = await Promise.all([Device.open(x, b.id, b.meta, 0, net?.()), Device.open(y, b.id, b.meta, 1, net?.())]); await until(() => c.every(k => k.p.d.loaded >= 0), 30_000, () => '경기를 못 읽음 ' + JSON.stringify(c.map(k => [k.who, k.p.d.loaded, k.bytes]))); c.forEach(k => k.p.d.setReady(true)); return c; };
 const until = async (check, ms, what) => { const end = Date.now() + ms; while (!(await check())) { if (Date.now() > end) throw Error('시간 초과: ' + what()); await wait(40); } };
 const finished = (c, ms) => until(() => c.every(k => k.p.d.done()), ms, () => JSON.stringify(c.map(k => [k.p.phase(k.now()), k.refused.slice(-2)])));
 
@@ -135,6 +135,22 @@ async function permissions() {
   assert.deepEqual([(await get('dd', 'duelScores/dd/cc')).w, (await get('cc', 'duelScores/cc/dd')).l], [1, 1]);
   assert.equal(await get('ee', 'duelScores/dd'), 'denied'); assert.equal(await send('dd', {'duelScores/dd/cc/w': ONE, 'duelScores/dd/cc/id': b.id}), false);
   const left = await get('owner', 'duels/' + b.id); assert.deepEqual(Object.keys(left).sort(), ['accept', 'final', 'meta'], '끝난 뒤 입력은 남지 않음'); assert.equal(await get('owner', 'duelSecrets/' + b.id), null);
+  // 위조: 상대가 수락하지 않은 대결은 이길 수 없고, 진 쪽도 전적 없이 결과만 쓸 수는 없습니다.
+  const claim = (id, w = 1, why = 3) => ({[`duels/${id}/final`]: {w, why, at: NOW, a: 1, b: 0}, 'duelScores/cc/dd/w': ONE, 'duelScores/cc/dd/id': id, 'duelScores/dd/cc/l': ONE, 'duelScores/dd/cc/id': id});
+  const kept = JSON.stringify([await get('owner', 'duelScores/cc'), await get('owner', 'duelScores/dd')]);
+  for (const forged of [{by: 1}, {at: 1}, {by: 1, at: 1}, {k: 5}, {tick: 900}]) {
+    const f = await loadDuel(), id = newId(); f.linkStart(id, 'cc', 'dd', 0, 1, [0], 1);
+    const birth = JSON.parse(f.inviteBody(room, 'cc')); for (const [field, value] of Object.entries(forged)) birth[`duels/${id}/seg/s0/${field}`] = value;
+    assert.equal(await send('cc', birth), false, '신청하며 구간을 꾸미기: ' + Object.keys(forged));
+  }
+  const alone = await begin('cc', 'dd', [0], 1, {noAccept: true});
+  await send('owner', {[`duels/${alone.id}/seg/s0/by`]: 1, [`duels/${alone.id}/seg/s0/at`]: Date.now() - 33000, [`duels/${alone.id}/seg/s0/r0`]: Date.now() - 33000});
+  assert.equal(await send('cc', claim(alone.id)), false, '수락 없는 기권승');
+  const lost = await begin('cc', 'dd', [0]); for (const who of ['cc', 'dd']) assert.ok(await send(who, {[`duels/${lost.id}/seg/s0/r${who === 'cc' ? 0 : 1}`]: NOW}));
+  const given = claim(lost.id, 1, 2), only = Object.fromEntries([Object.entries(given)[0]]);
+  assert.equal(await send('dd', only), false, '전적 없이 결과만'); assert.equal(await send('dd', {...only, 'duelScores/dd/cc/l': ONE, 'duelScores/dd/cc/id': lost.id}), false, '한쪽 전적만');
+  assert.equal(JSON.stringify([await get('owner', 'duelScores/cc'), await get('owner', 'duelScores/dd')]), kept, '위조로 전적이 바뀌지 않음');
+  assert.ok(await send('dd', given), '두 전적과 함께면 끝냄');
   // 거절과 오래된 신청.
   const no = await begin('cc', 'dd', [0], 1, {noAccept: true}); const n = await loadDuel(); n.linkStart(no.id, 'cc', 'dd', 1, 1, [0], 1);
   assert.equal(await send('ee', n.cancelBody(room)), false); assert.ok(await send('dd', n.cancelBody(room))); assert.equal(await send('dd', {[`duels/${no.id}/accept`]: {dev: 'dd', v: d.RULES, at: NOW}}), false, '거절한 뒤 수락');

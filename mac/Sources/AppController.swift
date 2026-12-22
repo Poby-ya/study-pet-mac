@@ -400,6 +400,11 @@ final class AppController: NSObject, NSMenuDelegate {
         }
         checkMyTime(available, inputAge < 300)
         guard let room else { return }
+        seeShown()
+        // Read on my phone meanwhile: the desk stops blinking here too. Asked only while something waits.
+        if deviceSync != nil, available, pet.unreadNotes > 0 || waitingPoke != nil, now.timeIntervalSince(mailAsked) > 60 {
+            mailAsked = now; Task { @MainActor in await room.readMail() }
+        }
         if viewingRoom === room && viewing == available && (!available || now.timeIntervalSince(viewingSent) < 120) { return }
         // Auth saves the device UID, independently of the linked account that appears in the room.
         let device = auth == nil ? localId : Settings.get("uid")
@@ -760,55 +765,103 @@ final class AppController: NSObject, NSMenuDelegate {
         name: { [weak self] in self?.nickname ?? "" }, pet: { AnimalShop.mine() },
         quiet: { [weak self] in Date() < self?.quietUntil ?? .distantPast }, away: { [weak self] in self?.elsewhere ?? false },
         near: { [weak self] in self.flatMap { $0.pet.isVisible && !$0.pet.minimized ? $0.pet.frame : nil } },
-        begun: { [weak self] _ in self?.pauseForDuel() }, ended: { [weak self] _ in self?.resumeAfterDuel() }, study: { [weak self] in self?.duelStudy() ?? "" }))
+        begun: { [weak self] in self?.pauseForDuel($0) }, ended: { [weak self] in self?.resumeAfterDuel($0) }, study: { [weak self] in self?.duelStudy() ?? "" }))
     @objc private func openDuel(_ sender: NSMenuItem) { duels.open(sender.representedObject as? String ?? "") }
 
     // 첫 카운트다운에 멈추고 최종 결과에 다시 잽니다. 다시 재는 것은 이 대결이 멈춘 바로 그 공부일 때뿐입니다:
-    // 그 사이 직접 이어 하거나 마쳤거나, 과목이나 기기를 바꿨으면 손대지 않습니다. 앱을 다시 켜도 이어지게 설정에 적습니다.
-    private var duelWant = 0          // 0 없음, 1 멈춰 둠, 2 다시 재기
-    private var duelSession = "", duelPausedAt: Int64 = 0
-    private var pauses: Int64 = 0     // 기기 연결 없이 쓸 때: 그 사이 다른 멈춤이 있었는지
+    // 그 사이 직접 이어 하거나 멈췄거나 마쳤거나, 과목이나 기기를 바꿨으면 손대지 않습니다. 앱을 다시 켜도 이어지게 설정에 적습니다.
+    struct DuelPause {
+        /// 대결 번호, 멈춘 공부(연결 기기는 공부 번호, 아니면 과목), 멈춤 요청의 번호.
+        var duel = "", session = "", op = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        /// 카운트다운과 최종 결과의 시각. 연결이 늦어도 이 시각으로 셉니다. till이 0이면 아직 대결 중입니다.
+        var from: Int64 = 0, till: Int64 = 0
+        var banked = 0.0
+        var encoded: String { [duel, op, String(from), String(till), String(banked), session].joined(separator: "|") }
+        static func parse(_ text: String) -> DuelPause? {
+            let p = text.split(separator: "|", maxSplits: 5, omittingEmptySubsequences: false).map(String.init)
+            guard p.count == 6, let from = Int64(p[2]), let till = Int64(p[3]), let banked = Double(p[4]), banked >= 0, banked.isFinite else { return nil }
+            return DuelPause(duel: p[0], session: p[5], op: p[1], from: from, till: till, banked: banked)
+        }
+    }
+    private var held: DuelPause?
+    private var pauses = 0, heldPauses = 0 // 기기 연결 없이 쓸 때: 그 사이 다른 멈춤이 있었는지
     private var duelResumed = false
-    private func duelStudy() -> String { duelWant == 1 ? subject + " · 자동 일시정지" : duelResumed && state == .studying ? subject + " 공부를 다시 시작했어요" : "" }
-    private func pauseForDuel() {
+    /// 앱이 이보다 오래 꺼져 있었으면 대결 때문에 멈춘 공부도 저절로 다시 재지 않습니다.
+    private static let duelPauseMs: Int64 = 15 * 60_000
+    private func duelStudy() -> String {
+        if state == .paused, held?.till == 0, stillHeld { return subject + " · 자동 일시정지" }
+        return duelResumed && state == .studying ? subject + " 공부를 다시 시작했어요" : ""
+    }
+    private var stillHeld: Bool {
+        guard let held else { return false }
+        guard let sync = deviceSync else { return state == .paused && subject == held.session && pauses == heldPauses }
+        return !Self.duelStep(held, sync.data, sync.device).isEmpty
+    }
+    private func pauseForDuel(_ id: String) {
         duelResumed = false
-        if quitting || duelWant != 0 || state != .studying || deviceSync?.mine == false { return }
-        duelWant = 1; duelPausedAt = 0; duelSession = deviceSync.map { DeviceSync.str($0.active, "id") } ?? subject
-        if deviceSync == nil { pause(); duelPausedAt = pauses; return }
+        if quitting { return }
+        // 앞 대결의 ‘다시 재기’가 아직 안 갔거나 앱을 다시 켜고 돌아온 대결이면 멈춘 채로 이어 갑니다.
+        if stillHeld { held?.duel = id; held?.till = 0 }
+        else if state == .studying && deviceSync?.mine != false {
+            var next = DuelPause(duel: id, session: deviceSync.map { DeviceSync.str($0.active, "id") } ?? subject, from: DeviceSync.now)
+            if deviceSync == nil { pause(); heldPauses = pauses; next.banked = banked }
+            held = next
+        } else { held = nil }
         keepDuelPause(); settleDuelPause()
     }
-    private func resumeAfterDuel() {
-        if duelWant == 0 { return }
-        duelWant = 2
-        if deviceSync == nil { duelWant = 0; if state == .paused && subject == duelSession && pauses == duelPausedAt { resume(); duelResumed = true }; return }
+    private func resumeAfterDuel(_ id: String) {
+        guard let mine = held, mine.till == 0, id.isEmpty || mine.duel == id else { return }
+        if deviceSync == nil { if stillHeld { resume(); duelResumed = state == .studying }; held = nil }
+        else { held?.till = DeviceSync.now }
         keepDuelPause(); settleDuelPause()
     }
-    private func keepDuelPause() { safely("대결 상태 저장") { try Settings.set("duelPause", self.duelWant == 0 ? "" : "\(self.duelWant)|\(self.duelSession)|\(self.duelPausedAt)") } }
+    private func keepDuelPause() {
+        let now = held?.encoded ?? ""
+        safely("대결 상태 저장") { if Settings.get("duelPause") != now { try Settings.set("duelPause", now) } }
+    }
     private func recallDuelPause() {
-        let parts = Settings.get("duelPause").components(separatedBy: "|")
-        if duelWant == 0, parts.count == 3, let want = Int(parts[0]), let at = Int64(parts[2]) { duelWant = want; duelSession = parts[1]; duelPausedAt = at }
+        if held != nil { return }
+        held = DuelPause.parse(Settings.get("duelPause"))
+        if let mine = held, DeviceSync.now - mine.from > Self.duelPauseMs { held = nil }
+        guard let mine = held else { keepDuelPause(); return }
+        if mine.till > 0 { held?.till = DeviceSync.now } // 꺼져 있던 동안은 공부가 아닙니다
+        if deviceSync != nil || Settings.get("cloudSync") == "1" { return }
+        if state == .off {
+            subject = mine.session; banked = mine.banked; state = .paused
+            startHeartbeat(); companyAt = Date().addingTimeInterval(AppController.companyEvery); pet.appear(.dozing); publish()
+        }
+        heldPauses = pauses
     }
-    /// 지금 공유 타이머를 보고 할 일을 정합니다: ("pause"·"resume"·"", 남은 뜻, 내가 멈춘 시각).
-    static func duelStep(_ want: Int, _ session: String, _ pausedAt: Int64, _ active: [String: Any], _ device: String) -> (action: String, want: Int, pausedAt: Int64) {
-        if want == 0 || active.isEmpty || DeviceSync.str(active, "id") != session || DeviceSync.str(active, "device") != device { return ("", 0, 0) }
-        let start = DeviceSync.num(active, "start")
-        if DeviceSync.str(active, "state") == "studying" { return want == 1 && pausedAt == 0 ? ("pause", 1, 0) : ("", 0, 0) }
-        if pausedAt != 0 && pausedAt != start { return ("", 0, 0) }
-        return want == 1 ? ("", 1, start) : ("resume", 2, start)
+    /// 공유 기록을 보고 할 일을 정합니다: "pause", "wait"(멈춘 채 대결 중), "resume", 또는 이 대결과 상관없어졌으면 "".
+    static func duelStep(_ held: DuelPause, _ record: [String: Any], _ device: String) -> String {
+        let active = DeviceSync.obj(record, "active"), start = DeviceSync.num(active, "start"), paused = DeviceSync.str(active, "state") == "paused"
+        if active.isEmpty || DeviceSync.str(active, "id") != held.session || DeviceSync.str(active, "device") != device { return "" }
+        // 내 멈춤 요청이 기록에 없으면 아직 못 보낸 것입니다. 그 사이 직접 멈췄거나 다시 쟀으면 그대로 둡니다.
+        if DeviceSync.obj(record, "operations")[held.op] == nil { return paused || start > held.from ? "" : "pause" }
+        return !paused || start != held.from ? "" : held.till > 0 ? "resume" : "wait"
     }
     /// 연결이 잠시 없으면 동기화 때마다(10초) 다시 합니다.
     private func settleDuelPause() {
-        guard duelWant != 0, let current = deviceSync, !changing, !syncBusy, syncReady, !quitting else { return }
-        let step = Self.duelStep(duelWant, duelSession, duelPausedAt, current.active, current.device)
-        if step.want != duelWant || step.pausedAt != duelPausedAt { duelWant = step.want; duelPausedAt = step.pausedAt; keepDuelPause() }
-        if step.action.isEmpty { return }
+        guard var mine = held, let current = deviceSync, !changing, !syncBusy, syncReady, !quitting else { return }
+        let step = Self.duelStep(mine, current.data, current.device)
+        if step.isEmpty { held = nil; keepDuelPause(); return }
+        if step == "wait" { return }
+        var fields: [String: Any] = ["at": mine.till]
+        if step == "pause" {
+            if let cut = sleepCut("pause")["at"] as? Int64 { mine.from = min(mine.from, cut) }
+            fields = ["at": mine.from, "id": mine.op]; held = mine; keepDuelPause()
+        }
         syncBusy = true; changing = true
         Task { @MainActor in
             var done = false
             do {
-                try await current.change(step.action, fields: sleepCut(step.action)); done = true
+                try await current.change(step, fields: fields); done = true
                 if self.deviceSync === current && !quitting {
-                    if step.action == "resume" { duelWant = 0; duelResumed = true; keepDuelPause() }
+                    if step == "resume", let now = held, now.op == mine.op {
+                        // 가는 사이 새 대결이 시작됐으면 그 대결의 멈춤을 새로 보냅니다.
+                        if now.till > 0 { held = nil; duelResumed = true } else { held = DuelPause(duel: now.duel, session: now.session, from: DeviceSync.now) }
+                        keepDuelPause()
+                    }
                     try applySync(); publish()
                 }
             } catch { }
@@ -957,7 +1010,8 @@ final class AppController: NSObject, NSMenuDelegate {
         let auth = self.auth
         let joined = StudyRooms(invite: invite, me: myId, token: { [weak self] in
             guard let self else { throw RoomError("연결이 종료됐어요.") }; return try await self.roomToken(auth)
-        })
+        }, shares: { [weak self] in self?.deviceSync != nil })
+        joined.mailRead = { [weak self, weak joined] list in if let self, self.room === joined { self.mergeMail(list) } }
         joined.changed = { [weak self, weak joined] list in
             guard let self, self.room === joined else { return }
             let started = Room.newlyStarted(before: self.members, after: list, me: self.myId)
@@ -995,10 +1049,11 @@ final class AppController: NSObject, NSMenuDelegate {
         joined.chatSignal = { [weak self,weak joined] channel,host,guest,sid,slot,at,peerName in
             guard let self, self.room === joined else { return }
             if let chat = self.chat, chat.isVisible {
-                if chat.sid == sid { if slot == "cancel" { chat.close() } else { chat.connect(slot) } }; return
+                if chat.sid == sid { if slot == "cancel" { chat.close() } else if !slot.isEmpty { if guest == self.myId { chat.takenUp() } else { chat.connect(slot) } } }; return
             }
             guard guest == self.myId, slot.isEmpty, at + 30000 > Int64(Date().timeIntervalSince1970*1000) else { return }
             let w = ChatWindow(channel,self.myId,host,guest,peerName,sid,at,nickname:self.nickname)
+            w.takenElsewhere = { [weak self] in self?.pet.showFeedback("다른 기기에서 채팅을 받았어요") }
             self.chat = w; w.makeKeyAndOrderFront(nil)
         }
         joined.requested = { [weak self, weak joined] list in
@@ -1408,6 +1463,7 @@ final class AppController: NSObject, NSMenuDelegate {
         notes[index].read = true
         keep(notes)
         openNoteKey = (notes[index].at, notes[index].from, notes[index].text, notes[index].id)
+        sayRead(letters.first { $0.at == notes[index].at && $0.who == notes[index].id && !$0.mine })
         pet.showNote(to: nickname, body: notes[index].text, from: notes[index].from, more: notes.dropFirst(index + 1).contains { sender == nil || senderKey($0) == sender })
     }
     private var openNoteKey: (at: Int64, from: String, text: String, id: String) = (0, "", "", "") // found again by value: a new note may have pushed the oldest out
@@ -1424,12 +1480,70 @@ final class AppController: NSObject, NSMenuDelegate {
         panel.open = { [weak open] in open?.performClick(nil) }
         return (alert, panel)
     }
+    /// What my phone took out of the room comes first; without an answer in two seconds, what is here.
     @objc private func showInbox() {
+        guard let room, deviceSync != nil else { listInbox(); return }
+        var listed = false
+        let list = { [weak self] in if !listed { listed = true; self?.listInbox() } }
+        Task { @MainActor in await room.readMail(); list() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { list() }
+    }
+    private func listInbox() {
         let (alert, panel) = Self.inboxAlert(inbox)
         NSApp.activate(ignoringOtherApps: true)
         guard alert.runModal() == .alertFirstButtonReturn, let n = panel.selected,
               let i = inbox.firstIndex(where: { $0.at == n.at && $0.from == n.from && $0.id == n.id && $0.text == n.text }) else { return }
         openNote(i, sender: panel.sender)
+    }
+
+    // ---- The mailbox my phone and other PCs share (Room.shares; Windows: AppController.MergeMail) ----
+    private var letters: [Letter] = []
+    private var shownCalls: [(letter: Letter, at: Date)] = [] // on this screen, until someone is known to have been here
+    private var mailAsked = Date.distantPast
+    private var lastCall: Int64 { Int64(Settings.get("mailAt")) ?? 0 }
+
+    private func remember(_ poke: Poke) {
+        let known = letters.first { $0.id == poke.letter } // from the mailbox itself (mergeMail)
+        let letter = known ?? Letter(poke.letter, ["who": poke.from, "name": poke.name, "room": poke.room, "text": poke.message, "at": NSNumber(value: poke.at)])
+        if known == nil { letters.append(letter) }
+        if FriendInteractions.isNote(poke.message) { return } // read when it's opened
+        if poke.at > lastCall { safely("쪽지함") { try Settings.set("mailAt", String(poke.at)) } }
+        if Date() >= quietUntil { shownCalls.append((letter, Date())); seeShown() }
+    }
+    /// A call counts as seen when the Mac is touched between ten seconds before it came and half a minute after:
+    /// with nobody in the chair my phone speaks up instead.
+    private func seeShown() {
+        guard !shownCalls.isEmpty else { return }
+        let idle = Self.viewingInput.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? .infinity
+        let dark = sleepingSystem || sleepingScreen || sessionLocked || inactiveSession
+        shownCalls = shownCalls.filter { one in
+            let age = Date().timeIntervalSince(one.at)
+            if !dark && idle < age + 10 { sayRead(one.letter); return false }
+            return age < 30
+        }
+    }
+    private func sayRead(_ letter: Letter?) { guard let letter, !letter.seen else { return }; letter.seen = true; room?.seen(letter) }
+
+    /// What another device took out of the room while this one was off or offline: notes join 받은 쪽지, the last call
+    /// comes as one that waited, and what was read there is read here.
+    private func mergeMail(_ list: [Letter]) {
+        if quitting { return }
+        for l in letters where l.seen { list.first { $0.id == l.id }?.seen = true } // on its way
+        letters = list
+        var notes = inbox, changed = false, fresh: [Letter] = []
+        for l in list where !l.mine && FriendInteractions.isNote(l.text) {
+            if let i = notes.firstIndex(where: { $0.at == l.at && $0.id == l.who }) {
+                if notes[i].read { sayRead(l) } else if l.seen { notes[i].read = true; changed = true }
+            } else if !l.seen { fresh.append(l) }
+            else { notes.append((l.at, l.name, FriendInteractions.noteText(l.text), true, l.who)); changed = true }
+        }
+        // Only the last twenty stay: one pushed out by newer ones is not new.
+        if inbox.count >= FriendInteractions.inboxSize, let oldest = inbox.first?.at { fresh.removeAll { $0.at < oldest } }
+        if changed { keep(notes.sorted { $0.at < $1.at }) }
+        if let call = list.last(where: { !$0.mine && !$0.seen && $0.at > lastCall && !FriendInteractions.isNote($0.text) }) { fresh.append(call) }
+        for l in fresh { receivePoke(Poke(from: l.who, name: l.name, message: l.text, at: l.at, missed: true, room: l.room, letter: l.id)) }
+        if fresh.count > 1 { keep(inbox.sorted { $0.at < $1.at }) }
+        if let waiting = waitingPoke, !waiting.letter.isEmpty, list.contains(where: { $0.id == waiting.letter && $0.seen }), !shownCalls.contains(where: { $0.letter.id == waiting.letter }) { clearWaitingPoke() }
     }
 
     /// 쪽지 남기기: written by hand, up to the room's 20 characters with noteMark.
@@ -1520,6 +1634,7 @@ final class AppController: NSObject, NSMenuDelegate {
     /// (I may be sharing my screen): only the red dot, and a visit to a desk already on screen.
     private func receivePoke(_ poke: Poke) {
         if quitting || !Delivery.accept(poke) { return }
+        if !poke.letter.isEmpty { remember(poke) }
         if poke.message == FriendInteractions.updateNotice { updater.check() }
         let side = pet.cellOf(poke.from) // their desk, -1 when they aren't at one
         // The caller as they look in the room, hat and all; a name-only entry (never published) has no look of its own.
@@ -1595,6 +1710,7 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func answerPoke() {
         guard let poke = waitingPoke, !quitting, !invitePromptOpen else { return }
         clearWaitingPoke()
+        sayRead(letters.first { $0.id == poke.letter })
         if poke.message == FriendInteractions.updateNotice { DispatchQueue.main.async { [weak self] in self?.showSettings() }; return }
         if FriendInteractions.isSeatInvite(poke.message) { DispatchQueue.main.async { [weak self] in self?.acceptSeat(poke) }; return }
         invitePromptOpen = true
@@ -1718,6 +1834,7 @@ final class AppController: NSObject, NSMenuDelegate {
         let total = Self.continuousSeconds() - Self.awakeSeconds()
         let slept = total - sleepSeen
         sleepSeen = total
+        if slept >= 60, let mine = held, mine.till > 0 { held?.till = DeviceSync.now } // the study a duel paused starts again now, not where the lid closed
         guard slept >= 60, !countWhileClosed, state == .studying, deviceSync?.mine != false else { return }
         if deviceSync != nil { if sleptFrom == 0 { sleptFrom = DeviceSync.now - Int64(slept * 1000) }; skipSyncedSleep() }
         else if closeSegment() { openSegment() }
@@ -1880,6 +1997,7 @@ final class AppController: NSObject, NSMenuDelegate {
         }
     }
     private func ownerChanged() {
+        wholeMenu?.refresh() // the owner's rows come and go at once
         if ownedRooms.isEmpty { closeOwnerWindows(); return }
         if roomLog?.isVisible == true { roomLog?.allow(ownedRooms) }
         if manager?.isVisible == true { manager?.allow(ownedRooms) }
@@ -1911,7 +2029,7 @@ final class AppController: NSObject, NSMenuDelegate {
     }
     /// Unlinked, here or from another of my devices: the account's rooms and timer go, the records made so far stay on this Mac.
     private func loseLink() {
-        closeOwnerWindows()
+        closeOwnerWindows(); wholeMenu?.refresh()
         if state != .off { state = .off; farewell = ""; pet.standUpAndLeave() }
         subject = ""; myId = ""; AnimalShop.unlimited = false
         safely("기기 연결 해제") {
@@ -1946,7 +2064,7 @@ final class AppController: NSObject, NSMenuDelegate {
     private func syncNow() {
         guard let current = deviceSync, !syncBusy, !quitting else { return }; syncBusy = true
         Task { @MainActor in
-            defer { syncBusy = false; runQueuedChange() }
+            defer { syncBusy = false; runQueuedChange(); settleDuelPause() } // a duel that began or ended meanwhile was waiting for this
             do {
                 try await current.pull()
                 guard self.deviceSync === current, current.account == myId, !quitting else { return }
@@ -2417,7 +2535,7 @@ extension AppController {
     private func studyLine() -> String {
         let time = Records.duration(elapsed / 60)
         if elsewhere { return subject + " · 다른 기기에서 공부 중" }
-        if state == .paused && duelWant == 1 { return duelStudy() }
+        if state == .paused && !duelStudy().isEmpty { return duelStudy() }
         return state == .studying ? "\(subject) 공부 중 · \(time)" : state == .paused ? "\(subject) · 쉬는 중 · \(time)" : "지금은 공부를 재지 않아요"
     }
     private var pending: Bool { Settings.get("pending") == "1" }

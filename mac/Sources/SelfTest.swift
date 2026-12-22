@@ -528,6 +528,8 @@ enum SelfTest {
         window(log, "owner-log.png")
         log.go("ownedroom0000000002"); check(log.rows.isEmpty && log.names.isEmpty, "log window: another room keeps nothing of the last one")
         log.lock(); log.allow([]); check(log.room.isEmpty, "log window: closes with the last right to it")
+        let undecided = RoomLogWindow(me: "me0000000000") { _ in lines }; undecided.allow(mine); undecided.allow([mine[1]])
+        check(undecided.room == mine[1].id, "log window: with one room left and none chosen it opens that one"); undecided.close()
         let manager = RoomManagerWindow(Invite(database: "http://127.0.0.1:1", roomId: "ownedroom0000000001", key: ""), me: "me0000000000") { "" }
         manager.waiting = { $0 == "ownedroom0000000001" ? 1 : 0 }
         manager.show([Room.Info(id: "ownedroom0000000001", name: "내 방", entry: true, people: [(uid: "me0000000000", name: "나"), (uid: "friendaaaa", name: "민지")]), Room.Info(id: "ownedroom0000000002", name: "둘째 방", people: [(uid: "me0000000000", name: "나")])])
@@ -1001,6 +1003,19 @@ enum SelfTest {
         try? b.select(invite.roomId)
         b.poke(other, ["from": friend, "name": "친구", "look": "boy", "message": "같이 공부하자 !", "at": Room.serverTime])
         check(waitFor { received }, "multi-room: poke reaches another room's member while viewing the first board")
+        // My mailbox (2.6): what comes in is kept for my phone, the friend's bell rings, and rules from before still take the words.
+        let home = StudyRooms(invite: invite, me: other, token: { "" }, shares: { true })
+        var come: [Poke] = [], mail: [Letter] = []
+        home.poked = { come.append($0) }; home.mailRead = { mail = $0 }
+        func look() { mail = []; Task { @MainActor in await home.readMail() } }
+        check(waitFor { home.boardMembers.contains { $0.id == friend } }, "mail: my other device is in the room")
+        b.leaveNote(other, ["from": friend, "name": "친구", "look": "boy", "message": "쪽지: 저녁에 봐", "at": Room.serverTime]); b.flush()
+        check(waitFor { come.contains { $0.message == "쪽지: 저녁에 봐" && !$0.letter.isEmpty } }, "mail: a note comes with its number"); home.flush(); look()
+        check(waitFor { mail.contains { $0.text == "쪽지: 저녁에 봐" && $0.who == friend && $0.name == "친구" && !$0.mine && !$0.seen } }, "mail: and is kept, unread, for my phone")
+        check(finish { guard try await Room.call("GET", invite.url("bells/\(other)/\(second)", ""), nil) != "null" else { throw RoomError("no bell") } }, "mail: the bell a phone listens to rang")
+        if let note = mail.first(where: { $0.text == "쪽지: 저녁에 봐" }) { home.seen(note); home.flush(); look(); check(waitFor { mail.contains { $0.id == note.id && $0.seen } }, "mail: read here, it is read there") }
+        patch(["rooms/\(second)/oldRules": true]); b.poke(other, ["from": friend, "name": "친구", "look": "boy", "message": "옛 규칙", "at": Room.serverTime])
+        check(waitFor { come.contains { $0.message == "옛 규칙" } }, "mail: rules from before 2.6 still take a call"); patch(["rooms/\(second)/oldRules": NSNull()]); home.dispose()
         patch(["access/\(friend)/\(invite.roomId)": NSNull(), "rooms/\(invite.roomId)/approved/\(friend)": NSNull(), "rooms/\(invite.roomId)/members/\(friend)": NSNull(), "rooms/\(invite.roomId)/names/\(friend)": NSNull()])
         check(waitFor { b.choices.count == 1 && b.selected == second }, "multi-room: revoked room disappears and selection falls back")
         try? b.next()
@@ -2407,23 +2422,30 @@ extension SelfTest {
             DeviceSync.obj(s, "segments").values.compactMap { $0 as? [String: Any] }.map { DeviceSync.num($0, "end") - DeviceSync.num($0, "start") }.reduce(0, +) / minute
         }
         let record = op("start", minute, "pc", [:]), id = DeviceSync.str(DeviceSync.obj(record, "active"), "id")
-        func step(_ s: [String: Any], _ want: Int, _ at: Int64) -> (action: String, want: Int, pausedAt: Int64) { AppController.duelStep(want, id, at, DeviceSync.obj(s, "active"), "pc") }
-        check(step(record, 1, 0).action == "pause", "duel timer: the countdown pauses a running study")
+        var mine = AppController.DuelPause(duel: "one", session: id, op: "pause\(21 * minute)pc", from: 21 * minute)
+        func step(_ s: [String: Any], over: Bool = false) -> String { var h = mine; h.till = over ? 23 * minute : 0; return AppController.duelStep(h, s, "pc") }
+        check(step(record) == "pause" && step(record, over: true) == "pause", "duel timer: the countdown pauses a running study, even once the duel is over: the game is never study")
         let duel = op("pause", 21 * minute, "pc", record)
-        check(step(duel, 1, 0) == ("", 1, 21 * minute), "duel timer: remembers which pause was its own")
-        check(step(duel, 2, 21 * minute).action == "resume", "duel timer: the final result resumes it")
+        check(step(duel) == "wait" && step(duel, over: true) == "resume", "duel timer: its own pause waits for the final result, which resumes it")
         let after = op("resume", 23 * minute, "pc", duel)
-        check(step(after, 2, 21 * minute) == ("", 0, 0), "duel timer: a second end signal does nothing")
+        check(step(after, over: true).isEmpty && step(after).isEmpty, "duel timer: a second end signal does nothing")
         check(total(op("stop", 28 * minute, "pc", after)) == 25, "duel timer: 20 + 5 minutes make 25")
-        check(step(op("takeover", 22 * minute, "phone", duel), 2, 21 * minute).action.isEmpty, "duel timer: a phone that took the timer keeps it")
-        check(step(op("stop", 22 * minute, "pc", duel), 2, 21 * minute).action.isEmpty, "duel timer: a study I ended stays ended")
+        check(step(op("takeover", 22 * minute, "phone", duel), over: true).isEmpty, "duel timer: a phone that took the timer keeps it")
+        check(step(op("stop", 22 * minute, "pc", duel), over: true).isEmpty, "duel timer: a study I ended stays ended")
+        let own = op("pause", 20 * minute, "pc", record)
+        check(step(own).isEmpty && step(own, over: true).isEmpty, "duel timer: a pause of my own before it stays")
+        mine.from = 22 * minute
+        check(step(duel, over: true).isEmpty, "duel timer: not the pause it asked for")
+        mine.banked = 12.5; mine.session = "수학|1"
+        check(AppController.DuelPause.parse(mine.encoded).map { $0.encoded } == mine.encoded && AppController.DuelPause.parse("2|math|12") == nil, "duel timer: kept across a restart, an older line is dropped")
 
         let meta = DuelMeta.parse("x", ["room": "r", "host": "a", "guest": "b", "v": 1, "seed": 5, "best": 5, "order": "0,4,8,12,3", "at": 1] as [String: Any])
         check(meta.map { DuelMeta.length($0.seconds) } == "2분 15초", "duel: the invitation adds the five games up to 2분 15초")
         check(DuelMeta.parse("x", ["room": "r", "host": "a", "guest": "b", "v": 1, "seed": 5, "best": 3, "order": "0,4", "at": 1] as [String: Any]) == nil, "duel: a broken invitation is not read")
-        func friend(_ version: String, _ state: String, _ seen: Int64, _ viewing: Int64 = 0) -> Member { var m = Member(); m.version = version; m.state = state; m.updated = seen; m.viewingAt = viewing; return m }
+        func friend(_ version: String, _ state: String, _ seen: Int64, _ viewing: Int64 = 0, phone: Bool = false) -> Member { var m = Member(); m.version = version; m.state = state; m.updated = seen; m.viewingAt = viewing; m.desktopAt = phone ? 0 : viewing; return m }
         let now: Int64 = 10_000_000
         check(DuelDesk.able(friend("2.6.0", "studying", now), now, now) && DuelDesk.able(friend("2.7.1", "off", 0, now - 60_000), now, now), "duel: a friend at a desk, or at the screen, can be asked")
+        check(!DuelDesk.able(friend("2.7.1", "off", 0, now - 60_000, phone: true), now, now), "duel: one who only has the phone open cannot")
         check(!DuelDesk.able(friend("2.5.0", "studying", now), now, now) && !DuelDesk.able(friend("1.0.0", "studying", now), now, now) && !DuelDesk.able(friend("2.6.0", "off", now), now, now), "duel: not one on an older version, on the phone only, or away")
     }
 
@@ -2508,5 +2530,17 @@ extension SelfTest {
         RunLoop.main.run(until: Date().addingTimeInterval(3.6))
         deskA.window?.press(124, true); RunLoop.main.run(until: Date().addingTimeInterval(0.6)); shot(deskA.window, out, "duel-practice.png")
         press(deskA.window, "연습 끝내고"); press(deskA.window, "친구별 전적"); RunLoop.main.run(until: Date().addingTimeInterval(0.5)); shot(deskA.window, out, "duel-scores.png")
+        // 기권하며 창을 닫으면 대결 연결도 끝나야 하고, 앱을 다시 켰는데 그 대결이나 방이 이미 없으면 멈춰 둔 공부를 풀어 줍니다.
+        deskA.drop(); deskB.drop()
+        guard let other = deskA.friends().first else { check(false, "duel: the friend is still there"); return }
+        Task { @MainActor in _ = await deskA.invite(other, best: 1, order: [14]) }
+        guard waitFor({ card() != nil }) else { check(false, "duel: once more"); return }
+        press(card(), "수락"); check(waitFor { deskA.link?.game.wantReady = true; deskB.link?.game.wantReady = true; return deskA.link?.phase == 3 }, "duel: and begun")
+        deskA.window?.forceClose(); deskA.leave(); check(waitFor { deskA.link == nil }, "duel: a forfeit with the window closed leaves no connection behind")
+        deskA.retry = 20_000_000
+        for lost in [invite.roomId, Room.randomId(20)] {
+            let before = endedA; try? Settings.set("duelNow", "\(lost)|\(Room.randomId(20))|0"); deskA.restore()
+            check(waitFor { endedA == before + 1 } && Settings.get("duelNow").isEmpty, "duel: a duel or a room gone meanwhile lets the study go on")
+        }
     }
 }

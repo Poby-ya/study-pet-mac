@@ -87,6 +87,8 @@ http.createServer((req, res) => {
     const value = req.method === 'DELETE' ? null : resolve(JSON.parse(body || 'null'));
     // 무료 한도가 닫혔을 때 규칙이 하는 일: 새 신청과 수락만 거절합니다.
     if (req.method === 'PATCH' && root?.duelBudget?.closed === true && Object.keys(value || {}).some(key => /^duels\/[^/]+\/(meta\/at|accept)$/.test(key))) { res.statusCode = 401; return res.end('{"error":"Permission denied"}'); }
+    // 2.6보다 옛 규칙(rooms/<방>/oldRules로 흉내): 벨과 쪽지함이 든 쓰기는 통째로 거절합니다.
+    if (req.method === 'PATCH' && Object.keys(value || {}).some(key => { const [top, , room] = key.split('/'); return top === 'bells' && root?.rooms?.[room]?.oldRules === true; })) { res.statusCode = 401; return res.end('{"error":"Permission denied"}'); }
     if (req.method === 'PATCH') {
       const changed = Object.entries(value || {}).map(([key, child]) => { const path = [...keys, ...key.split('/')], more = child?.['.sv']?.increment; setAt(path, more === undefined ? child : (valueAt(path) ?? 0) + more); return path; });
       notifyPatch(keys, changed);

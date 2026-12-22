@@ -44,9 +44,15 @@ test('only the account that owns a room reads its messages and requests, whateve
       await assertFails(update(ref(them), { [`rooms/${mine}/approved/own-same`]: null }));
       await assertFails(set(ref(them, `roomLogs/${mine}/${entry}`), null));
     }
-    // Two devices approve the same request at the same moment: the same words twice, one person seated once.
+    // Two devices approve the same request at the same moment: the first decides, the second is refused and changes nothing.
     const approve = me => update(ref(me), { [`rooms/${mine}/approved/own-new`]: true, [`rooms/${mine}/names/own-new`]: '새 친구', [`access/own-new/${mine}`]: true, 'seats/own-new': mine, [`requests/${mine}/own-new`]: null });
-    await Promise.all([assertSucceeds(approve(pc)), assertSucceeds(approve(phone))]);
+    const both = await Promise.allSettled([approve(pc), approve(phone)]);
+    assert.equal(both.filter(r => r.status === 'fulfilled').length, 1);
+    // Turned down on one device, approved a moment later on the other from its old list: still turned down.
+    await assertSucceeds(set(ref(db('own-late'), `requests/${mine}/own-late`), { name: '늦은 친구', realName: '가상', referrer: '가상', look: 'girl', at: serverTimestamp() }));
+    await assertSucceeds(set(ref(phone, `requests/${mine}/own-late`), null));
+    await assertFails(update(ref(pc), { [`rooms/${mine}/approved/own-late`]: true, [`rooms/${mine}/names/own-late`]: '늦은 친구', [`access/own-late/${mine}`]: true, 'seats/own-late': mine, [`requests/${mine}/own-late`]: null }));
+    assert.equal((await get(ref(pc, `rooms/${mine}/approved/own-late`))).exists(), false);
     assert.equal((await get(ref(pc, `requests/${mine}`))).exists(), false);
     // A move in one write: in at the new room, out of the old one, index and seat with it.
     const second = 'ownedroom0000000002';

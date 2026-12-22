@@ -166,6 +166,7 @@ function uiResume(now: int, turns: int): void {
   outCount = 0;
   u[UDRAG] = 0;
   u[UMASK] = 0;
+  if (game === 15 && now < duration) { u[UCOUNT] = s[FIRST + div(max(0, now), 240)]; }
   if (game < 9 || game === 10) { emit(0, 0); }
 }
 

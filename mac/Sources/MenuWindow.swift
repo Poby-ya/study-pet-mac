@@ -2,7 +2,9 @@ import AppKit
 
 /// One place in the app the whole menu can take me to, from Shared/menu.json (the Windows app reads the same file).
 struct Feature {
-    var id = "", title = "", words = "", note = "", under = "", when = "", part = ""
+    var id = "", title = "", words = "", note = "", under = "", when = "", part = "", same = ""
+    /// The one it is searched and pinned as: a row that only repeats another place in a second group is not found twice.
+    var key: String { same.isEmpty ? id : same }
     var group = 0, game = -1
     /// Only for whoever owns a room / turns something on or off on the spot.
     var owner = false, isSwitch = false
@@ -29,7 +31,7 @@ enum Features {
         var out: [Feature] = []
         for item in file["items"] as? [[String: Any]] ?? [] {
             func of(_ key: String) -> String { item[key] as? String ?? "" }
-            out.append(Feature(id: of("id"), title: of("title"), words: of("words"), note: of("note"), under: of("under"), when: of("when"), part: of("part"),
+            out.append(Feature(id: of("id"), title: of("title"), words: of("words"), note: of("note"), under: of("under"), when: of("when"), part: of("part"), same: of("same"),
                                group: item["group"] as? Int ?? 0, owner: item["owner"] != nil, isSwitch: item["switch"] != nil))
         }
         guard let duel = out.first(where: { $0.id == "duel" }) else { return out }
@@ -55,7 +57,7 @@ enum Features {
             if words.allSatisfy({ all.contains($0) }) { return 4 }
             return words.allSatisfy({ far.contains($0) }) ? 5 : -1
         }
-        let found = all.filter(shown).enumerated().map { (at: $0.offset, rank: rank($0.element), feature: $0.element) }.filter { $0.rank >= 0 }
+        let found = all.filter { $0.same.isEmpty && shown($0) }.enumerated().map { (at: $0.offset, rank: rank($0.element), feature: $0.element) }.filter { $0.rank >= 0 }
         return found.sorted { ($0.rank, $0.at) < ($1.rank, $1.at) }.map { $0.feature } // sorted(by:) need not keep equal ranks in order
     }
 
@@ -80,7 +82,7 @@ enum Features {
         let before = Settings.get(pinKey(""))
         if !account.isEmpty && Settings.get(pinKey(account)).isEmpty && !before.isEmpty { try? Settings.setMany((pinKey(account), before), (pinKey(""), "")) }
         var out: [String] = []
-        for id in Settings.get(pinKey(account)).components(separatedBy: ",") where find(id) != nil && !out.contains(id) { out.append(id) }
+        for id in Settings.get(pinKey(account)).components(separatedBy: ",").compactMap({ find($0)?.key }) where !out.contains(id) { out.append(id) }
         return out
     }
     static func pin(_ account: String, _ id: String, _ on: Bool) throws {
@@ -123,7 +125,7 @@ final class MenuWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     private var live: Timer?
     private var back: [(page: String, query: String, down: CGFloat, focus: String)] = []
     private(set) var page = ""
-    private var drawn = "", said = "", editing = false, wide: CGFloat = 0
+    private var drawn = "", said = "", editing = false, everyPin = false, wide: CGFloat = 0
     static let muted = Sprites.color(0x6E5A48)
 
     init(_ host: MenuHost) {
@@ -178,6 +180,7 @@ final class MenuWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         editing = false; back = []; page = Features.plain(query.stringValue).isEmpty ? "" : "search"; draw(0, "")
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+        if textView.hasMarkedText() { return false } // the word being composed takes the key
         switch command {
         case #selector(NSResponder.cancelOperation(_:)): escape()
         case #selector(NSResponder.insertNewline(_:)): first()
@@ -199,6 +202,7 @@ final class MenuWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     /// Esc: the word being composed (macOS keeps that one), then the search, this page, the menu. Never the study.
     override func cancelOperation(_ sender: Any?) { escape() }
     private func escape() {
+        if (query.currentEditor() as? NSTextView)?.hasMarkedText() == true { return }
         if query.currentEditor() != nil && !query.stringValue.isEmpty { home() }
         else if !page.isEmpty || editing { goBack() }
         else { performClose(nil) }
@@ -251,11 +255,21 @@ final class MenuWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         let mark = NSImageView(image: Features.picture(Features.bookmark)); mark.frame = NSRect(x: 12, y: 12, width: 14, height: 16); box.addSubview(mark)
         let title = PixelTheme.label("즐겨찾기"); title.setFrameOrigin(NSPoint(x: 32, y: 12)); box.addSubview(title)
         let pins = Features.pins(host.account()).compactMap { Features.find($0) }.filter(host.shown)
-        var x = title.frame.maxX + 12, y: CGFloat = 5, left = x; let line: CGFloat = 38
-        if width < 430 { x = 10; left = 10; y += 34 }
+        var left = title.frame.maxX + 12, top: CGFloat = 5; let line: CGFloat = 38
+        if width < 430 { left = 10; top += 34 }
         let edit = make(editing ? "편집 완료" : "편집", editing ? "편집 완료" : "편집", .chip) { [unowned self] in self.editing.toggle(); self.draw(self.down, self.editing ? "편집 완료" : "편집") }
         edit.setFrameSize(NSSize(width: edit.frame.width, height: 32)); edit.setFrameOrigin(NSPoint(x: width - edit.frame.width - 10, y: 6))
-        for f in pins {
+        var y = top
+        // Side by side from the top; how many lines that takes.
+        func lay(_ chips: [ClosureButton]) -> Int {
+            var x = left, lines = 1; y = top
+            for b in chips {
+                if x > left && x + b.frame.width > (y < 30 ? edit.frame.minX - 6 : width - 8) { x = left; y += line; lines += 1 }
+                b.setFrameOrigin(NSPoint(x: x, y: y + 1)); x += b.frame.width + 6
+            }
+            return lines
+        }
+        let all: [ClosureButton] = pins.map { f in
             let state = host.state(f.id)
             let b = make(f.title + (editing ? " ×" : !state.isEmpty && !f.isSwitch ? " · " + state : ""), "pin:" + f.id, .chip) { [unowned self] in
                 if !self.editing { self.press(f); return }
@@ -263,13 +277,22 @@ final class MenuWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             }
             b.setAccessibilityLabel(editing ? f.title + " 즐겨찾기 해제" : f.title)
             b.setFrameSize(NSSize(width: min(width - 20, b.frame.width), height: 32))
-            if x > left && x + b.frame.width > (y < 30 ? edit.frame.minX - 6 : width - 8) { x = left; y += line }
-            b.setFrameOrigin(NSPoint(x: x, y: y + 1)); box.addSubview(b); x += b.frame.width + 6
+            return b
         }
+        var chips = all
+        if lay(all) > 2 && !editing { // two lines, so the six groups below stay in sight; every one while editing
+            var n = everyPin ? all.count : all.count - 1
+            repeat {
+                let more = make(everyPin ? "접기" : "더보기 +\(all.count - n)", "pins", .chip) { [unowned self] in self.everyPin.toggle(); self.draw(self.down, "pins") }
+                more.setFrameSize(NSSize(width: more.frame.width, height: 32))
+                chips = Array(all.prefix(n)) + [more]; n -= 1
+            } while lay(chips) > 2 && !everyPin && n > 0
+        }
+        chips.forEach { box.addSubview($0) }
         if pins.isEmpty {
             let words = PixelTheme.label("묶음이나 검색 결과에서 원하는 기능 옆의 ‘고정’을 눌러 보세요.", font: PixelTheme.smallFont(15), color: Self.muted, wraps: true)
-            let room = width - x - 8, tall = ceil(words.sizeThatFits(NSSize(width: room, height: 1000)).height)
-            words.frame = NSRect(x: x, y: y + 6, width: room, height: tall); box.addSubview(words); y += max(0, tall - 22)
+            let room = width - left - 8, tall = ceil(words.sizeThatFits(NSSize(width: room, height: 1000)).height)
+            words.frame = NSRect(x: left, y: y + 6, width: room, height: tall); box.addSubview(words); y += max(0, tall - 22)
         }
         if !pins.isEmpty || editing { box.addSubview(edit) }
         box.setFrameSize(NSSize(width: width, height: y + line + 6))
@@ -352,7 +375,7 @@ final class MenuWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     /// A name, what it does under it, how it stands at the right; beside it 고정 or 해제.
     private func line(_ row: MenuRow, _ width: CGFloat) -> NSView {
         guard let f = row.feature else { return MenuRowButton(row, width) }
-        let on = Features.pins(host.account()).contains(f.id)
+        let on = Features.pins(host.account()).contains(f.key)
         let pin = make(on ? "해제" : "고정", "pin:" + f.id, .chip, on: on) { [unowned self] in self.pin(f, !on); self.draw(self.down, "pin:" + f.id) }
         pin.setAccessibilityLabel(f.title + (on ? " 즐겨찾기 해제" : " 즐겨찾기 고정"))
         let b = MenuRowButton(row, width - 64)
@@ -362,7 +385,7 @@ final class MenuWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         return both
     }
     private func pin(_ f: Feature, _ on: Bool) {
-        do { try Features.pin(host.account(), f.id, on) } catch { PixelAlert.tell("저장하지 못했어요.\n" + error.localizedDescription) }
+        do { try Features.pin(host.account(), f.key, on) } catch { PixelAlert.tell("저장하지 못했어요.\n" + error.localizedDescription) }
     }
 }
 

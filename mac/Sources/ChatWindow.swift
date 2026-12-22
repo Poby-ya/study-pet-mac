@@ -69,7 +69,9 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
         Task { @MainActor in
             do {
                 _ = try await budget(); guard !finished else { return }
-                try await channel.patchTree([signal:["host":host,"sid":sid,"at":Room.serverTime] as [String:Any]])
+                let asked: [String:Any] = ["host":host,"sid":sid,"at":Room.serverTime]
+                do { try await channel.patchTree([signal:asked,"bells/\(guest)/\(channel.channelId)":Room.serverTime]) } // the friend's phone
+                catch let error as RoomError where error.refused { try await channel.patchTree([signal:asked]) } // rules from before 2.6
                 if finished { try? await channel.patchTree([signal+"/cancel":sid]) }
             } catch { failure(error) }
         }
@@ -91,8 +93,9 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
                         let meta: [String:Any] = ["host":host,"guest":guest,"room":channel.channelId,"sid":sid,"start":Room.serverTime]
                         let use: [String:Any] = ["day":day,"count":count+1,"sid":sid,"slot":choice,"at":Room.serverTime]
                         do { try await channel.patchTree(["chatSlots/"+choice:["meta":meta],"chatUse":use,signal+"/slot":choice]) }
-                        catch { continue }
-                        if finished { try? await end(choice) } else { connect(choice) }; return
+                        catch { if taken { elsewhere(); return }; continue }
+                        if finished { try? await end(choice) } else { connect(choice) }
+                        channel.ring(); return // my phone stops asking
                     }
                 }
                 _ = try await budget()
@@ -100,6 +103,12 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
             } catch { failure(error) }
         }
     }
+    /// The invitation to me has been taken up. This window's own press connects itself; otherwise it was my phone or
+    /// another PC, whose chat this one leaves alone.
+    func takenUp() { guard !finished, watcher == nil else { return }; taken = true; if !busy { elsewhere() } }
+    private func elsewhere() { guard !finished else { return }; close(); takenElsewhere?() }
+    var takenElsewhere: (() -> Void)?
+    private var taken = false
     func connect(_ choice: String) {
         guard !finished, watcher == nil, ["0","1"].contains(choice) else { return }
         slot = choice; until = now+180000
@@ -162,6 +171,6 @@ final class ChatWindow: NSWindow, NSWindowDelegate, NSTextFieldDelegate {
     }
     func windowWillClose(_ notification: Notification) {
         finished = true; history.string = ""; input.stringValue = ""; seen.removeAll(); timer?.invalidate(); timer = nil; watcher?.dispose(); watcher = nil
-        Task { @MainActor in if slot.isEmpty { try? await channel.patchTree([signal+"/cancel":sid]) } else { try? await end(slot) } }
+        Task { @MainActor in if slot.isEmpty { if !taken { try? await channel.patchTree([signal+"/cancel":sid]) } } else { try? await end(slot) } }
     }
 }

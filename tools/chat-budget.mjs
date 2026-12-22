@@ -24,11 +24,17 @@ export function decideBudget({ now, usage, limit, observed, previousDays, previo
 }
 
 // New 1:1 duels. No count per day and no latch: a late or missing sample never closes them by itself, the last one is
-// carried forward with the duels accepted since, and they open again as soon as there is room.
+// carried forward with the duels accepted since, and they open again as soon as there is room. The transfer and the
+// connections are two reasons of their own: one that cannot be measured now stays as it last was.
 export const DUEL_BYTES = 250_000; // measured 4-9 KB received per person and match; five matches with ties, twice over
 export function decideDuelBudget({ now, limit, usage, observed, perDay, since = 0, running = 0, connections, previous }) {
-  if (![now, limit, usage, observed, perDay].every(Number.isFinite) || limit <= 0 || usage < 0 || perDay < 0 || observed > now)
-    return previous ?? null; // nothing measured yet: leave it as it is (a missing value means open)
+  const was = previous?.by ?? {}, counted = Number.isFinite(connections);
+  const measured = [now, limit, usage, observed, perDay].every(Number.isFinite) && limit > 0 && usage >= 0 && perDay >= 0 && observed <= now;
+  if (!measured && !counted) return previous ?? null; // nothing measured yet: leave it as it is (a missing value means open)
+  const busy = counted ? connections >= (was.connections ? 80 : 90) : was.connections === true; // 100 at once on the free plan
+  const line = counted ? {connected: connections, connectedAt: now} : {connected: previous?.connected ?? null, connectedAt: previous?.connectedAt ?? null};
+  const say = (transfer, rest) => ({ closed: transfer || busy, by: {transfer, connections: busy}, checkedAt: now, ...line, ...rest });
+  if (!measured) return say(was.transfer === true, {});
   if (billingMonth(now) !== billingMonth(observed)) { // a new month starts from nothing
     const [month, year] = billingMonth(now).split('/').map(Number);
     usage = 0; observed = Math.min(now, Date.UTC(year, month - 1, 1, 8));
@@ -36,11 +42,15 @@ export function decideDuelBudget({ now, limit, usage, observed, perDay, since = 
   const [month, year] = billingMonth(observed).split('/').map(Number);
   // What the month needs if everyone goes on studying as now, plus the duels the sample has not seen and those still being played.
   const projected = Math.ceil(usage + perDay * (Date.UTC(year, month, 1, 8) - observed) / day + (since + running) * DUEL_BYTES);
-  const was = previous?.closed === true;
-  const closed = projected >= (was ? 0.92 : 0.95) * limit || (Number.isFinite(connections) && connections >= (was ? 80 : 90)); // 100 at once on the free plan
-  return { closed, checkedAt: now, observed, usage, perDay: Math.ceil(perDay), projected, limit };
+  return say(projected >= (was.transfer ? 0.92 : 0.95) * limit, { observed, usage, perDay: Math.ceil(perDay), projected, limit });
 }
-// Finished or abandoned duels leave a stub so a late device can read the result; a day later it goes. Returns when each of the rest began.
+// What the transfer sample has not seen: duels accepted after it, and those from before it still being played.
+export function duelLoad(duels, observed, now) {
+  const played = duels.filter(d => d.played);
+  return { since: played.filter(d => d.at > observed).length, running: played.filter(d => d.at <= observed && !d.ended && now - d.at < hour).length };
+}
+// Finished or abandoned duels leave a stub so a late device can read the result; a day later it goes. Returns when each of the rest
+// began, whether it was accepted and not called off (why 4, CANCEL in tools/duel/4-link.ts), and whether it is over.
 export async function sweepDuels(database, headers, now, remove, request = fetch) {
   const get = async (path, query = '') => {
     const response = await request(new URL('/' + path + '.json' + query, database), {headers});
@@ -51,7 +61,11 @@ export async function sweepDuels(database, headers, now, remove, request = fetch
   for (const id of Object.keys(await get('duels', '?shallow=true') ?? {})) {
     if (!/^[a-z0-9]{20}$/.test(id)) continue;
     const at = await get('duels/' + id + '/meta/at');
-    if (typeof at === 'number' && now - at < day) { left.push({id, at}); continue; }
+    if (typeof at === 'number' && now - at < day) {
+      const parts = await get('duels/' + id, '?shallow=true') ?? {}, ended = parts.final === true;
+      left.push({id, at, played: parts.accept === true && !(ended && await get('duels/' + id + '/final/why') === 4), ended});
+      continue;
+    }
     if (!remove) continue;
     for (const path of ['duelSecrets/', 'duels/']) {
       const response = await request(new URL('/' + path + id + '.json?print=silent', database), {method:'DELETE', headers});
@@ -189,11 +203,14 @@ export async function run({token, project, database, mode = 'all'}) {
       if (usage.length && limit.length) sample = {usage: usage.at(-1).value, observed: usage.at(-1).time, limit: limit.at(-1).value, perDay: Math.max(total(until - 7 * day) / 7, total(until - 3 * day) / 3)};
       connections = Math.max(...(await series('network/active_connections', now - hour, now)).map(s => s.value)); // -Infinity when there is none: not counted
     } catch (error) { console.error('Duel budget goes on from the last sample: ' + error.message); }
-    const result = decideDuelBudget({now, ...sample, connections, previous, since: duels.filter(d => d.at > sample.observed).length, running: duels.filter(d => now - d.at < hour).length});
+    const result = decideDuelBudget({now, ...sample, connections, previous, ...duelLoad(duels, sample.observed, now)});
     if (!result) return;
+    for (const [what, at] of [['transfer', result.observed], ['connections', result.connectedAt]])
+      if (!(now - at < 6 * hour)) (result.stale ??= []).push(what); // for whoever reads last-run.log: that reason is only remembered
     const response = await fetch(url, {method:'PUT', headers:{...headers, 'Content-Type':'application/json'}, body:JSON.stringify(result), signal:AbortSignal.timeout(20_000)});
     if (!response.ok) throw new Error('Writing duel budget HTTP ' + response.status);
     await response.body?.cancel();
+    return result;
   }
   // Expiration still runs when Monitoring is delayed or a budget write loses its ETag race.
   const tasks = [];
@@ -202,7 +219,7 @@ export async function run({token, project, database, mode = 'all'}) {
   const jobs = await Promise.allSettled(tasks);
   const errors = jobs.filter(job => job.status === 'rejected').map(job => job.reason.message);
   if (errors.length) throw new Error(errors.join(' / '));
-  if (mode !== 'retention') return jobs[0].value;
+  if (mode !== 'retention') return {...jobs[0].value, duels: jobs[1].value};
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { GOOGLE_ACCESS_TOKEN: token, FIREBASE_PROJECT: project, DATABASE_URL: database, CHAT_BUDGET_MODE: mode } = process.env;

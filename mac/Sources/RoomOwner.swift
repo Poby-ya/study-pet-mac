@@ -126,7 +126,9 @@ extension Room {
             changes.merge(seat(request.uid, request.name, in: entry)) { _, new in new }
             changes["seats/" + request.uid] = entry
         }
-        try await patch(invite, changes, token)
+        // The request goes with the decision, and the server refuses that once it has gone: of two devices at once only the first counts.
+        do { try await patch(invite, changes, token) }
+        catch let error as RoomError where error.refused { if try await tree(invite, path, token).isEmpty { return false }; throw error }
         return true
     }
 

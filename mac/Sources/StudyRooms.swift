@@ -1,10 +1,22 @@
 import Foundation
 
+/// One line of my mailbox: come in, or sent from any of my devices (Windows: Letter).
+final class Letter {
+    let id: String, who: String, name: String, room: String, text: String, at: Int64, mine: Bool
+    var seen: Bool
+    init(_ id: String, _ from: [String: Any]) {
+        func of(_ key: String) -> String { from[key] as? String ?? "" }
+        self.id = id; who = of("who"); name = of("name"); room = of("room"); text = of("text")
+        at = (from["at"] as? NSNumber)?.int64Value ?? 0; mine = of("way") == "out"; seen = from["seen"] as? Bool == true
+    }
+}
+
 /// A room is a chalkboard filter. All permitted rooms carry one shared study state.
 final class StudyRooms {
     private let invite: Invite
     private let me: String
     private let token: @Sendable () async throws -> String
+    private let shares: () -> Bool
     private var channels: [String: Room] = [:]
     private var snapshots: [String: [Member]] = [:]
     private var monitor: Room?
@@ -83,8 +95,9 @@ final class StudyRooms {
         return done
     }
 
-    init(invite: Invite, me: String, token: @escaping @Sendable () async throws -> String) {
-        self.invite = invite; self.me = me; self.token = token
+    /// shares: whether other devices of mine use this account (Room.shares).
+    init(invite: Invite, me: String, token: @escaping @Sendable () async throws -> String, shares: @escaping () -> Bool = { false }) {
+        self.invite = invite; self.me = me; self.token = token; self.shares = shares
         selected = Settings.get("viewRoom")
         Task { @MainActor [weak self] in
             while let self, !self.disposed {
@@ -138,6 +151,7 @@ final class StudyRooms {
         for id in ids where channels[id] == nil {
             let channel = Room(invite: invite.withRoom(id), me: me, token: token, followSeat: false)
             channels[id] = channel
+            channel.shares = shares
             channel.changed = { [weak self, weak channel] members in
                 guard let self, let channel, !self.disposed, self.channels[id] === channel else { return }
                 self.snapshots[id] = members
@@ -146,6 +160,10 @@ final class StudyRooms {
             channel.chatSignal = { [weak self] r,h,g,s,slot,at,name in if let self, !self.disposed, self.channels[id] === r { self.chatSignal?(r,h,g,s,slot,at,name) } }
             channel.duelInvited = { [weak self] r, from, duel, at in if let self, !self.disposed, self.channels[id] === r { self.duelInvited?(r, from, duel, at) } }
             channel.poked = { [weak self] poke in if let self, !self.disposed, self.channels[id] != nil { self.poked?(poke) } }
+            channel.connected = { [weak self] in
+                guard let self, !self.disposed, self.shares(), Date().timeIntervalSince(self.mailAsked) > 10 else { return }
+                Task { @MainActor in await self.readMail() }
+            }
             if let status { channel.publish(status) }
             if !viewingDevice.isEmpty { channel.setViewing(viewingDevice, true) }
         }
@@ -180,8 +198,26 @@ final class StudyRooms {
         viewingDevice = viewing ? device : ""
         channels.values.forEach { $0.setViewing(device, viewing) }
     }
-    func poke(_ to: String, _ value: [String: Any]) { channel(of: to)?.poke(to, value) }
-    func leaveNote(_ to: String, _ value: [String: Any]) { channel(of: to)?.leaveNote(to, value) }
+    func poke(_ to: String, _ value: [String: Any]) { channel(of: to)?.poke(to, value, name: nameOf(to)) }
+    func leaveNote(_ to: String, _ value: [String: Any]) { channel(of: to)?.leaveNote(to, value, name: nameOf(to)) }
+    private func nameOf(_ to: String) -> String { snapshots.values.joined().first { $0.id == to }?.name ?? "" }
+
+    // ---- My mailbox, shared with my phone and other PCs (Room.shares; Windows: StudyRooms.ReadMail) ----
+    var mailRead: (([Letter]) -> Void)?
+    private var mailAsked = Date.distantPast
+    /// What came and went in the last week, oldest first. The older is taken out here, as on the phone.
+    @MainActor func readMail() async {
+        guard !disposed, shares() else { return }
+        mailAsked = Date()
+        guard let credential = try? await token(), let text = try? await Room.call("GET", invite.url("mail/" + me, credential), nil),
+              let all = try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed]) else { return } // offline, or rules from before 2.6: next time
+        let letters = (all as? [String: Any] ?? [:]).compactMap { row in (row.value as? [String: Any]).map { Letter(row.key, $0) } }.sorted { $0.at < $1.at }
+        let since = Int64(Date().timeIntervalSince1970 * 1000) - Room.missedPokeMs
+        let old = letters.filter { $0.at < since }
+        if !old.isEmpty { _ = try? await Room.call("PATCH", invite.url("", credential), Room.json(Dictionary(uniqueKeysWithValues: old.map { ("mail/\(me)/\($0.id)", NSNull()) }))) }
+        if !disposed { mailRead?(letters.filter { $0.at >= since }) }
+    }
+    func seen(_ letter: Letter) { (channels[letter.room] ?? channels.values.first)?.seen(letter.id) }
     /// Into the record of the room the friend I sent to sits in.
     func log(to: String, _ line: [String: Any]) { channel(of: to)?.log(line) }
     /// Every room I share with `uid`, the board's room first (Windows: StudyRooms.Shared).

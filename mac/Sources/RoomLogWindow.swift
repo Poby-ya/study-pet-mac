@@ -40,9 +40,9 @@ final class RoomLogWindow: NSWindow, NSTextFieldDelegate {
     }
     /// The rooms that are mine now, from the server. The one on screen gone from them: the window goes too.
     func allow(_ now: [(id: String, name: String)], _ wanted: String = "") {
-        owned = now; let id = wanted.isEmpty ? room : wanted
+        owned = now; let id = !wanted.isEmpty ? wanted : room.isEmpty && now.count == 1 ? now[0].id : room // one left: nothing to choose
         let at = owned.firstIndex { $0.id == id }
-        if at == nil, !id.isEmpty { room = ""; close(); return }
+        if at == nil, !id.isEmpty || now.isEmpty { room = ""; close(); return }
         titles(which, owned.map { RoomManagerWindow.called($0.name) }, at ?? -1)
         which.isHidden = owned.count < 2; caption.isHidden = which.isHidden
         if at == nil { status.stringValue = "볼 방을 위에서 골라 주세요."; return }

@@ -15,6 +15,7 @@ struct Member {
     var minutes = 0    // as last reported; use shownMinutes to show it
     var updated: Int64 = 0 // server clock, ms
     var viewingAt: Int64 = 0
+    var desktopAt: Int64 = 0 // the same from their PCs alone: a phone looking on cannot be called to a duel (2.6)
     var drink: Sprites.Drink = .none // from desks/{uid}; none from older versions or rules
     var laptop = false
     var waiting = "" // a poke left for them and not yet picked up (their app is off)
@@ -39,6 +40,7 @@ struct Poke {
     var at: Int64 = 0
     var delivery = "", receipt = ""
     var missed = false // it was waiting when we connected: sent while the app was off
+    var room = "", letter = "" // where it came from, and its number in my mailbox
     var look: Look { Look.parse(style, girl: girl).withExtras(extra) }
 }
 
@@ -284,6 +286,7 @@ final class Room: @unchecked Sendable {
 
     /// Called on the main thread with everyone in the room.
     var chatSignal: ((Room,String,String,String,String,Int64,String) -> Void)?
+    var connected: (() -> Void)?
     private var seenChat: [String:String] = [:]
     var channelId: String { invite.roomId }
     func chatRead(_ path: String) async throws -> [String:Any] {
@@ -425,9 +428,38 @@ final class Room: @unchecked Sendable {
         write(viewing ? "PUT" : "DELETE", "\(roomPath)/viewing/\(me)/\(device)/desktop", viewing ? Self.serverTime : nil, quiet: true)
     }
 
-    func poke(_ to: String, _ poke: [String: Any]) { write("PUT", "\(roomPath)/pokes/\(to)", poke) }
+    func poke(_ to: String, _ poke: [String: Any], name: String = "") { deliver("\(roomPath)/pokes/\(to)", Room.randomId(20), to, name, poke) }
     /// A note in its own entry, so notes left while the friend's app is off all wait for them.
-    func leaveNote(_ to: String, _ note: [String: Any]) { write("PUT", "\(roomPath)/notes/\(to)/\(Room.randomId(20))", note) }
+    func leaveNote(_ to: String, _ note: [String: Any], name: String = "") { let id = Room.randomId(20); deliver("\(roomPath)/notes/\(to)/\(id)", id, to, name, note) }
+
+    // ---- My mailbox, and the friend's bell (2.6; Windows: Room.Shares) ----
+    /// On while other devices of mine share this account: what comes and goes is also kept in mail/<me>, which only they
+    /// read. Whichever of them takes a note out of the room puts it there in the same step, so the others still get it.
+    var shares: () -> Bool = { false }
+    /// The friend's phone listens to bells/<friend> alone, not to every word in the room. Rules from before 2.6 refuse the
+    /// whole write, and then the words go by themselves, as they always did.
+    private func deliver(_ path: String, _ id: String, _ to: String, _ name: String, _ said: [String: Any]) {
+        var all: [String: Any] = shares() ? kept(id, "out", to, name, said["message"] as? String ?? "", said["at"] ?? Self.serverTime) : [:]
+        all[path] = said; all["bells/\(to)/\(invite.roomId)"] = Self.serverTime
+        write("PATCH", "", all, instead: ("PUT", path, said))
+    }
+    private func take(_ path: String, _ poke: Poke, _ id: String) -> Poke {
+        var poke = poke; poke.room = invite.roomId
+        guard shares() else { write("DELETE", path, nil, quiet: true); return poke }
+        poke.letter = id
+        var all = kept(id, "in", poke.from, poke.name, poke.message, poke.at); all[path] = NSNull()
+        write("PATCH", "", all, quiet: true, instead: ("DELETE", path, nil))
+        return poke
+    }
+    /// Field by field, so that it stays read if another device has already shown it.
+    private func kept(_ id: String, _ way: String, _ who: String, _ name: String, _ text: String, _ at: Any) -> [String: Any] {
+        let to = "mail/\(me)/\(id)/", called = Room.cleanName(name)
+        return [to + "way": way, to + "who": who, to + "name": called.isEmpty ? "친구" : called, to + "room": invite.roomId, to + "text": Room.cleanName(text, max: 20), to + "at": at]
+    }
+    /// Read here: my other devices take their notice down.
+    func seen(_ letter: String) { write("PATCH", "", ["mail/\(me)/\(letter)/seen": true, "bells/\(me)/\(invite.roomId)": Self.serverTime] as [String: Any], quiet: true) }
+    /// So that my own phone looks again (a chat taken up here).
+    func ring() { write("PUT", "bells/\(me)/\(invite.roomId)", Self.serverTime, quiet: true) }
     /// A line in the record only the room's owner reads (v0.7.7): what I just sent. Quiet: without the rule
     /// that allows it nothing is kept, and the poke itself has already gone. Windows: Room.Log.
     func log(_ line: [String: Any]) { write("PUT", "roomLogs/\(invite.roomId)/\(Room.randomId(20))", line, quiet: true) }
@@ -482,6 +514,18 @@ final class Room: @unchecked Sendable {
 
     static func json(_ value: Any) -> Data? { try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed]) }
 
+    /// The server's clock less this Mac's, to about a second, from the last reply's Date.
+    static var skew: Int64 { skewLock.lock(); defer { skewLock.unlock() }; return lastSkew }
+    private static let skewLock = NSLock()
+    private static var lastSkew: Int64 = 0
+    private static let httpDate: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = TimeZone(identifier: "GMT"); f.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"; return f
+    }()
+    private static func learnClock(_ date: String?) {
+        guard let date, let at = httpDate.date(from: date) else { return }
+        skewLock.lock(); lastSkew = Int64((at.timeIntervalSince1970 - Date().timeIntervalSince1970) * 1000) + 500; skewLock.unlock()
+    }
+
     /// One request; the body of the reply, or an error saying what went wrong.
     static func call(_ method: String, _ url: String, _ body: Data?, silent: Bool = true, seconds: TimeInterval = 15) async throws -> String {
         let address = method == "GET" || !silent ? url : url + (url.contains("?") ? "&" : "?") + "print=silent"
@@ -495,6 +539,7 @@ final class Room: @unchecked Sendable {
         let (data, response) = try await Room.stream.data(for: request)
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        learnClock((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         if (200..<300).contains(status) { return text }
         throw RoomError(status == 401 ? "방의 공유 권한을 확인하지 못했어요. 기기 연결과 방 승인을 확인해 주세요." : "\(status) \(text)",
                         refused: (400..<500).contains(status) && status != 408 && status != 429)
@@ -502,8 +547,9 @@ final class Room: @unchecked Sendable {
 
     // ---- In the room ---------------------------------------------------------------
 
-    private func write(_ method: String, _ path: String, _ body: Any?, quiet: Bool = false, failed: (() -> Void)? = nil) {
-        let data = body.flatMap(Room.json)
+    /// `instead`: what older rules take when they refuse this.
+    private func write(_ method: String, _ path: String, _ body: Any?, quiet: Bool = false, failed: (() -> Void)? = nil, instead: (method: String, path: String, body: Any?)? = nil) {
+        let data = body.flatMap(Room.json), plainWay = instead?.method, plainPath = instead?.path ?? "", plain = instead?.body.flatMap(Room.json)
         writeLock.lock()
         defer { writeLock.unlock() }
         // One at a time, in order: a quick pause-then-resume must not land backwards.
@@ -514,7 +560,8 @@ final class Room: @unchecked Sendable {
             do {
                 let token = try await self.token()
                 let url = self.invite.url(path, token)
-                _ = try await Room.call(method, url, data)
+                do { _ = try await Room.call(method, url, data) }
+                catch let error as RoomError where error.refused && plainWay != nil { _ = try await Room.call(plainWay ?? "", self.invite.url(plainPath, token), plain) }
                 if !quiet { self.report("") }
             } catch {
                 failed?()
@@ -617,15 +664,14 @@ final class Room: @unchecked Sendable {
         // Every note waiting for me, oldest first; each taken off the room once read.
         var notes: [Poke] = []
         for (id, note) in Room.notesFor(tree, me) where notesSeen.insert(id).inserted {
-            if note.at > Int64(Date().addingTimeInterval(-7 * 86400).timeIntervalSince1970 * 1000) { notes.append(note) }
-            write("DELETE", "\(roomPath)/notes/\(me)/\(id)", nil, quiet: true)
+            let kept = take("\(roomPath)/notes/\(me)/\(id)", note, id)
+            if note.at > Int64(Date().addingTimeInterval(-7 * 86400).timeIntervalSince1970 * 1000) { notes.append(kept) }
         }
         var waiting = Room.pokeFor(tree, me)
         let fresh = waiting != nil && Room.deliverPoke(&waiting!, lastPokeAt: lastPokeAt, now: Int64(Date().timeIntervalSince1970 * 1000))
-        let poke = waiting
+        let poke = waiting.map { take("\(roomPath)/pokes/\(me)", $0, "\($0.at)-\($0.from)") }
         if let poke {
             lastPokeAt = max(lastPokeAt, poke.at)
-            write("DELETE", "\(roomPath)/pokes/\(me)", nil)
         } else if lastPokeAt < 0 {
             lastPokeAt = 0
         }
@@ -635,6 +681,7 @@ final class Room: @unchecked Sendable {
             self.changed?(members)
             for note in notes { self.poked?(note) }
             if fresh, let poke { self.poked?(poke) }
+            if type == "put" && e.path == "/" { self.connected?() } // the whole room: the first time, or after a break
         }
     }
 
@@ -687,6 +734,7 @@ final class Room: @unchecked Sendable {
             return Member(id: id, name: str(m, "name"), subject: str(m, "subject"), state: str(m, "state"), girl: str(m, "look") == "girl",
                           backdrop: classrooms[id], customization:customizations[id],extra: wardrobe[id] ?? "", version: versions[id] ?? "", style: str(m, "style"), minutes: Int(num(m, "minutes")), updated: num(m, "updated"),
                           viewingAt: viewing[id]?.values.flatMap { $0.values.map(\.int64Value) }.max() ?? 0,
+                          desktopAt: viewing[id]?.values.compactMap { $0["desktop"]?.int64Value }.max() ?? 0, // a phone's session has a number of its own
                           drink: ok ? Sprites.Drink(rawValue: desk % 10) ?? .none : .none, laptop: ok && desk / 10 == 1,
                           // A waiting note first: it's what the desk shows (a post-it).
                           waiting: ((notes[id] as? [String: Any])?.values.compactMap { $0 as? [String: Any] }.first ?? pokes[id] as? [String: Any]).map { str($0, "message") } ?? "",
@@ -756,6 +804,8 @@ final class Room: @unchecked Sendable {
     /// Off the timer, with a fresh signal from a visible and recently used screen.
     static let standbyMs: Int64 = 3 * 60_000
     static func onStandby(_ m: Member, now: Int64) -> Bool { m.state == "off" && m.viewingAt > 0 && now - m.viewingAt <= standbyMs }
+    /// The same, at a PC.
+    static func atDesktop(_ m: Member, now: Int64) -> Bool { onStandby(m, now: now) && now - m.desktopAt <= standbyMs }
     /// Starts a chalkboard line for a friend on standby; the board draws it as a green dot.
     static let standbyMark = "● "
 

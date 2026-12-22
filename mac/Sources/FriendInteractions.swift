@@ -43,7 +43,8 @@ final class FriendInteractions {
             return (at, f[1], f[2], f[3] == "1", f.count == 5 ? f[4] : "")
         }
     }
-    static func inbox(_ notes: [Received]) -> String { notes.suffix(20).map { "\($0.at)\t\($0.from)\t\($0.text)\t\($0.read ? 1 : 0)\t\($0.id)" }.joined(separator: "\u{1E}") }
+    static let inboxSize = 20
+    static func inbox(_ notes: [Received]) -> String { notes.suffix(inboxSize).map { "\($0.at)\t\($0.from)\t\($0.text)\t\($0.read ? 1 : 0)\t\($0.id)" }.joined(separator: "\u{1E}") }
     /// Who a reply to a note goes to: the sender by id, or for an older note without one, the only friend with that name.
     static func replyTarget(_ members: [Member], fromId: String, fromName: String, me: String) -> Member? {
         if !fromId.isEmpty { return members.first { $0.id == fromId } }

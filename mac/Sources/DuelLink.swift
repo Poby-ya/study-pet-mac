@@ -37,7 +37,8 @@ final class DuelLink {
     // 서버 시각: 보낸 뒤 가장 빨리 돌아온 답에 적힌 시각으로 맞춥니다.
     private static var offset: Int64 = 0, bestTrip = Int64.max
     private static var here: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
-    static var now: Int64 { here + offset }
+    // 아직 맞춘 적이 없으면 다른 답의 머리글로 어림합니다. 1초 단위라, 작은 차이면 이 Mac의 시계를 그대로 씁니다.
+    static var now: Int64 { here + (bestTrip != Int64.max ? offset : abs(Room.skew) > 2000 ? Room.skew : 0) }
     private static func stamp(_ reply: String) -> Int64? {
         guard let found = reply.range(of: "at\":[0-9]{13}", options: .regularExpression) else { return nil }
         return Int64(String(reply[found].suffix(13)))

@@ -111,6 +111,7 @@ class PixelButton: NSButton {
         let paint = isEnabled ? PixelTheme.colors(kind, active: on) : (face: 0xE3D8C2, light: 0xE3D8C2, shade: 0xE3D8C2)
         PixelTheme.raised(bounds, face: paint.face, light: paint.light, shade: paint.shade, lip: lip, flipped: isFlipped, sunk: sunk, lit: hovered && isEnabled && !sunk)
         var body = NSRect(x: 4, y: sunk ? lip : 0, width: bounds.width - 8, height: bounds.height - lip)
+        if kind == .tab && on { PixelTheme.ink.setFill(); NSRect(x: 8, y: isFlipped ? body.maxY - 6 : body.minY + 4, width: bounds.width - 16, height: 2).fill() } // the open tab, told by more than its colour
         if kind == .check { // a pixel tick box before the words
             let box = NSRect(x: 7, y: body.minY + ((body.height - 14) / 2).rounded(.down), width: 14, height: 14)
             (isEnabled ? PixelTheme.ink : PixelTheme.offText).setFill(); PixelTheme.notched(box, 1)

@@ -196,6 +196,7 @@ function scoreText(p: int): string {
 function finalText(p: int): string {
   // 한 틱 차이로 갈린 승부도 같은 수로 보이지 않게 잘게 적습니다.
   if (game === 3 || game === 10) { const part = div(s[p] % 30 * 10, 3); return str(div(s[p], 30)) + (part < 10 ? '.0' : '.') + str(part) + (game === 3 ? '초' : '쪽'); }
+  if (game === 4) { const part = min(1000, div(s[DIST + p] * 10, COURSE)); return str(div(part, 10)) + '.' + str(part % 10) + '%'; }
   if (game === 2) {
     const pull = p === 0 ? -s[ROPE] : s[ROPE];
     const away = min(500, div(max(pull, -pull) * 500 + LINE - 1, LINE));
@@ -578,6 +579,7 @@ function memoryDraw(now: int): void {
   box(38, 32, 244, 106, WOOD, INK);
   const looking = now < VIEW;
   const done = tick > 585;
+  let answer = s[ANSWER + me]; // 채점할 때는 낸 답을 보입니다: 다시 들어와 놓던 자리가 비어 있어도 같습니다.
   for (let k = 0; k < 10; k++) {
     const x = memoryCellX(k);
     const y = memoryCellY(k);
@@ -587,7 +589,8 @@ function memoryDraw(now: int): void {
   for (let i = 0; i < THINGS; i++) {
     const spot = s[SPOT + i];
     if (looking) { thing(i, memoryCellX(spot) + 10, memoryCellY(spot) + 10, 2); } else {
-      const at = u[UPLACE + i] - 1;
+      const at = (done ? answer % 11 : u[UPLACE + i]) - 1;
+      answer = div(answer, 11);
       if (at >= 0) {
         if (done) { box(memoryCellX(at), memoryCellY(at), 44, 44, at === spot ? 0xcfe8c4 : 0xf5c6bf, INK); }
         thing(i, memoryCellX(at) + 10, memoryCellY(at) + 10, 2);

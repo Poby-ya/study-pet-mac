@@ -33,7 +33,8 @@ final class DuelDesk {
     /// 끝난 판: 종목, 내 점수, 상대 점수, 결과(1 이김, 2 짐, 3 비김).
     private(set) var played: [(game: Int, mine: String, theirs: String, result: Int)] = []
     private var card: DuelCard?
-    private var begun = false, ended = false
+    private var begun = false, ended = false, answering = false, gone = false
+    var retry: UInt64 = 3_000_000_000
     private(set) var sending = false
     private var clock: Timer?
     static let blocked = "지금은 대결을 신청할 수 없어요"
@@ -41,7 +42,8 @@ final class DuelDesk {
     static let withdrawn = "수락 전이라 초대를 취소했어요. 공부 시간과 전적은 그대로예요"
 
     init(_ host: DuelHost) { self.host = host }
-    var busy: Bool { link.map { !$0.game.done() } ?? false }
+    /// 수락이 서버에 가는 동안도 바쁜 것입니다: 그 사이의 내 신청과 다른 신청은 거둡니다.
+    var busy: Bool { answering || link.map { !$0.game.done() } ?? false }
 
     private func startClock() {
         if clock != nil { return }
@@ -51,16 +53,16 @@ final class DuelDesk {
     private func stopClock() { clock?.invalidate(); clock = nil }
 
     /// 같은 방에 접속해 있고 이 컴퓨터 버전으로 대결할 수 있는 친구. 방을 여럿 같이 써도 한 번만, 칠판에 보이는 방을 먼저.
-    func friends() -> [DuelFriend] {
+    func friends(only: Room? = nil) -> [DuelFriend] {
         guard let rooms = host.rooms() else { return [] }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         let ids = Set(rooms.byRoom.flatMap { $0.members }.map(\.id)).subtracting([host.me()])
         return ids.compactMap { id -> DuelFriend? in
-            guard let s = rooms.shared(id).first(where: { Self.able($0.mate, $0.latest, now) }) else { return nil }
+            guard let s = rooms.shared(id).first(where: { (only == nil || $0.channel === only) && Self.able($0.mate, $0.latest, now) }) else { return nil }
             return DuelFriend(id: s.mate.id, name: s.mate.name, roomName: s.name, channel: s.channel, pet: s.mate.animal)
         }.sorted { $0.name == $1.name ? $0.id < $1.id : $0.name < $1.name }
     }
-    static func able(_ m: Member, _ latest: Int64, _ now: Int64) -> Bool { DuelLink.able(m.version) && (Room.isHere(m, latest) || Room.onStandby(m, now: now)) }
+    static func able(_ m: Member, _ latest: Int64, _ now: Int64) -> Bool { DuelLink.able(m.version) && (Room.isHere(m, latest) || Room.atDesktop(m, now: now)) }
 
     func open(_ friend: String = "", game: Int = -1) {
         if window == nil {
@@ -81,6 +83,7 @@ final class DuelDesk {
         let now = Int64(Date().timeIntervalSince1970 * 1000), seen = host.rooms()?.shared(id) ?? []
         if seen.isEmpty { return "지금은 같은 방에 없어요" }
         if seen.contains(where: { $0.mate.phone && Room.isHere($0.mate, $0.latest) }) { return "휴대폰으로 공부 중이라 대결할 수 없어요" }
+        if !seen.contains(where: { Room.isHere($0.mate, $0.latest) || Room.atDesktop($0.mate, now: now) }), seen.contains(where: { Room.onStandby($0.mate, now: now) }) { return "지금 휴대폰만 보고 있어서 대결할 수 없어요" }
         return seen.contains { Room.isHere($0.mate, $0.latest) || Room.onStandby($0.mate, now: now) } ? "친구의 앱이 새 버전이면 대결할 수 있어요" : "지금 자리를 비웠어요"
     }
 
@@ -129,11 +132,13 @@ final class DuelDesk {
                 let name = self.peer?.name ?? "친구"
                 self.leave(); self.window?.news(Self.first(name))
             }
+            // 여러 방을 같이 쓰면 신청이 온 그 방으로 봅니다.
             // 이유는 알려 주지 않습니다: 알림을 껐거나, 겨루는 중이거나, 버전이 달라도 신청자에게는 같은 말이 보입니다.
-            guard !self.host.quiet(), !self.busy, meta.version == DuelGame.RULES, let friend = self.friends().first(where: { $0.id == from }) else {
+            guard !self.host.quiet(), !self.busy, meta.version == DuelGame.RULES, let friend = self.friends(only: channel).first(where: { $0.id == from }) else {
                 await DuelLink.cancel(channel, meta); return
             }
-            self.closeCard()
+            // 다른 방에서 온 앞 신청은 거절하고, 같은 방이면 신청한 사람이 이미 거둔 것입니다.
+            if let last = self.card, last.channel !== channel { self.hush() } else { self.closeCard() }
             let shown = DuelCard(channel, meta, friend, near: self.host.near())
             shown.answered = { [weak self] yes in
                 guard let self, let c = self.card else { return }
@@ -152,6 +157,7 @@ final class DuelDesk {
     private func answer(_ c: DuelCard, _ yes: Bool) {
         Task { @MainActor in
             if !yes { await DuelLink.cancel(c.channel, c.meta); return }
+            self.answering = true; defer { self.answering = false }
             do { self.begin(try await DuelLink.accept(c.channel, device: self.host.device(), c.meta), c.friend); self.open() }
             catch {
                 let refused = (error as? RoomError)?.refused == true, shut = refused ? await DuelLink.closed(c.channel) : false
@@ -163,7 +169,8 @@ final class DuelDesk {
     // ---- 진행 ----------------------------------------------------------------------------------------------------
     private var settled = 0
     func frame() {
-        if let c = card { if host.quiet() { hush() } else if c.meta.at + DuelLink.inviteMs <= DuelLink.now { closeCard() } }
+        if let c = card { if host.quiet() || host.rooms()?.channel(c.meta.room) == nil { hush() } // 신청한 방에서 나왔으면 초대장도 거둡니다
+            else if c.meta.at + DuelLink.inviteMs <= DuelLink.now { closeCard() } }
         if let link {
             link.frame()
             let g = link.game
@@ -177,7 +184,7 @@ final class DuelDesk {
                 if !begun && g.begun() && !g.done() { begun = true; host.begun(link.meta.id) }
                 if g.done() {
                     ended = true; remember(nil)
-                    if begun || g.fn[DuelGame.FWHY] != DuelGame.CANCEL { host.ended(link.meta.id); window?.finished() }
+                    if begun || g.fn[DuelGame.FWHY] != DuelGame.CANCEL { host.ended(link.meta.id); if let window { window.finished() } else { drop() } } // 기권하며 창을 닫았으면 보여 줄 결과가 없습니다
                     else {
                         let waiting = !g.accepted, name = peer?.name ?? "친구"
                         drop(); window?.news(waiting ? Self.blocked : name + DuelCard.particle(name) + " 시작 전에 대결을 취소했어요. 기록은 남지 않아요")
@@ -233,13 +240,21 @@ final class DuelDesk {
         if link != nil || !Settings.get("duelNow").isEmpty { try? Settings.set("duelNow", link.map { "\($0.meta.room)|\($0.meta.id)|\($0.side)" } ?? "") }
     }
     /// 대결 중에 앱이 꺼졌다 켜졌으면 30초 안에는 같은 대결로 돌아갑니다. 그 사이 끝났으면 결과만 확인합니다.
-    func restore() {
+    func restore(_ tries: Int = 0) {
+        if gone || link != nil { return }
         let parts = Settings.get("duelNow").components(separatedBy: "|")
         guard parts.count == 3 else { host.ended(""); return } // 끝난 대결의 멈춤만 남아 있으면 풀어 줍니다
-        guard link == nil, let channel = host.rooms()?.channel(parts[0]) else { return }
+        let there = host.rooms()?.channel(parts[0])
         Task { @MainActor in
-            let read: DuelMeta?; do { read = try await DuelLink.read(channel, parts[1]) } catch { return } // 연결이 없음: 다음에 켤 때 다시
-            guard let meta = read, self.link == nil else { if self.link == nil { self.remember(nil); self.host.ended(parts[1]) }; return }
+            var found: DuelMeta?, read = false
+            if let there {
+                do { found = try await DuelLink.read(there, parts[1]); read = true }
+                catch { read = (error as? RoomError)?.refused == true } // 거절: 이미 지워진 대결
+            }
+            if self.gone || self.link != nil { return }
+            // 연결이 없으면 될 때까지, 그 방이 안 보이면 열 번까지 다시 봅니다. 그냥 두면 공부가 멈춘 채로 남습니다.
+            if !read && (there != nil || tries < 10) { try? await Task.sleep(nanoseconds: self.retry); self.restore(tries + 1); return }
+            guard let meta = found, let channel = there else { self.remember(nil); self.host.ended(parts[1]); return }
             let side = parts[2] == "0" ? 0 : 1, other = side == 0 ? meta.guest : meta.host
             guard (side == 0 ? meta.host : meta.guest) == self.host.me() else { self.remember(nil); return }
             let mate = self.host.rooms()?.shared(other).first?.mate
@@ -247,7 +262,7 @@ final class DuelDesk {
             self.open()
         }
     }
-    func dispose() { stopClock(); closeCard(); link?.dispose(); window?.forceClose() }
+    func dispose() { gone = true; stopClock(); closeCard(); link?.dispose(); window?.forceClose() }
 }
 
 /// 받은 신청: 책상 옆에 뜨고 키보드를 뺏지 않습니다. 그래서 다른 창에서 누른 Return이 수락이 되지 않습니다.

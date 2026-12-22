@@ -201,11 +201,14 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     }
     /// `game`을 그 판에 넣습니다. 다른 판에 이미 있으면 두 판을 맞바꿉니다.
     private func put(_ game: Int, _ into: Int) {
-        if let other = order.firstIndex(of: game), other != into { order[other] = order[into] }
+        if let other = order.firstIndex(of: game), other != into { order[other] = order[into]; pinned.swapAt(other, into) } // 고정도 종목을 따라갑니다
         order[into] = game
     }
     private func pick(_ game: Int) {
-        if best > 1 && mode == 1 { practise(game); return }
+        if best > 1 && mode == 1 {
+            if PixelAlert.ask("종목 고르기", "전체 랜덤은 종목을 앱이 골라요.\n\(DuelGame.TITLES[game])을(를) 연습해 볼까요?", ["잠깐 연습", "취소"]) == 0 { practise(game) }
+            return
+        }
         if best > 1, let other = order.prefix(best).firstIndex(of: game), other != slot,
            PixelAlert.ask("종목 순서", "\(DuelGame.TITLES[game])은(는) \(other + 1)판에 있어요.\n\(slot + 1)판과 순서를 바꿀까요?", ["바꾸기", "취소"]) != 0 { return }
         if best == 1 { mode = 0 }
@@ -333,7 +336,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         }
         if at == .result, let study, study.stringValue != desk.host.study() { study.stringValue = desk.host.study() } // 공유 타이머는 서버의 답을 받고서 이어집니다
         // 고르는 동안 친구가 들어오거나 나가면 목록만 새로 그리고, 고른 것은 그대로 둡니다.
-        if at == .setup && now - friendsAt > 3 {
+        if at == .setup && now - friendsAt > 3 && RunLoop.main.currentMode != .eventTracking { // 상대 목록을 펼쳐 둔 동안에는 닫지 않습니다
             friendsAt = now
             if desk.friends().map({ $0.id + $0.name + $0.roomName }) != friends.map({ $0.id + $0.name + $0.roomName }) { refill() }
         }
@@ -349,6 +352,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             let waits = g.readyOf(link.side) > 0 || g.wantReady
             switch phase {
             case 1: top = waits ? "\(place) — \(peerName)의 준비를 기다려요" : "\(place) — \(DuelGame.GOALS[which])"
+            case 5 where g.playing < 0: top = "\(place) — 승부가 났어요. 결과를 정리하고 있어요"
             case 5:
                 let turn = (g.replay > 0 ? "재경기 · " : "") + (link.meta.best > 1 ? "\(g.round + 1)판 " : "") + DuelGame.TITLES[which]
                 top = turn + " — " + (waits ? "\(peerName)의 준비를 기다려요" : "준비를 누르거나 잠시 기다리면 시작돼요")
@@ -356,11 +360,13 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             case 7: top = "연결이 끊겼어요. 다시 연결하는 중이에요"
             default: top = "\(place) — \(DuelGame.GOALS[which])"
             }
-            let can = (phase == 1 || phase == 5) && !waits
+            let can = (phase == 1 || phase == 5 && g.playing >= 0) && !waits, over = phase != 1 && phase != 5
+            if let ready, ready.isHidden != over { ready.isHidden = over; leaveButton?.setFrameOrigin(NSPoint(x: over ? 12 : ready.frame.maxX + 6, y: ready.frame.minY)) } // 겨루는 동안에는 누를 일이 없습니다
             if let ready, ready.isEnabled != can { ready.isEnabled = can; if can { makeFirstResponder(ready) } }
             let out = g.begun() ? "기권하고 나가기" : "신청 취소"
             if let leaveButton, leaveButton.title != out { leaveButton.title = out; leaveButton.setAccessibilityLabel(out); leaveButton.needsDisplay = true }
             rehearse?.isHidden = !(phase == 1 && !g.begun() && !waits)
+            study?.isHidden = rehearse?.isHidden == false // 두 자리가 겹칩니다
             if let study, study.stringValue != desk.host.study() { study.stringValue = desk.host.study() }
         }
         if top + how == shown { return }

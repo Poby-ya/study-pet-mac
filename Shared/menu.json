@@ -35,7 +35,7 @@
     { "id": "food", "group": 2, "title": "밥·간식", "words": "밥 주기 간식 먹이 펫 간식 배고픔", "note": "펫에게 밥을 주고 간식을 사요." },
     { "id": "album", "group": 2, "title": "소풍·도감", "words": "소풍 사진 도감 앨범 펫 사진", "note": "펫을 소풍 보내고 모은 소풍 사진을 봐요." },
     { "id": "petdress", "group": 2, "title": "펫 꾸미기", "words": "펫 모자 목도리 방석 밥그릇 집 펫 코디 펫 용품 벽지", "note": "펫의 옷과 펫 방을 꾸며요." },
-    { "id": "pethome", "group": 2, "title": "펫 방 홈", "words": "펫 크게 보기 쓰다듬기", "note": "펫을 크게 보고 쓰다듬어요." },
+    { "id": "pethome", "group": 2, "title": "펫 방 홈", "words": "펫 크게 보기 쓰다듬기 꾸미기", "note": "펫을 크게 보고 쓰다듬어요." },
     { "id": "pets", "group": 2, "title": "펫 바꾸기", "words": "펫 데려오기 입양 둘째 펫 종류 털 무늬", "note": "함께 지낼 펫을 골라요." },
     { "id": "terrace", "group": 2, "title": "테라스", "words": "펫 테라스 마당 가구", "note": "펫 방의 햇살 테라스를 열어요." },
     { "id": "petname", "group": 2, "title": "펫 이름 바꾸기", "when": "pet", "words": "이름 바꾸기 펫 이름", "note": "내 펫의 이름을 바꿔요. 내 닉네임은 설정에 있어요." },
@@ -46,7 +46,7 @@
     { "id": "sets", "group": 3, "title": "테마", "words": "세트 제철 전체 코디", "note": "어울리는 것끼리 모은 세트를 봐요." },
     { "id": "closet", "group": 3, "title": "옷장", "words": "저장한 코디 저장 코디 갈아입기", "note": "저장해 둔 코디로 한 번에 갈아입어요." },
     { "id": "wish", "group": 3, "title": "찜한 상품", "words": "하트 찜 위시", "note": "♥를 눌러 둔 상품만 모아 봐요." },
-    { "id": "petroom", "group": 3, "title": "펫 방", "words": "펫 꾸미기", "note": "펫 방 홈으로 가요." },
+    { "id": "petroom", "group": 3, "title": "펫 방", "same": "pethome", "words": "펫 꾸미기", "note": "펫 방 홈으로 가요." },
     { "id": "laptop", "group": 3, "title": "책상에 노트북 놓기", "switch": true, "words": "책 노트북 책상", "note": "책상에 책 대신 노트북을 펴요." },
 
     { "id": "stats", "group": 4, "title": "공부 기록", "words": "통계 그래프 달력 감정 과목별 일별 월별 시간", "note": "과목별, 일별, 월별 시간과 달력, 감정을 봐요." },
