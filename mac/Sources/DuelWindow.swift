@@ -400,6 +400,8 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             if desk.friends().map({ $0.id + $0.name + $0.roomName }) != friends.map({ $0.id + $0.name + $0.roomName }) { refill() }
         }
     }
+    /// 내가 이미 준비했는지. 판 사이(5)의 readyOf는 방금 끝난 판의 것이라 보지 않습니다: 보면 둘째 판의 준비 단추가 늘 막힙니다(2.8.0).
+    static func readySaid(_ g: DuelGame, _ side: Int, _ phase: Int) -> Bool { g.wantReady || phase == 1 && g.readyOf(side) > 0 }
     private func say(_ g: DuelGame) {
         // 판 사이에는 다음 종목을 미리 알립니다.
         let next = at == .play && desk.link?.phase == 5 && g.playing >= 0 ? g.playing : g.game
@@ -408,7 +410,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             let phase = link.phase, mine = link.side == 0 ? g.winsA : g.winsB, theirs = link.side == 0 ? g.winsB : g.winsA
             var place = link.meta.best == 1 ? DuelGame.TITLES[which] : "\(min(g.round + 1, link.meta.best))판 \(DuelGame.TITLES[which]) · \(mine) 대 \(theirs)"
             if g.replay > 0 { place = "재경기 · " + place }
-            let waits = g.readyOf(link.side) > 0 || g.wantReady
+            let waits = Self.readySaid(g, link.side, phase)
             switch phase {
             case 1:
                 let peerReady = g.readyOf(1 - link.side) > 0

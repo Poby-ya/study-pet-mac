@@ -2567,6 +2567,9 @@ extension SelfTest {
         check(DuelDesk.able(friend("2.8.0", "studying", now), now, now) && DuelDesk.able(friend("2.8.1", "off", 0, now - 60_000), now, now), "duel: a friend at a desk, or at the screen, can be asked")
         check(!DuelDesk.able(friend("2.8.1", "off", 0, now - 60_000, phone: true), now, now), "duel: one who only has the phone open cannot")
         check(!DuelDesk.able(friend("2.7.3", "studying", now), now, now) && !DuelDesk.able(friend("1.0.0", "studying", now), now, now) && !DuelDesk.able(friend("2.8.0", "off", now), now, now), "duel: not one on an older version, on the phone only, or away")
+        let played = DuelGame(); played.sg = [0, 0, 0, 0, 1, 0, 0, 0] // 첫 판의 준비(FREADY)가 남아 있는 구간
+        check(DuelWindow.readySaid(played, 0, 1) && !DuelWindow.readySaid(played, 1, 1) && !DuelWindow.readySaid(played, 0, 5), "duel: between two games ready is asked anew")
+        played.wantReady = true; check(DuelWindow.readySaid(played, 0, 5), "duel: and heard once")
     }
 
     private static func allButtons(_ view: NSView) -> [NSButton] { view.subviews.flatMap { [$0].compactMap { $0 as? NSButton } + allButtons($0) } }
