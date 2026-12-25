@@ -329,7 +329,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
     /// 준비 단추에 적는 말. 첫 판은 눌러야만 시작하고, 판 사이에는 기다려도 시작합니다.
     static func readyWords(_ said: Bool, _ peerReady: Bool, _ between: Bool) -> String {
         if said { return "준비 완료 · 상대를 기다려요" }
-        return "준비하기 · " + (peerReady ? "상대가 기다려요" : between ? "누르면 바로 시작해요" : "눌러야 시작해요")
+        return "준비하기 · " + (peerReady ? "상대가 기다려요" : between ? "누르면 시작해요" : "눌러야 시작해요")
     }
     private static let turning = "← →로 장면 넘기기"
     private func quit() {
