@@ -79,6 +79,7 @@ class PixelButton: NSButton {
     var face = PixelTheme.font() // not `font`: NSButton's own initialisers put the system font back
     var picture: NSImage?        // over the words (놀이's games, 교실 배치's desks)
     var beside = false           // or left of them (1대1's games)
+    var glow = false { didSet { if glow != oldValue { needsDisplay = true } } } // a paler face for a moment: a button waiting to be pressed pulses
     private var hovered = false
     private var tracking: NSTrackingArea?
     private var lip: CGFloat { kind == .chip || kind == .tab || bounds.height < 30 ? 2 : 4 }
@@ -109,7 +110,7 @@ class PixelButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         let on = state == .on || keyEquivalent == "\r", sunk = cell?.isHighlighted == true || !isEnabled
         let paint = isEnabled ? PixelTheme.colors(kind, active: on) : (face: 0xE3D8C2, light: 0xE3D8C2, shade: 0xE3D8C2)
-        PixelTheme.raised(bounds, face: paint.face, light: paint.light, shade: paint.shade, lip: lip, flipped: isFlipped, sunk: sunk, lit: hovered && isEnabled && !sunk)
+        PixelTheme.raised(bounds, face: paint.face, light: paint.light, shade: paint.shade, lip: lip, flipped: isFlipped, sunk: sunk, lit: (hovered || glow) && isEnabled && !sunk)
         var body = NSRect(x: 4, y: sunk ? lip : 0, width: bounds.width - 8, height: bounds.height - lip)
         if kind == .tab && on { PixelTheme.ink.setFill(); NSRect(x: 8, y: isFlipped ? body.maxY - 6 : body.minY + 4, width: bounds.width - 16, height: 2).fill() } // the open tab, told by more than its colour
         if kind == .check { // a pixel tick box before the words

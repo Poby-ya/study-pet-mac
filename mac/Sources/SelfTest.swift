@@ -2634,7 +2634,15 @@ extension SelfTest {
         shot(deskA.window, out, "duel-ready.png")
         check(deskA.window?.turn(124) == true && deskA.window?.lesson?.lessonStep == 1, "duel: the arrows turn its steps")
         check(deskA.window?.turn(49) == true && deskA.link?.game.wantReady == false && deskA.window?.turn(36) == false, "duel: the space bar does not skip it by accident, Return may")
-        press(deskA.window, "준비"); press(deskB.window, "준비")
+        func call(_ w: DuelWindow?) -> NSButton? { (w?.contentView.map(allButtons) ?? []).first { $0.title.hasPrefix("준비") } }
+        for words in [DuelWindow.readyWords(false, false, false), DuelWindow.readyWords(false, true, false), DuelWindow.readyWords(false, false, true), DuelWindow.readyWords(true, false, false)] {
+            check((words as NSString).size(withAttributes: [.font: PixelTheme.font(24)]).width < 400 - 24 - 24, "duel: ready fits the narrowest window: " + words)
+        }
+        check(call(deskA.window)?.title == "준비하기 · 눌러야 시작해요" && (call(deskA.window)?.frame.width ?? 0) > (deskA.window?.contentView?.bounds.width ?? 9999) * 0.9 && (call(deskA.window)?.frame.height ?? 0) >= 46, "duel: the ready button cannot be missed")
+        press(deskA.window, "준비")
+        check(waitFor { call(deskA.window)?.title == "준비 완료 · 상대를 기다려요" && call(deskB.window)?.title == "준비하기 · 상대가 기다려요" }, "duel: ready is answered, and the friend is told that someone waits")
+        shot(deskA.window, out, "duel-ready-said.png"); shot(deskB.window, out, "duel-ready-peer.png")
+        press(deskB.window, "준비")
         check(waitFor { begunA == 1 && begunB == 1 }, "duel: the countdown tells the study timer, once")
         check(waitFor { deskA.link?.phase == 3 && deskB.link?.phase == 3 }, "duel: both play")
         let until = Date().addingTimeInterval(4)

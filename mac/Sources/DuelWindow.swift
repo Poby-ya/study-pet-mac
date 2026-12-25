@@ -272,11 +272,9 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
         game.lessonScene(Int((now - lessonFrom) * 1000))
         return game
     }
-    /// 조작법을 끝까지 보기 전에는 건너뛰기, 다 본 뒤에는 준비·시작입니다.
+    /// 연습의 조작법: 끝까지 보기 전에는 건너뛰기, 다 본 뒤에는 시작입니다.
     private var skip: String {
-        let seen = lesson?.lessonSeen == true
-        if at == .practice { return seen ? "연습 시작" : "건너뛰고 시작" }
-        return seen ? "준비" : "건너뛰고 준비"
+        lesson?.lessonSeen == true ? "연습 시작" : "건너뛰고 시작"
     }
     private func practise(_ which: Int, known: Bool = false) {
         taught = known; lesson = nil
@@ -304,17 +302,34 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             foot += [button(desk.link == nil ? "연습 끝내고 목록으로" : "대결 준비로 돌아가기") { [unowned self] in self.solo = nil; self.follow() }]
             if !taught { words(Self.turning, foot.reduce(22) { $0 + $1.frame.width + 6 }, high - 32, 200).autoresizingMask = [.minYMargin] }
         } else {
-            let b = button(skip, .primary) { [unowned self] in self.desk.link?.game.wantReady = true }; ready = b; b.isEnabled = false
+            // 준비는 한 줄을 다 차지합니다(2026-12-25 사용자: 눌러야 하는 게 잘 안 보임).
+            let b = button(Self.readyWords(false, false, false), .primary) { [unowned self] in self.desk.link?.game.wantReady = true }; ready = b; b.isEnabled = false
+            b.face = PixelTheme.font(24); b.frame = NSRect(x: 12, y: high - 44 - Self.callHeight, width: wide - 24, height: Self.callHeight - 6); b.autoresizingMask = [.minYMargin, .width]; body.addSubview(b)
             let out = button("기권하고 나가기") { [unowned self] in self.quit() }; leaveButton = out // 넓은 글로 자리를 잡고, 시작 전에는 ‘신청 취소’로 보입니다
             let try_ = button("잠깐 연습") { [unowned self] in if let link = self.desk.link { self.practise(link.game.game, known: true) } }; rehearse = try_
-            foot = [b, out, try_]
-            let said = words(" ", out.frame.width + b.frame.width + 30, high - 32, 260); said.autoresizingMask = [.minYMargin]; study = said
+            foot = [out, try_]
+            let said = words(" ", out.frame.width + try_.frame.width + 30, high - 32, 260); said.autoresizingMask = [.minYMargin]; study = said
         }
         for (i, b) in foot.enumerated() { b.setFrameOrigin(NSPoint(x: i == 0 ? 12 : foot[i - 1].frame.maxX + 6, y: high - 40)); body.addSubview(b) }
         foot.forEach { $0.autoresizingMask = [.minYMargin] } // 뒤집힌 좌표에서 아래에 붙음
         line?.autoresizingMask = [.minYMargin, .width]
-        wasPlaying = false
+        wasPlaying = false; calling = false
+        if !practice { callFor(true) }
         makeFirstResponder(nil)
+    }
+    private static let callHeight: CGFloat = 54
+    private var calling = false
+    /// 준비 단추의 줄을 펴거나 접고, 그림과 안내를 그만큼 옮깁니다. 겨루는 동안에는 누를 일이 없습니다.
+    private func callFor(_ on: Bool) {
+        guard on != calling else { return }
+        calling = on; ready?.isHidden = !on
+        canvas?.frame = NSRect(x: 0, y: 0, width: wide, height: max(180, high - 72 - (on ? Self.callHeight : 0)))
+        if let line { line.setFrameOrigin(NSPoint(x: line.frame.minX, y: high - 64 - (on ? Self.callHeight : 0))) }
+    }
+    /// 준비 단추에 적는 말. 첫 판은 눌러야만 시작하고, 판 사이에는 기다려도 시작합니다.
+    static func readyWords(_ said: Bool, _ peerReady: Bool, _ between: Bool) -> String {
+        if said { return "준비 완료 · 상대를 기다려요" }
+        return "준비하기 · " + (peerReady ? "상대가 기다려요" : between ? "누르면 바로 시작해요" : "눌러야 시작해요")
     }
     private static let turning = "← →로 장면 넘기기"
     private func quit() {
@@ -423,8 +438,13 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             case 7: top = "연결이 끊겼어요. 다시 연결하는 중이에요"
             default: top = "\(place) — \(DuelGame.GOALS[which])"
             }
-            let can = (phase == 1 || phase == 5 && g.playing >= 0) && !waits, over = phase != 1 && phase != 5
-            if let ready, ready.isHidden != over { ready.isHidden = over; leaveButton?.setFrameOrigin(NSPoint(x: over ? 12 : ready.frame.maxX + 6, y: ready.frame.minY)) } // 겨루는 동안에는 누를 일이 없습니다
+            let asks = phase == 1 || phase == 5 && g.playing >= 0, can = asks && !waits
+            callFor(asks)
+            if let ready {
+                let said = Self.readyWords(waits, phase == 1 && g.readyOf(1 - link.side) > 0, phase == 5)
+                if asks && ready.title != said { ready.title = said; ready.setAccessibilityLabel(said); ready.needsDisplay = true }
+                ready.glow = can && Int(ProcessInfo.processInfo.systemUptime / 0.6) % 2 != 0
+            }
             if let ready, ready.isEnabled != can { ready.isEnabled = can; if can { makeFirstResponder(ready) } }
             let out = g.begun() ? "기권하고 나가기" : "신청 취소"
             if let leaveButton, leaveButton.title != out { leaveButton.title = out; leaveButton.setAccessibilityLabel(out); leaveButton.needsDisplay = true }
@@ -432,7 +452,7 @@ final class DuelWindow: NSWindow, NSWindowDelegate {
             let aside = teaching >= 0 ? Self.turning : desk.host.study(), last = rehearse?.isHidden == false ? rehearse : leaveButton
             if let study, let last, study.stringValue != aside || study.frame.minX != last.frame.maxX + 10 { study.stringValue = aside; study.setFrameOrigin(NSPoint(x: last.frame.maxX + 10, y: study.frame.minY)) }
         }
-        if let ready, teaching >= 0, ready.title != skip { ready.title = skip; ready.setAccessibilityLabel(skip); ready.needsDisplay = true }
+        if let ready, at == .practice, teaching >= 0, ready.title != skip { ready.title = skip; ready.setAccessibilityLabel(skip); ready.needsDisplay = true }
         if top == shown { return }
         shown = top; line?.stringValue = top
     }
