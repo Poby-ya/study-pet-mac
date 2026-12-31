@@ -64,7 +64,7 @@ function translate(lang, duel, golden) {
       }
       if (cs) line = line.replace(/\b(const|let) (\w+) = /g, 'var $2 = ').replace(/\b(abs|min|max)\(/g, (_, f) => `Math.${f[0].toUpperCase() + f.slice(1)}(`);
       else {
-        line = line.replace(/for \(let (\w+) = (.+?); \1 (<=?) (.+?); \1\+\+\) \{/g, (_, i, a, op, b) => `for ${i} in stride(from: ${a}, ${op === '<' ? 'to' : 'through'}: ${b}, by: 1) {`);
+        line = line.replace(/for \(let (\w+) = (.+?); \1 (<=?) (.+?); \1\+\+\) \{/g, (_, i, a, op, b) => `for ${i} in Swift.stride(from: ${a}, ${op === '<' ? 'to' : 'through'}: ${b}, by: 1) {`);
         // A Swift array is a value: a constant one cannot be filled in, and every zeros() is.
         line = line.replace(/\bconst (\w+) = (?!zeros\()/g, 'LET $1 = ').replace(/\bconst (?=\w+ = zeros\()/g, 'var ').replace(/\blet (\w+) = /g, 'var $1 = ').replace(/\bLET /g, 'let ');
       }

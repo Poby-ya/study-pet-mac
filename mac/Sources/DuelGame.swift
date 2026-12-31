@@ -122,7 +122,7 @@ final class DuelGame {
       s = zeros(Self.STATE[game] + 24)
       s[Self.RNG] = startSeed
       was = zeros(Self.KEPTBACK)
-      for i in stride(from: 0, to: 5, by: 1) { rnd(2); }
+      for i in Swift.stride(from: 0, to: 5, by: 1) { rnd(2); }
       if (game == 0) { dodgeStart(); }
       if (game == 1) { volleyStart(); }
       if (game == 3) { crownStart(); }
@@ -200,8 +200,8 @@ final class DuelGame {
     }
     func step() {
       let kept = min(Self.KEPTBACK, s.count)
-      for i in stride(from: 0, to: kept, by: 1) { was[i] = s[i]; }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for i in Swift.stride(from: 0, to: kept, by: 1) { was[i] = s[i]; }
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         while (feedFrom[p] < inCount[p] && inTick[p * Self.INPUTS + feedFrom[p]] <= tick) {
           let value = inValue[p * Self.INPUTS + feedFrom[p]]
           feedFrom[p] += 1
@@ -255,7 +255,7 @@ final class DuelGame {
     /** 두 기기의 상태가 같은지 견주는 값. */
     @discardableResult func digest() -> Int {
       var h = 7
-      for i in stride(from: 0, to: s.count, by: 1) { h = (h * 31 + s[i] % 1000003 + 1000003) % 1000003; }
+      for i in Swift.stride(from: 0, to: s.count, by: 1) { h = (h * 31 + s[i] % 1000003 + 1000003) % 1000003; }
       return (h * 31 + tick) % 1000003
     }
 
@@ -279,7 +279,7 @@ final class DuelGame {
     @discardableResult func dodgeFlight() -> Int { return max(Self.FLIGHT, 40 - div(tick, 60)); }
     func dodgeStep() {
       let lead = s[0] - s[1]
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let a = Self.STATE[0] + p
         s[a] = max(0, s[a] - 1)
         s[a + 2] = max(0, s[a + 2] - 1)
@@ -298,13 +298,13 @@ final class DuelGame {
         if (oldLane != s[Self.DLANE + p]) { s[a + 2] = 5; s[a + 6] = oldLane; }
         if (pressed(p, Self.SPACE)) { s[a] = 4; }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let a = Self.STATE[0] + p
         if (s[a] > 0) {
           var closing = false
           var back = -1
           var empty = -1
-          for i in stride(from: 0, to: 8, by: 1) {
+          for i in Swift.stride(from: 0, to: 8, by: 1) {
             let n = Self.NOTE + i * 4
             if (s[a + 2] > 0 && s[n] == 2 - p && s[n + 1] == s[Self.DLANE + p] && s[n + 2] <= Self.CATCH + s[a] - 1) { closing = true; }
             if (s[Self.RECOVER + p] == 0 && s[n] == 2 - p && s[n + 1] == s[Self.DLANE + p] && s[n + 2] <= Self.CATCH && (back < 0 || s[n + 2] < s[back + 2])) { back = n; }
@@ -337,7 +337,7 @@ final class DuelGame {
           }
         }
       }
-      for i in stride(from: 0, to: 8, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) {
         let n = Self.NOTE + i * 4
         if (s[n] != 0) {
           // 두 점 이상 밀릴 때 마지막 구간에서 쪽지가 펄럭여 반격할 시간이 늘어난다.
@@ -381,7 +381,7 @@ final class DuelGame {
       volleyServe(rnd(2))
     }
     func volleyServe(_ side: Int) {
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         s[Self.VSWING + p] = 0
         s[Self.VHOLD + p] = 0
         s[Self.STATE[1] + 10 + p] = 0
@@ -402,7 +402,7 @@ final class DuelGame {
       return (s[Self.VRALLY] < 5 ? 2600 : 2100) + (s[1 - side] - s[side] >= 2 ? 450 : 0)
     }
     func volleyStep() {
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let low = p == 0 ? 1700 : 18000
         let a = Self.STATE[1] + p
         let way = on(held(p, Self.RIGHT)) - on(held(p, Self.LEFT))
@@ -488,7 +488,7 @@ final class DuelGame {
 
     func magnetStep() {
       var force = 0
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         var f = 0
         let a = Self.STATE[2] + p
         s[a] = max(0, s[a] - 1)
@@ -552,7 +552,7 @@ final class DuelGame {
     @discardableResult func crownFree(_ x: Int, _ y: Int) -> Bool {
       // 맨 위에서도 머리 위의 왕관이 점수판에 가리지 않습니다.
       if (x < 1700 || x > 30300 || y < 5500 || y > 16900) { return false; }
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         let d = i * 4
         if (x > (Self.DESKS[d] - 7) * 100 && x < (Self.DESKS[d] + Self.DESKS[d + 2] + 7) * 100 && y > (Self.DESKS[d + 1] - 6) * 100 && y < (Self.DESKS[d + 1] + Self.DESKS[d + 3] + 6) * 100) { return false; }
       }
@@ -562,7 +562,7 @@ final class DuelGame {
     /** 부딪히기만 하면 빼앗습니다. 쓴 쪽이 조금 느려서 가만히 두면 따라잡힙니다. */
     func crownStep() {
       s[Self.GUARD] = max(0, s[Self.GUARD] - 1)
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let wears = s[Self.CROWNED] == p + 1
         let a = Self.STATE[3] + p
         s[a] = pressed(p, Self.SPACE) ? 5 : max(0, s[a] - 1)
@@ -661,7 +661,7 @@ final class DuelGame {
     func raceStart() {
       var x = 300
       var last = 0
-      for i in stride(from: 0, to: Self.BLOCKS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.BLOCKS, by: 1) {
         let far = div(x * 100, Self.COURSE)
         var kind = rnd(2)
         if (far > 14 && rnd(100) < 22) { kind = 2; }
@@ -693,7 +693,7 @@ final class DuelGame {
       s[Self.EARLY + p] = 0
     }
     func raceStep() {
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let a = Self.STATE[4] + p
         s[a] = pressed(p, Self.SPACE) ? 6 : max(0, s[a] - 1)
         s[a + 2] = max(0, s[a + 2] - 1)
@@ -820,10 +820,10 @@ final class DuelGame {
 
     func chalkStart() { chalkRound(); }
     func chalkRound() {
-      for i in stride(from: 0, to: Self.CW * Self.CH, by: 1) { s[Self.BOARD + i] = 0; }
+      for i in Swift.stride(from: 0, to: Self.CW * Self.CH, by: 1) { s[Self.BOARD + i] = 0; }
       // 동시 충돌 다음 판에는 대칭인 두 지우개가 중앙 길을 막는다.
       if (s[Self.CRASH] == 3) {
-        for row in stride(from: 10, to: 22, by: 1) {
+        for row in Swift.stride(from: 10, to: 22, by: 1) {
           s[Self.BOARD + row * Self.CW + 27] = 3
           s[Self.BOARD + row * Self.CW + 36] = 3
         }
@@ -849,7 +849,7 @@ final class DuelGame {
     /** 가장자리를 한 줄 지웁니다. 그 줄에 있던 머리는 부딪힌 것입니다. */
     func chalkClose() {
       let r = s[Self.RING]
-      for i in stride(from: 0, to: Self.CW * Self.CH, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.CW * Self.CH, by: 1) {
         let x = i % Self.CW
         let y = div(i, Self.CW)
         if (min(min(x, Self.CW - 1 - x), min(y, Self.CH - 1 - y)) == r) { s[Self.BOARD + i] = 3; }
@@ -858,7 +858,7 @@ final class DuelGame {
     }
     func chalkStep() {
       if (s[0] != s[1] && s[Self.PAUSE] == 0) { s[Self.STATE[5] + 18 + (s[0] > s[1] ? 0 : 1)] += 1; }
-      for p in stride(from: 0, to: 2, by: 1) { steer(p); }
+      for p in Swift.stride(from: 0, to: 2, by: 1) { steer(p); }
       if (s[Self.PAUSE] > 0) {
         s[Self.PAUSE] -= 1
         if (s[Self.PAUSE] == 0 && s[Self.CRASH] != 0) {
@@ -875,14 +875,14 @@ final class DuelGame {
       // 16초부터 가장자리가 1초에 한 줄씩 지워져 피하기만 할 수는 없습니다.
       if (s[Self.AGE] >= Self.CLOSING && s[Self.AGE] % 30 == 0 && s[Self.RING] < 15) {
         chalkClose()
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           if (s[Self.BOARD + s[Self.HY + p] * Self.CW + s[Self.HX + p]] == 3) { crash = crash | (p + 1); }
         }
       }
       if (crash == 0) {
         if (s[Self.BEAT] < chalkPace()) { return; }
         s[Self.BEAT] = 0
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           // 충돌 연출부터 다음 출발까지 계속 잡고 있던 세로 방향도 첫 칸에서 반영한다.
           if (s[Self.AGE] == chalkPace() && s[Self.TURNS + p] == 0 && held(p, Self.UP) != held(p, Self.DOWN)) {
             steerAdd(p, held(p, Self.UP) ? 0 : 2)
@@ -892,10 +892,10 @@ final class DuelGame {
           s[Self.HY + p] += Self.DY4[s[Self.DIR + p]]
         }
         if (s[Self.HX] == s[Self.HX + 1] && s[Self.HY] == s[Self.HY + 1]) { crash = 3; }
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           if (s[Self.HX + p] < 0 || s[Self.HX + p] >= Self.CW || s[Self.HY + p] < 0 || s[Self.HY + p] >= Self.CH) { crash = crash | (p + 1); } else if (s[Self.BOARD + s[Self.HY + p] * Self.CW + s[Self.HX + p]] != 0) { crash = crash | (p + 1); }
         }
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           s[Self.HX + p] = clamp(s[Self.HX + p], 0, Self.CW - 1)
           s[Self.HY + p] = clamp(s[Self.HY + p], 0, Self.CH - 1)
           if ((crash & (p + 1)) == 0) { s[Self.BOARD + s[Self.HY + p] * Self.CW + s[Self.HX + p]] = p + 1; }
@@ -929,16 +929,16 @@ final class DuelGame {
 
     func pageSet(_ row: Int, _ col: Int, _ kind: Int) { s[Self.PAGE + row * Self.COLS + col] = kind; s[Self.PAGE + row * Self.COLS + Self.COLS - 1 - col] = kind; }
     func pageStart() {
-      for r in stride(from: 0, to: Self.ROWS, by: 1) {
+      for r in Swift.stride(from: 0, to: Self.ROWS, by: 1) {
         // 두 사람의 길은 거울처럼 똑같습니다. 갈수록 압정이 늘고 단단한 칸이 줄어듭니다.
         let tack = r < 7 ? 0 : min(26, 5 + div(r, 3))
-        for k in stride(from: 0, to: 4, by: 1) {
+        for k in Swift.stride(from: 0, to: 4, by: 1) {
           let roll = rnd(100)
           pageSet(r, k, roll < tack ? 3 : roll < tack + 24 ? 2 : roll < tack + 44 ? 1 : 0)
         }
       }
       var path = 2
-      for r in stride(from: 0, to: Self.ROWS, by: 1) {
+      for r in Swift.stride(from: 0, to: Self.ROWS, by: 1) {
         // 안전한 길: 이 칸에 서서 옆 칸으로 나가 떨어지면 다음 줄의 안전한 칸입니다.
         s[Self.SOLID + r] = path
         pageSet(r, path, r < 4 || rnd(100) < 62 ? 1 : 2)
@@ -962,7 +962,7 @@ final class DuelGame {
     func pageStep() {
       s[Self.SCROLL] += 50 + div(tick, 13)
       var fold = zeros(2)
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         s[Self.PSAFE + p] = max(0, s[Self.PSAFE + p] - 1)
         let was = s[Self.PROW + p] - 1
         let a = Self.STATE[6] + p
@@ -1013,11 +1013,11 @@ final class DuelGame {
         }
       }
       // 접히는 일은 두 사람이 다 움직인 뒤에 한꺼번에 합니다. 같은 틱의 착지와 접힘이 순서를 타지 않습니다.
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if (fold[p] > 0) { s[Self.PAGE + fold[p] - 1] = 0; }
         fold[p] = 0
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let row = s[Self.PROW + p] - 1
         if (row >= 0) {
           let at = row * Self.COLS + div(s[Self.PX + p], 4000)
@@ -1028,10 +1028,10 @@ final class DuelGame {
           if (s[Self.PAGE + at] == 3 && s[Self.PSAFE + p] == 0) { fold[p] = at + 1; }
         }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if (fold[p] > 0) { s[Self.PAGE + fold[p] - 1] = 0; s[p] += 1; s[Self.PSAFE + p] = 30; s[Self.POUCH + p] = 1; }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let row = s[Self.PROW + p] - 1
         if (row >= 0 && pageUnder(row, s[Self.PX + p]) < 0) { s[Self.PROW + p] = 0; s[Self.PDY + p] = 0; s[Self.PY + p] += 1; }
         let y = s[Self.PY + p] - s[Self.SCROLL]
@@ -1090,7 +1090,7 @@ final class DuelGame {
       return table[k] + div((table[k + 1] - table[k]) * (at - k * 10), 10)
     }
     func fishStart() {
-      for i in stride(from: 0, to: 8, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) {
         let kind = i < 3 ? 1 : i < 5 ? 2 : i == 5 ? 3 : 4
         let x = 1800 + rnd(130) * 100
         let y = kind == 1 ? 8200 + rnd(40) * 100 : 10500 + rnd(56) * 100
@@ -1121,7 +1121,7 @@ final class DuelGame {
     @discardableResult func hookY(_ swing: Int, _ rod: Int) -> Int { return 4000 + div(lean(Self.COS, swing) * rod, 1000); }
     func fishStep() {
       var grab = zeros(2)
-      for i in stride(from: 0, to: Self.ITEMS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.ITEMS, by: 1) {
         let o = Self.ITEM + i * Self.IS
         if (s[o + 3] > 0) { s[o + 3] -= 1; }
         if (s[o + 3] == 0 && s[o + 4] != 0) {
@@ -1135,7 +1135,7 @@ final class DuelGame {
           s[o + 4] = way * fast
         }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         s[Self.MISS + p] = max(0, s[Self.MISS + p] - 1)
         s[Self.GOTAT + p] = max(0, s[Self.GOTAT + p] - 1)
         if (s[Self.FMODE + p] == 0) {
@@ -1157,7 +1157,7 @@ final class DuelGame {
           let x = hookX(p, s[Self.SWING + p], s[Self.ROD + p])
           let y = hookY(s[Self.SWING + p], s[Self.ROD + p])
           var best = 1000001
-          for i in stride(from: 0, to: Self.ITEMS, by: 1) {
+          for i in Swift.stride(from: 0, to: Self.ITEMS, by: 1) {
             let o = Self.ITEM + i * Self.IS
             let dx = x - s[o]
             let dy = y - fishY(i, tick)
@@ -1188,9 +1188,9 @@ final class DuelGame {
       }
       if (grab[0] != 0 && grab[0] == grab[1]) {
         // 같은 물건을 동시에 잡으면 둘 다 놓치고 물건은 제자리에 남습니다.
-        for p in stride(from: 0, to: 2, by: 1) { s[Self.FMODE + p] = 2; s[Self.MISS + p] = 20; }
+        for p in Swift.stride(from: 0, to: 2, by: 1) { s[Self.FMODE + p] = 2; s[Self.MISS + p] = 20; }
       } else {
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           if (grab[p] != 0) { s[Self.FMODE + p] = 2; s[Self.LOAD + p] = grab[p]; s[Self.ITEM + (grab[p] - 1) * Self.IS + 3] = -1; }
         }
       }
@@ -1222,8 +1222,8 @@ final class DuelGame {
       landCount()
     }
     func landPatch(_ p: Int) {
-      for j in stride(from: -1, to: 2, by: 1) {
-        for i in stride(from: -1, to: 2, by: 1) {
+      for j in Swift.stride(from: -1, to: 2, by: 1) {
+        for i in Swift.stride(from: -1, to: 2, by: 1) {
           let x = s[Self.HX + p] + i
           let y = s[Self.HY + p] + j
           if (x >= 0 && x < Self.LW && y >= 0 && y < Self.LH) { s[Self.LAND + y * Self.LW + x] = p + 1; }
@@ -1233,12 +1233,12 @@ final class DuelGame {
     func landCount() {
       s[0] = 0
       s[1] = 0
-      for i in stride(from: 0, to: Self.LW * Self.LH, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.LW * Self.LH, by: 1) {
         if (s[Self.LAND + i] > 0) { s[s[Self.LAND + i] - 1] += 1; }
       }
     }
     func landErase(_ p: Int) {
-      for i in stride(from: 0, to: Self.LW * Self.LH, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.LW * Self.LH, by: 1) {
         if (s[Self.PATH + i] == p + 1) { s[Self.PATH + i] = 0; }
       }
       s[Self.TRAIL + p] = 0
@@ -1248,7 +1248,7 @@ final class DuelGame {
       var seen = zeros(Self.LW * Self.LH)
       var queue = zeros(Self.LW * Self.LH)
       var n = 0
-      for i in stride(from: 0, to: Self.LW * Self.LH, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.LW * Self.LH, by: 1) {
         let x = i % Self.LW
         let y = div(i, Self.LW)
         if ((x == 0 || y == 0 || x == Self.LW - 1 || y == Self.LH - 1) && s[Self.LAND + i] != p + 1 && s[Self.PATH + i] != p + 1) { seen[i] = 1; queue[n] = i; n += 1; }
@@ -1257,7 +1257,7 @@ final class DuelGame {
       while (from < n) {
         let c = queue[from]
         from += 1
-        for d in stride(from: 0, to: 4, by: 1) {
+        for d in Swift.stride(from: 0, to: 4, by: 1) {
           let x = c % Self.LW + Self.DX4[d]
           let y = div(c, Self.LW) + Self.DY4[d]
           let k = y * Self.LW + x
@@ -1270,7 +1270,7 @@ final class DuelGame {
     }
     func landStep() {
       if (s[0] != s[1]) { s[Self.STATE[8] + 18 + (s[0] > s[1] ? 0 : 1)] += 1; }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         s[Self.LCUT + p] = max(0, s[Self.LCUT + p] - 1)
         s[Self.LGAINAT + p] = max(0, s[Self.LGAINAT + p] - 1)
         if (s[Self.LBRAKE + p] == 3 && (pressed(p, Self.LEFT) || pressed(p, Self.RIGHT) || pressed(p, Self.UP) || pressed(p, Self.DOWN))) { s[Self.LBRAKE + p] = 0; }
@@ -1285,7 +1285,7 @@ final class DuelGame {
       var cell = zeros(2)
       var moved = zeros(2)
       var closing = zeros(2)
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         // 출발한 땅이 남아 있으면 선이 잘렸을 때 그 지점으로 돌아간다.
         let anchor = Self.STATE[8] + 12 + p
         let origin = s[Self.HY + p] * Self.LW + s[Self.HX + p]
@@ -1320,7 +1320,7 @@ final class DuelGame {
       let outA = closing[0] == 1 ? landOutside(0) : zeros(1)
       let outB = closing[1] == 1 ? landOutside(1) : zeros(1)
       var cut = 0
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if (moved[p] == 1 && s[Self.PATH + cell[p]] != 0) {
           let owner = s[Self.PATH + cell[p]] - 1
           if (closing[owner] == 0) { cut = cut | (owner + 1); }
@@ -1328,13 +1328,13 @@ final class DuelGame {
       }
       let closed = closing[0] == 1 || closing[1] == 1
       if (closed) {
-        for i in stride(from: 0, to: Self.LW * Self.LH, by: 1) {
+        for i in Swift.stride(from: 0, to: Self.LW * Self.LH, by: 1) {
           let a = closing[0] == 1 ? outA[i] == 0 : false
           let b = closing[1] == 1 ? outB[i] == 0 : false
           if (a != b) { s[Self.LAND + i] = a ? 1 : 2; }
         }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if (closing[p] == 1) {
           s[Self.STATE[8] + 14 + p] = 1
           s[Self.STATE[8] + 4 + p] = s[Self.HX + p]
@@ -1368,7 +1368,7 @@ final class DuelGame {
           s[Self.DIR + p] = 4
         }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if ((cut & (p + 1)) == 0 && moved[p] == 1 && closing[p] == 0 && s[Self.LAND + cell[p]] != p + 1 && cell[0] != cell[1]) { s[Self.PATH + cell[p]] = p + 1; s[Self.TRAIL + p] += 1; }
       }
       if (closed) {
@@ -1376,11 +1376,11 @@ final class DuelGame {
         before[0] = s[0]
         before[1] = s[1]
         landCount()
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           if (s[p] == 0) { landPatch(p); }
         }
         landCount()
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           if (closing[p] == 1) { s[Self.LGAIN + p] = max(0, s[p] - before[p]); s[Self.LGAINAT + p] = 30; }
         }
       }
@@ -1421,21 +1421,21 @@ final class DuelGame {
     static let NUDGEY: [Int] = [0, 0, 0, -1, 0, 0, -1, -1, -2]
 
     func booksStart() {
-      for i in stride(from: 0, to: Self.BKBAGS, by: 1) { s[Self.BKBAG + i] = i % 7; }
-      for i in stride(from: 0, to: Self.BKBAGS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.BKBAGS, by: 1) { s[Self.BKBAG + i] = i % 7; }
+      for i in Swift.stride(from: 0, to: Self.BKBAGS, by: 1) {
         let j = i + rnd(7 - i % 7)
         let other = s[Self.BKBAG + j]
         s[Self.BKBAG + j] = s[Self.BKBAG + i]
         s[Self.BKBAG + i] = other
       }
-      for i in stride(from: 0, to: 64, by: 1) { s[Self.BKHOLE + i] = rnd(Self.SHELFW); }
-      for p in stride(from: 0, to: 2, by: 1) { booksNext(p); }
+      for i in Swift.stride(from: 0, to: 64, by: 1) { s[Self.BKHOLE + i] = rnd(Self.SHELFW); }
+      for p in Swift.stride(from: 0, to: 2, by: 1) { booksNext(p); }
     }
     /** 돌린 묶음의 i번째 칸: x + y × 4. */
     @discardableResult func bookCell(_ kind: Int, _ turn: Int, _ i: Int) -> Int {
       var x = Self.BOOKS[kind * 8 + i * 2]
       var y = Self.BOOKS[kind * 8 + i * 2 + 1]
-      for t in stride(from: 0, to: turn, by: 1) {
+      for t in Swift.stride(from: 0, to: turn, by: 1) {
         let old = x
         x = Self.BOOKSIZE[kind] - 1 - y
         y = old
@@ -1443,7 +1443,7 @@ final class DuelGame {
       return x + y * 4
     }
     @discardableResult func booksFit(_ p: Int, _ turn: Int, _ x: Int, _ y: Int) -> Bool {
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         let c = bookCell(s[Self.BKKIND + p], turn, i)
         let cx = x + c % 4
         let cy = y + div(c, 4)
@@ -1459,7 +1459,7 @@ final class DuelGame {
       return y
     }
     @discardableResult func booksRowFull(_ p: Int, _ y: Int) -> Bool {
-      for x in stride(from: 0, to: Self.SHELFW, by: 1) {
+      for x in Swift.stride(from: 0, to: Self.SHELFW, by: 1) {
         if (s[Self.BKGRID + (p * Self.SHELFH + y) * Self.SHELFW + x] == 0) { return false; }
       }
       return true
@@ -1480,9 +1480,9 @@ final class DuelGame {
       // 두 사람 모두 이번 입력 직전 점수로 역전 조건을 본다.
       s[Self.STATE[9] + 16] = s[1] - s[0]
       s[Self.STATE[9] + 17] = s[0] - s[1]
-      for p in stride(from: 0, to: 2, by: 1) { booksHand(p); }
+      for p in Swift.stride(from: 0, to: 2, by: 1) { booksHand(p); }
       // 같은 틱에 보낸 것은 두 사람을 다 움직인 뒤에 주고받아 순서가 승부에 끼지 않습니다.
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if (s[Self.BKGIVE + p] > 0) {
           var slot = (1 - p) * 8
           while (slot % 8 < 7 && s[Self.BKQUEUE + slot] > 0) { slot += 1; }
@@ -1529,7 +1529,7 @@ final class DuelGame {
         booksTouch(p)
       }
       let turns = min(2, s[a] + on(pressed(p, Self.UP)))
-      for i in stride(from: 0, to: turns, by: 1) { booksTurn(p); }
+      for i in Swift.stride(from: 0, to: turns, by: 1) { booksTurn(p); }
       s[a] = 0
       if (pressed(p, Self.SPACE) || s[a + 10] > 0) {
         s[a + 10] = 0
@@ -1552,7 +1552,7 @@ final class DuelGame {
     }
     func booksTurn(_ p: Int) {
       let turn = (s[Self.BKTURN + p] + 1) % 4
-      for i in stride(from: 0, to: Self.NUDGEX.count, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.NUDGEX.count, by: 1) {
         let x = s[Self.BKX + p] + Self.NUDGEX[i]
         let y = s[Self.BKY + p] + Self.NUDGEY[i]
         if (booksFit(p, turn, x, y)) {
@@ -1572,12 +1572,12 @@ final class DuelGame {
       if (s[used] >= 2 || s[Self.STATE[9] + 16 + p] < 3) { return false; }
       let from = Self.BKGRID + p * Self.SHELFH * Self.SHELFW
       var target = -1
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         let c = bookCell(s[Self.BKKIND + p], s[Self.BKTURN + p], i)
         let y = s[Self.BKY + p] + div(c, 4)
         if (y < 0) { continue; }
         var gap = -1
-        for x in stride(from: 0, to: Self.SHELFW, by: 1) {
+        for x in Swift.stride(from: 0, to: Self.SHELFW, by: 1) {
           let cell = from + y * Self.SHELFW + x
           if (s[cell] == 0) {
             if (gap >= 0) { gap = -1; break; }
@@ -1596,13 +1596,13 @@ final class DuelGame {
       s[Self.STATE[9] + p + 2] = tick + 1
       s[Self.STATE[9] + p + 4] = s[Self.BKX + p]
       s[Self.STATE[9] + p + 6] = s[Self.BKY + p]
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         let c = bookCell(s[Self.BKKIND + p], s[Self.BKTURN + p], i)
         let y = s[Self.BKY + p] + div(c, 4)
         if (y >= 0) { s[Self.BKGRID + (p * Self.SHELFH + y) * Self.SHELFW + s[Self.BKX + p] + c % 4] = s[Self.BKKIND + p] + 1; }
       }
       var rows = 0
-      for y in stride(from: 0, to: Self.SHELFH, by: 1) { rows += on(booksRowFull(p, y)); }
+      for y in Swift.stride(from: 0, to: Self.SHELFH, by: 1) { rows += on(booksRowFull(p, y)); }
       s[Self.BKEND + p] = 0
       let assisted = rows == 0 && manual && booksBookend(p)
       if (assisted) { rows = 1; }
@@ -1621,7 +1621,7 @@ final class DuelGame {
       // 내게 올라오던 줄부터 막고, 남은 만큼 보냅니다.
       // 북엔드로 완성한 줄은 최대 세 줄을 막기만 하고 남은 힘으로 공격하지 않는다.
       var give = assisted ? 3 : Self.GIFT[rows] + on(s[Self.BKCOMBO + p] > 1)
-      for i in stride(from: 0, to: 8, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) {
         let cut = min(give, s[Self.BKQUEUE + p * 8 + i])
         s[Self.BKQUEUE + p * 8 + i] -= cut
         give -= cut
@@ -1635,14 +1635,14 @@ final class DuelGame {
       if (s[saved] != 0 || s[Self.BKNEXT + p] < 5 || s[Self.STATE[9] + 16 + p] < 3) { return; }
       let from = Self.BKGRID + p * Self.SHELFH * Self.SHELFW
       var high = false
-      for i in stride(from: 0, to: Self.SHELFW * 6, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.SHELFW * 6, by: 1) {
         if (s[from + i] > 0) { high = true; }
       }
       if (!high) { return; }
       var floorRow = Self.SHELFH
       while (floorRow > 0 && (s[from + (floorRow - 1) * Self.SHELFW] == 8 || s[from + (floorRow - 1) * Self.SHELFW + 1] == 8)) { floorRow -= 1; }
       let drop = min(s[Self.STATE[9] + 16 + p] >= 6 ? 6 : 4, Self.SHELFH - floorRow)
-      for x in stride(from: 0, to: Self.SHELFW, by: 1) {
+      for x in Swift.stride(from: 0, to: Self.SHELFW, by: 1) {
         var dest = Self.SHELFH - 1
         var y = dest - drop
         while (y >= 0) {
@@ -1659,7 +1659,7 @@ final class DuelGame {
     }
     func booksClose(_ p: Int) {
       let from = Self.BKGRID + p * Self.SHELFH * Self.SHELFW
-      for y in stride(from: 0, to: Self.SHELFH, by: 1) {
+      for y in Swift.stride(from: 0, to: Self.SHELFH, by: 1) {
         if (booksRowFull(p, y)) {
           var i = from + (y + 1) * Self.SHELFW - 1
           while (i >= from) { s[i] = i - Self.SHELFW >= from ? s[i - Self.SHELFW] : 0; i -= 1; }
@@ -1675,9 +1675,9 @@ final class DuelGame {
       // 재정돈 직후 8초는 이미 쌓인 방해 줄을 취소할 수 있도록 대기시킨다.
       if (rescue > 0 && tick + 1 - rescue < 240) { return; }
       var left = s[Self.STATE[9] + 16 + p] >= 3 ? 1 : tick < 600 ? 2 : 3
-      for q in stride(from: p * 8, to: p * 8 + 8, by: 1) {
+      for q in Swift.stride(from: p * 8, to: p * 8 + 8, by: 1) {
         while (left > 0 && s[Self.BKQUEUE + q] > 0 && s[Self.BKDUE + q] <= tick) {
-          for i in stride(from: 0, to: cells, by: 1) { s[from + i] = i < cells - Self.SHELFW ? s[from + i + Self.SHELFW] : i % Self.SHELFW == s[Self.BKHOLE + s[Self.BKGOT + p] % 64] ? 0 : 8; }
+          for i in Swift.stride(from: 0, to: cells, by: 1) { s[from + i] = i < cells - Self.SHELFW ? s[from + i + Self.SHELFW] : i % Self.SHELFW == s[Self.BKHOLE + s[Self.BKGOT + p] % 64] ? 0 : 8; }
           s[Self.BKQUEUE + q] -= 1
           s[Self.BKROSE + p] = tick + 1
           s[Self.BKGOT + p] += on(s[Self.BKQUEUE + q] == 0)
@@ -1720,7 +1720,7 @@ final class DuelGame {
       let before = s[Self.TMODE]
       let lead = s[0] - s[1]
       comicTeacher()
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         s[Self.CAUGHT + p] = max(0, s[Self.CAUGHT + p] - 1)
         // 가짜 멈춤을 보고 책을 덮은 뒤 곧바로 펼치면 이전 속도의 일부를 되찾는다.
         let saved = Self.STATE[10] + 3 + p
@@ -1785,13 +1785,13 @@ final class DuelGame {
       // 가장 큰 곳도 나머지 둘을 합친 것보다 작습니다. 그래야 한곳에 둘 다 보내는 배치가 늘 이기지 않습니다.
       // 비긴 곳의 먼지는 세 곳에 고루 날려 다음 차례에 얹힙니다.
       var left = 0
-      for i in stride(from: 0, to: 3, by: 1) { left += s[Self.TOOK + i] == 3 ? s[Self.DUST + i] : 0; }
+      for i in Swift.stride(from: 0, to: 3, by: 1) { left += s[Self.TOOK + i] == 3 ? s[Self.DUST + i] : 0; }
       let least = 4 + rnd(3) + div(turn, 2) + div(left, 3)
       let first = rnd(3)
       let way = rnd(2) + 1
       let middle = 1 + rnd(2)
       let extra = turn < 2 ? 1 : 1 + rnd(2)
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         let offset = i == 0 ? 0 : i == 1 ? middle : middle + extra
         s[Self.DUST + (first + i * way) % 3] = least + offset + on(i >= 3 - left % 3)
       }
@@ -1802,19 +1802,19 @@ final class DuelGame {
       let at = tick % Self.SHIFT
       if (at == 0 && turn > 0) {
         cleanDust(turn)
-        for i in stride(from: 0, to: 3, by: 1) { s[Self.TOOK + i] = 0; }
+        for i in Swift.stride(from: 0, to: 3, by: 1) { s[Self.TOOK + i] = 0; }
       }
       if (at == Self.SEND) {
-        for i in stride(from: 0, to: 6, by: 1) { s[Self.PUT + i] = 0; }
-        for p in stride(from: 0, to: 2, by: 1) {
+        for i in Swift.stride(from: 0, to: 6, by: 1) { s[Self.PUT + i] = 0; }
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           let v = max(0, sealValue[turn * 2 + p] - 1)
           s[Self.WENT + p * 2] = v % 3
           s[Self.WENT + p * 2 + 1] = div(v, 3) % 3
-          for k in stride(from: 0, to: Self.CREW, by: 1) { s[Self.PUT + p * 3 + s[Self.WENT + p * 2 + k]] += 1; }
+          for k in Swift.stride(from: 0, to: Self.CREW, by: 1) { s[Self.PUT + p * 3 + s[Self.WENT + p * 2 + k]] += 1; }
         }
       }
       // 결과는 위에서부터 한 곳씩 나옵니다.
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         if (at == Self.SEND + Self.SWEEP * (i + 1)) {
           let more = s[Self.PUT + i] - s[Self.PUT + 3 + i]
           s[Self.TOOK + i] = more > 0 ? 1 : more < 0 ? 2 : 3
@@ -1836,8 +1836,8 @@ final class DuelGame {
 
     func memoryStart() {
       var pool = zeros(Self.SPOTS)
-      for i in stride(from: 0, to: Self.SPOTS, by: 1) { pool[i] = i; }
-      for i in stride(from: 0, to: Self.THINGS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.SPOTS, by: 1) { pool[i] = i; }
+      for i in Swift.stride(from: 0, to: Self.THINGS, by: 1) {
         let k = rnd(Self.SPOTS - i)
         s[Self.SPOT + i] = pool[k]
         pool[k] = pool[Self.SPOTS - i - 1]
@@ -1854,7 +1854,7 @@ final class DuelGame {
     @discardableResult func memoryRight(_ answer: Int) -> Int {
       var right = 0
       var rest = answer
-      for i in stride(from: 0, to: Self.THINGS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.THINGS, by: 1) {
         if (rest % 13 == s[Self.SPOT + i] + 1) { right += 1; }
         rest = div(rest, 13)
       }
@@ -1864,7 +1864,7 @@ final class DuelGame {
     @discardableResult func memoryRank(_ p: Int) -> Int { return s[p] * 4096 + (s[Self.HANDED + p] > 0 ? 4000 - s[Self.HANDED + p] : 0); }
     func memoryStep() {
       if (tick == s[Self.DUE]) {
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           s[Self.ANSWER + p] = sealValue[p] - 1
           s[p] = memoryRight(s[Self.ANSWER + p])
         }
@@ -1892,7 +1892,7 @@ final class DuelGame {
     static let SWAY: [Int] = [0, 8, 16, 26, 36]
 
     func planeStart() {
-      for i in stride(from: 0, to: Self.THROWS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.THROWS, by: 1) {
         let w = 1 + rnd(2 + i)
         s[Self.WIND + i] = rnd(2) == 0 ? w : -min(w, 4)
         s[Self.AIM + i] = 165 + rnd(s[Self.WIND + i] < -2 ? 45 : 85)
@@ -1911,10 +1911,10 @@ final class DuelGame {
       let turn = div(tick, Self.FLIGHTS)
       let at = tick % Self.FLIGHTS
       if (at == 0) {
-        for p in stride(from: 0, to: 2, by: 1) { s[Self.FLY + p] = 0; s[Self.OFF + p] = 0; s[Self.AX + p] = 2600; s[Self.AY + p] = Self.TOSS; s[Self.SENT + p] = 0; }
+        for p in Swift.stride(from: 0, to: 2, by: 1) { s[Self.FLY + p] = 0; s[Self.OFF + p] = 0; s[Self.AX + p] = 2600; s[Self.AY + p] = Self.TOSS; s[Self.SENT + p] = 0; }
       }
       if (at == Self.THROW) {
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           let v = sealValue[turn * 2 + p] - 1
           s[Self.FLY + p] = 1
           s[Self.SENT + p] = v
@@ -1922,7 +1922,7 @@ final class DuelGame {
           s[Self.ADY + p] = planeUp(v)
         }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if (s[Self.FLY + p] == 1) {
           s[Self.ADX + p] += s[Self.WIND + turn]
           s[Self.ADY + p] += 14
@@ -1939,10 +1939,10 @@ final class DuelGame {
       }
       if (at == Self.JUDGE) {
         // 가까운 쪽이 1점, 한가운데에 꽂으면 누구든 1점 더.
-        for p in stride(from: 0, to: 2, by: 1) { s[Self.STATE[13] + 18 + p] += div(s[Self.OFF + p] + 50, 100); }
+        for p in Swift.stride(from: 0, to: 2, by: 1) { s[Self.STATE[13] + 18 + p] += div(s[Self.OFF + p] + 50, 100); }
         if (s[Self.OFF] < s[Self.OFF + 1]) { s[0] += 1; }
         if (s[Self.OFF + 1] < s[Self.OFF]) { s[1] += 1; }
-        for p in stride(from: 0, to: 2, by: 1) { s[p] += on(s[Self.OFF + p] <= Self.BULL); }
+        for p in Swift.stride(from: 0, to: 2, by: 1) { s[p] += on(s[Self.OFF + p] <= Self.BULL); }
       }
     }
 
@@ -1972,7 +1972,7 @@ final class DuelGame {
       var y = 5000 + rnd(4000)
       var tilt = 220
       var bend = 0
-      for i in stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
         if (i == Self.STEM) {
           // 가지는 큰 줄기 가운데에서 넓은 쪽으로 갈라집니다.
           let from = 50 + rnd(24)
@@ -1998,13 +1998,13 @@ final class DuelGame {
           y = clamp(y + bend * div(lean(Self.COS, tilt), 5), 600, 13400)
         }
       }
-      for i in stride(from: 0, to: Self.WORDS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.WORDS, by: 1) {
         // 글자는 찢어진 선 바로 위아래에 번갈아 있습니다.
         let at = Self.TEAR + (9 + i * 15) * 2
         s[Self.WORD + i * 3] = s[at]
         s[Self.WORD + i * 3 + 1] = clamp(s[at + 1] + (i % 2 == 0 ? -1 : 1) * (11 + rnd(3)), 7, 133)
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         s[Self.TX + p] = s[Self.TEAR] * 100
         s[Self.TY + p] = s[Self.TEAR + 1] * 100
         s[Self.TAPE + p] = Self.TAPES
@@ -2019,16 +2019,16 @@ final class DuelGame {
       s[Self.STRIP + p * Self.MARKS + n] = x + y * 256
       s[Self.STRIPS + p] = n + 1
       s[Self.STUCK + p] = 0
-      for i in stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
         if ((s[Self.COVER + i] & (p + 1)) == 0 && near(x - s[Self.TEAR + i * 2], y - s[Self.TEAR + i * 2 + 1], 3)) { s[Self.COVER + i] = s[Self.COVER + i] | (p + 1); s[Self.MENDED + p] += 1; }
       }
-      for i in stride(from: 0, to: Self.WORDS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.WORDS, by: 1) {
         let w = Self.WORD + i * 3
         if ((s[w + 2] & (p + 1)) == 0 && abs(x - s[w]) < 7 && abs(y - s[w + 1]) < 7) { s[w + 2] = s[w + 2] | (p + 1); s[Self.HIDDEN + p] += 1; }
       }
     }
     func posterStep() {
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let stick = held(p, Self.SPACE) && s[Self.TAPE + p] > 0
         // 붙일 때는 천천히, 들고 옮길 때는 빨리. 방향을 바꾸면 조금 미끄러집니다.
         let starting = stick && s[Self.STUCK + p] == 999
@@ -2098,7 +2098,7 @@ final class DuelGame {
 
     @discardableResult func rollCrowd(_ turn: Int) -> Int { return 18 + turn * 4; }
     func rollStart() {
-      for r in stride(from: 0, to: Self.ROLLS, by: 1) {
+      for r in Swift.stride(from: 0, to: Self.ROLLS, by: 1) {
         s[Self.CLASS + r] = r > 0 && rnd(3) > 0 ? (s[Self.CLASS + r - 1] + 1 + rnd(2)) % 3 : rnd(3)
         s[Self.RIGHTS + r] = 4 + r + rnd(4)
       }
@@ -2106,13 +2106,13 @@ final class DuelGame {
     }
     /** 이번 차례의 펫들을 흩어 놓습니다. 배치 후 목도리를 섞어 펫 종류와 정답을 분리합니다. */
     func rollGather(_ turn: Int) {
-      for i in stride(from: 0, to: rollCrowd(turn), by: 1) {
+      for i in Swift.stride(from: 0, to: rollCrowd(turn), by: 1) {
         let o = Self.CROWD + i * 5
-        for trial in stride(from: 0, to: 24, by: 1) {
+        for trial in Swift.stride(from: 0, to: 24, by: 1) {
           s[o] = 2200 + rnd(277) * 100
           s[o + 1] = 9100 + rnd(82) * 100
           var free = true
-          for j in stride(from: 0, to: i, by: 1) {
+          for j in Swift.stride(from: 0, to: i, by: 1) {
             if (near(s[o] - s[Self.CROWD + j * 5], s[o + 1] - s[Self.CROWD + j * 5 + 1], 2000)) { free = false; }
           }
           if (free) { break; }
@@ -2121,7 +2121,7 @@ final class DuelGame {
         s[o + 3] = (rnd(2) == 0 ? 1 : -1) * (15 + turn * 6 + rnd(35))
         s[o + 4] = i < s[Self.RIGHTS + turn] ? s[Self.CLASS + turn] : (s[Self.CLASS + turn] + 1 + rnd(2)) % 3
       }
-      for j in stride(from: 1, to: rollCrowd(turn), by: 1) {
+      for j in Swift.stride(from: 1, to: rollCrowd(turn), by: 1) {
         let i = rollCrowd(turn) - j
         let a = Self.CROWD + i * 5 + 4
         let b = Self.CROWD + rnd(i + 1) * 5 + 4
@@ -2136,11 +2136,11 @@ final class DuelGame {
       if (turn >= Self.ROLLS) { return; }
       if (at == 0 && turn > 0) { rollGather(turn); }
       if (at < Self.CALL) {
-        for i in stride(from: 0, to: rollCrowd(turn), by: 1) {
+        for i in Swift.stride(from: 0, to: rollCrowd(turn), by: 1) {
           let o = Self.CROWD + i * 5
           // 가끔 마음을 바꿔 되돌아갑니다.
           if ((tick + i * 7) % 60 == 0 && rnd(3) == 0) { s[o + 2] = -s[o + 2]; }
-          for j in stride(from: 0, to: i, by: 1) {
+          for j in Swift.stride(from: 0, to: i, by: 1) {
             let other = Self.CROWD + j * 5
             if (abs(s[o] - s[other]) < 1600 && abs(s[o + 1] - s[other + 1]) < 900) {
               let offset = s[o + 1] < s[other + 1] ? -48 : 48
@@ -2164,7 +2164,7 @@ final class DuelGame {
         }
       }
       if (at == Self.CALL) {
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           let v = max(0, sealValue[turn * 2 + p] - 1)
           s[Self.COUNTED + p] = v % 64
           s[Self.USED + p] += min(Self.CALL, div(v, 64))
@@ -2217,10 +2217,10 @@ final class DuelGame {
       s[Self.ELAY] = rnd(4)
       let stagger = rnd(2) == 0 ? -1800 : 1800
       // 두 사람의 지우개를 번갈아 둥글게 섞어 놓습니다. 편을 갈라 놓으면 먼저 튕긴 쪽이 되받아칠 자리를 내주어 불리합니다.
-      for i in stride(from: 0, to: Self.RUBS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.RUBS, by: 1) {
         let x = (i == 1 ? 9000 : 20000) + rnd(13) * 100 - 600
         let y = 6600 + i * 3800 + rnd(13) * 100 - 600
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           s[Self.EX + p * Self.RUBS + i] = p == 0 ? x : Self.W * 100 - x
           s[Self.EY + p * Self.RUBS + i] = y + (p == 0 ? -stagger : stagger)
         }
@@ -2240,8 +2240,8 @@ final class DuelGame {
     /** 힘은 0에서 100까지 찼다가 다시 줄어듭니다. */
     @discardableResult func gauge(_ charge: Int) -> Int { let c = charge % 80; return div((c <= 40 ? c : 80 - c) * 5, 2); }
     func rubberStep() {
-      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) { s[Self.EOUT + k] += on(s[Self.EOUT + k] > 0); }
-      for p in stride(from: 0, to: 2, by: 1) { rubberAim(p); }
+      for k in Swift.stride(from: 0, to: Self.RUBS * 2, by: 1) { s[Self.EOUT + k] += on(s[Self.EOUT + k] > 0); }
+      for p in Swift.stride(from: 0, to: 2, by: 1) { rubberAim(p); }
       if (s[Self.EMOVE] > 0) { rubberSlide(); return; }
       let now = s[Self.ETURN]
       s[Self.ECLOCK] -= 1
@@ -2264,7 +2264,7 @@ final class DuelGame {
     func rubberAim(_ p: Int) {
       let mine = p * Self.RUBS
       if (s[Self.EOUT + mine + s[Self.EPICK + p]] > 0) {
-        for i in stride(from: 0, to: Self.RUBS, by: 1) {
+        for i in Swift.stride(from: 0, to: Self.RUBS, by: 1) {
           if (s[Self.EOUT + mine + s[Self.EPICK + p]] > 0) { s[Self.EPICK + p] = i; }
         }
       }
@@ -2291,7 +2291,7 @@ final class DuelGame {
       let now = s[mine + s[Self.EPICK + p]]
       var best = s[Self.EPICK + p]
       var far = 99999
-      for i in stride(from: 0, to: Self.RUBS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.RUBS, by: 1) {
         var gap = ((s[mine + i] - now) * 4 + i - s[Self.EPICK + p]) * way
         if (gap <= 0) { gap += 80000; }
         if (s[Self.EOUT + p * Self.RUBS + i] == 0 && i != s[Self.EPICK + p] && gap < far) { best = i; far = gap; }
@@ -2299,7 +2299,7 @@ final class DuelGame {
       s[Self.EPICK + p] = best
     }
     func rubberNext() {
-      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) { s[Self.EDX + k] = 0; s[Self.EDY + k] = 0; }
+      for k in Swift.stride(from: 0, to: Self.RUBS * 2, by: 1) { s[Self.EDX + k] = 0; s[Self.EDY + k] = 0; }
       s[Self.EMOVE] = 0
       s[Self.ETURN] = 1 - s[Self.ETURN]
       s[Self.ECLOCK] = Self.FLICK
@@ -2311,19 +2311,19 @@ final class DuelGame {
     }
     func rubberSlide() {
       s[Self.EMOVE] += 1
-      for half in stride(from: 0, to: 2, by: 1) {
-        for k in stride(from: 0, to: Self.RUBS * 2, by: 1) {
+      for half in Swift.stride(from: 0, to: 2, by: 1) {
+        for k in Swift.stride(from: 0, to: Self.RUBS * 2, by: 1) {
           if (s[Self.EOUT + k] < 14) { s[Self.EX + k] += div(s[Self.EDX + k], 2); s[Self.EY + k] += div(s[Self.EDY + k], 2); }
         }
-        for a in stride(from: 0, to: Self.RUBS * 2, by: 1) {
-          for b in stride(from: a + 1, to: Self.RUBS * 2, by: 1) {
+        for a in Swift.stride(from: 0, to: Self.RUBS * 2, by: 1) {
+          for b in Swift.stride(from: a + 1, to: Self.RUBS * 2, by: 1) {
             if (s[Self.EOUT + a] == 0 && s[Self.EOUT + b] == 0) { rubberBump(a, b); }
           }
           if (s[Self.EOUT + a] == 0) { rubberMug(a); }
         }
       }
       var moving = false
-      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) {
+      for k in Swift.stride(from: 0, to: Self.RUBS * 2, by: 1) {
         let v = isqrt(s[Self.EDX + k] * s[Self.EDX + k] + s[Self.EDY + k] * s[Self.EDY + k])
         let spin = Self.STATE[16] + 10 + k
         s[spin] = (s[spin] + 360 + div(v, 54) * (s[Self.EDX + k] >= 0 ? 1 : -1)) % 360
@@ -2370,7 +2370,7 @@ final class DuelGame {
       s[Self.EY + b] += div(dy * over, far)
     }
     func rubberMug(_ k: Int) {
-      for i in stride(from: 0, to: 2, by: 1) {
+      for i in Swift.stride(from: 0, to: 2, by: 1) {
         let mx = Self.MUGX[s[Self.ELAY] * 2 + i] * 100
         let dx = s[Self.EX + k] - mx
         let dy = s[Self.EY + k] - Self.MUGY[s[Self.ELAY] * 2 + i] * 100
@@ -2437,14 +2437,14 @@ final class DuelGame {
       let mask = down ? u[Self.UMASK] | key : u[Self.UMASK] & (31 - key)
       if (mask == u[Self.UMASK]) { return; }
       u[Self.UMASK] = mask
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         if (key == (1 << i)) { u[Self.UHELD + i] = 0; }
       }
       if (Self.OPENLY[game] == 1) { emit(mask, 0); } else if (down && key == Self.SPACE) { uiPress(); } else if (down) { uiMove(key); }
     }
     /** 방향키를 누르고 있으면 0.3초 뒤부터 되풀이하고, 오래 누를수록 빨라집니다. 펫 세기는 한 마리씩 맞추기 쉽게 느립니다. */
     func uiRepeat() {
-      for k in stride(from: 0, to: 4, by: 1) {
+      for k in Swift.stride(from: 0, to: 4, by: 1) {
         let key = 1 << k
         if ((u[Self.UMASK] & key) != 0) {
           u[Self.UHELD + k] += 1
@@ -2513,7 +2513,7 @@ final class DuelGame {
         moveCrew(k, old)
       }
       if (game == 13 && myTick % Self.FLIGHTS < Self.THROW) {
-        for i in stride(from: 0, to: 4, by: 1) { u[Self.UHELD + i] = 0; }
+        for i in Swift.stride(from: 0, to: 4, by: 1) { u[Self.UHELD + i] = 0; }
         u[Self.UANGLE] = 45
         u[Self.UPOWER] = 65
       }
@@ -2557,14 +2557,14 @@ final class DuelGame {
     }
     /** 아직 놓지 않은 첫 문구 + 1, 다 놓았으면 0. */
     @discardableResult func memoryFree() -> Int {
-      for i in stride(from: 0, to: Self.THINGS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.THINGS, by: 1) {
         if (u[Self.UPLACE + i] == 0) { return i + 1; }
       }
       return 0
     }
     /** 그 칸에 놓은 문구 + 1. */
     @discardableResult func memoryAt(_ cell: Int) -> Int {
-      for i in stride(from: 0, to: Self.THINGS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.THINGS, by: 1) {
         if (u[Self.UPLACE + i] == cell + 1) { return i + 1; }
       }
       return 0
@@ -2600,9 +2600,9 @@ final class DuelGame {
       let span = game == 15 ? Self.ROLL : Self.FLIGHTS
       if ((game == 15 || game == 13) && before >= 0 && div(before, span) != div(now, span)) {
         u[Self.UMASK] = 0
-        for k in stride(from: 0, to: 4, by: 1) { u[Self.UHELD + k] = 0; }
+        for k in Swift.stride(from: 0, to: 4, by: 1) { u[Self.UHELD + k] = 0; }
       }
-      for i in stride(from: max(before, now - 6), to: now, by: 1) { uiRepeat(); }
+      for i in Swift.stride(from: max(before, now - 6), to: now, by: 1) { uiRepeat(); }
       if (game == 15 && now < duration) {
         if (before < 0 || div(before, Self.ROLL) != div(now, Self.ROLL)) { u[Self.UCOUNT] = 0; }
       }
@@ -2620,7 +2620,7 @@ final class DuelGame {
       if (game == 15) { return u[Self.UCOUNT] + (u[Self.USENT] > 0 ? u[Self.UUSED] : Self.CALL) * 64; }
       if (game == 12) {
         var answer = 0
-        for i in stride(from: 0, to: Self.THINGS, by: 1) { answer = answer * 13 + u[Self.UPLACE + Self.THINGS - 1 - i]; }
+        for i in Swift.stride(from: 0, to: Self.THINGS, by: 1) { answer = answer * 13 + u[Self.UPLACE + Self.THINGS - 1 - i]; }
         return answer
       }
       return 0
@@ -2656,7 +2656,7 @@ final class DuelGame {
       if (game == 13) { return 35 + botRnd(20) + (60 + botRnd(30)) * 128; }
       if (game == 15) { return max(0, s[Self.RIGHTS + turn] + botRnd(3) - 1) + (150 + botRnd(Self.CALL - 150)) * 64; }
       var answer = 0
-      for i in stride(from: 0, to: Self.THINGS, by: 1) { answer = answer * 13 + (botRnd(2) == 0 ? s[Self.SPOT + Self.THINGS - 1 - i] + 1 : 0); }
+      for i in Swift.stride(from: 0, to: Self.THINGS, by: 1) { answer = answer * 13 + (botRnd(2) == 0 ? s[Self.SPOT + Self.THINGS - 1 - i] + 1 : 0); }
       return answer
     }
     /** 씨앗 하나로 두 사람을 무작위로 움직여 끝까지 돌린 결과. 두 플랫폼의 계산이 같은지 견줍니다. */
@@ -2667,7 +2667,7 @@ final class DuelGame {
       var turn = 0
       while (result() == 0 && tick < until) {
         let at = tick
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           botMask = masks[p]
           let v = botInput(p, at)
           if (v >= 0) { feed(p, at, v); }
@@ -2708,21 +2708,21 @@ final class DuelGame {
       let need = div(best, 2) + 1
       var used = zeros(Self.GAMES)
       var planned = zeros(Self.GAMES)
-      for i in stride(from: 0, to: best, by: 1) { used[order[i]] = 1; planned[order[i]] = 1; }
-      for i in stride(from: 0, to: count, by: 1) {
+      for i in Swift.stride(from: 0, to: best, by: 1) { used[order[i]] = 1; planned[order[i]] = 1; }
+      for i in Swift.stride(from: 0, to: count, by: 1) {
         if (results[i] == 3) {
           var left = 0
-          for g in stride(from: 0, to: Self.GAMES, by: 1) { left += 1 - used[g]; }
+          for g in Swift.stride(from: 0, to: Self.GAMES, by: 1) { left += 1 - used[g]; }
           if (left == 0) {
             // 재경기 후보를 다 쓰면 처음 순서표와 방금 겨룬 종목만 뺍니다.
-            for g in stride(from: 0, to: Self.GAMES, by: 1) {
+            for g in Swift.stride(from: 0, to: Self.GAMES, by: 1) {
               used[g] = planned[g] == 1 || g == playing ? 1 : 0
               left += 1 - used[g]
             }
           }
           var skip = div(mix(seed, i + 1), 16) % left
           var pick = -1
-          for g in stride(from: 0, to: Self.GAMES, by: 1) {
+          for g in Swift.stride(from: 0, to: Self.GAMES, by: 1) {
             if (used[g] == 0) {
               if (skip == 0) { pick = g; }
               skip -= 1
@@ -2744,12 +2744,12 @@ final class DuelGame {
     @discardableResult func draft(_ chosen: [Int], _ count: Int, _ seed: Int) -> [Int] {
       var order = zeros(count)
       var used = zeros(Self.GAMES)
-      for i in stride(from: 0, to: count, by: 1) {
+      for i in Swift.stride(from: 0, to: count, by: 1) {
         order[i] = chosen[i]
         if (chosen[i] >= 0) { used[chosen[i]] = 1; }
       }
       botSeed = max(1, seed % 2147483646)
-      for i in stride(from: 0, to: count, by: 1) {
+      for i in Swift.stride(from: 0, to: count, by: 1) {
         if (order[i] < 0) {
           var g = botRnd(Self.GAMES)
           while (used[g] != 0) { g = (g + 1 + botRnd(3)) % Self.GAMES; }
@@ -2863,8 +2863,8 @@ final class DuelGame {
     }
     func pic(_ a: [Int], _ x: Int, _ y: Int, _ scale: Int, _ flip: Bool) {
       let w = a[0]
-      for j in stride(from: 0, to: a[1], by: 1) {
-        for i in stride(from: 0, to: w, by: 1) {
+      for j in Swift.stride(from: 0, to: a[1], by: 1) {
+        for i in Swift.stride(from: 0, to: w, by: 1) {
           let c = a[2 + j * w + (flip ? w - 1 - i : i)]
           if (c >= 0) { rect(x + i * scale, y + j * scale, scale, scale, c); }
         }
@@ -2968,12 +2968,12 @@ final class DuelGame {
       if (pose == 1 || pose == 2) { stride = (pose == 1 ? 1 : -1) * on(scale > 1 && game != 15); }
       let from = (p * 5 + pose) * Self.PETW * Self.PETH
       let root = y - hop
-      for j in stride(from: 0, to: Self.PETH, by: 1) {
+      for j in Swift.stride(from: 0, to: Self.PETH, by: 1) {
         let weight = min(6, Self.PETH - j)
         let dx = div(lean * (weight - 1), 5) + div(neck * clamp(Self.PETH - j - 3, 0, 4), 4)
         let top = root + (j - Self.PETH) * scale - div(lift * weight, 6)
         let bottom = root + (j + 1 - Self.PETH) * scale - div(lift * min(6, Self.PETH - j - 1), 6)
-        for i in stride(from: 0, to: Self.PETW, by: 1) {
+        for i in Swift.stride(from: 0, to: Self.PETW, by: 1) {
           let c = petPx[from + j * Self.PETW + (right ? Self.PETW - 1 - i : i)]
           if (c >= 0) {
             let paw = j >= Self.PETH - 2 ? (i < 10 ? -stride : stride) : 0
@@ -2984,7 +2984,7 @@ final class DuelGame {
     }
     func line(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int, _ size: Int, _ c: Int) {
       let n = max(1, max(abs(x1 - x0), abs(y1 - y0)))
-      for i in stride(from: 0, through: n, by: 1) { rect(x0 + div((x1 - x0) * i, n) - div(size, 2), y0 + div((y1 - y0) * i, n) - div(size, 2), size, size, c); }
+      for i in Swift.stride(from: 0, through: n, by: 1) { rect(x0 + div((x1 - x0) * i, n) - div(size, 2), y0 + div((y1 - y0) * i, n) - div(size, 2), size, size, c); }
     }
     func text(_ what: String, _ x: Int, _ y: Int, _ c: Int, _ align: Int, _ big: Int) {
       if (textCount >= 80) { return; }
@@ -2998,14 +2998,14 @@ final class DuelGame {
     }
     /** 지금까지 그린 것을 좌우로 뒤집습니다. 글자는 자리만 옮깁니다. */
     func mirror() {
-      for j in stride(from: 0, to: Self.H, by: 1) {
-        for i in stride(from: 0, to: 160, by: 1) {
+      for j in Swift.stride(from: 0, to: Self.H, by: 1) {
+        for i in Swift.stride(from: 0, to: 160, by: 1) {
           let a = px[j * Self.W + i]
           px[j * Self.W + i] = px[j * Self.W + Self.W - 1 - i]
           px[j * Self.W + Self.W - 1 - i] = a
         }
       }
-      for i in stride(from: 0, to: textCount, by: 1) {
+      for i in Swift.stride(from: 0, to: textCount, by: 1) {
         textX[i] = Self.W - textX[i]
         textAlign[i] = 2 - textAlign[i]
       }
@@ -3097,7 +3097,7 @@ final class DuelGame {
     /** 자판 묶음을 그리고 너비를 돌려줍니다. */
     @discardableResult func caps(_ keys: Int, _ x: Int, _ y: Int, _ pressedKeys: Int) -> Int {
       var wide = 0
-      for k in stride(from: 0, to: 5, by: 1) {
+      for k in Swift.stride(from: 0, to: 5, by: 1) {
         // 화면에서는 ← ↓ ↑ → 스페이스 차례입니다.
         let key = k == 0 ? Self.LEFT : k == 1 ? Self.DOWN : k == 2 ? Self.UP : k == 3 ? Self.RIGHT : Self.SPACE
         if ((keys & key) != 0) {
@@ -3118,12 +3118,12 @@ final class DuelGame {
       floorY = Self.DEEP
       let mask = keyMask()
       var whole = -14
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         let keys = Self.KEYROW[game * 3 + i]
         if (keys > 0) { whole += caps(keys, 0, -1, 0) + 3 + Self.KEYLONG[game * 3 + i] + 14; }
       }
       var x = 160 - div(whole, 2)
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         let keys = Self.KEYROW[game * 3 + i]
         if (keys > 0) {
           x += caps(keys, x, 185, mask) + 3
@@ -3216,41 +3216,41 @@ final class DuelGame {
         rect(x + 13 + fold, floor - 5 - fold, 3, 4, Self.REDC)
       }
       if (age < 9) {
-        for j in stride(from: -1, to: 2, by: 1) { spark(target + j * (8 + age), floor - 23 + abs(j) * 5 - age, 4 - div(age, 2), Self.GOLD); }
+        for j in Swift.stride(from: -1, to: 2, by: 1) { spark(target + j * (8 + age), floor - 23 + abs(j) * 5 - age, 4 - div(age, 2), Self.GOLD); }
       }
     }
     func dodgeDraw() {
       rect(0, 21, Self.W, 159, 0xe9d3ab)
-      for i in stride(from: 0, to: 8, by: 1) { plank(0, 21 + i * 20, Self.W, 20); }
-      for i in stride(from: 0, to: 2, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) { plank(0, 21 + i * 20, Self.W, 20); }
+      for i in Swift.stride(from: 0, to: 2, by: 1) {
         let x = 6 + i * 290
         rect(x, 26, 19, 146, 0xd2a16e)
-        for j in stride(from: 0, to: 7, by: 1) { pic(Self.CLIPART, x + 5, 32 + j * 21, 1, j % 2 == 1); }
+        for j in Swift.stride(from: 0, to: 7, by: 1) { pic(Self.CLIPART, x + 5, 32 + j * 21, 1, j % 2 == 1); }
         pic(Self.SPRIG, x + 3, 144, 2, i == 0)
       }
-      for i in stride(from: 0, to: 8, by: 1) { rect(0, 40 + i * 20, Self.W, 1, 0xdcc190); }
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) { rect(0, 40 + i * 20, Self.W, 1, 0xdcc190); }
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         let x = 160 + (i - 1) * 84
         rect(x - 34, 21, 68, 159, 0xf1dfbd)
-        for j in stride(from: 0, to: 14, by: 1) { rect(x - 33, 32 + j * 10, 66, 1, 0xe7d5b4); }
+        for j in Swift.stride(from: 0, to: 14, by: 1) { rect(x - 33, 32 + j * 10, 66, 1, 0xe7d5b4); }
         rect(x - 27, 21, 1, 159, 0xe8b199)
-        for j in stride(from: 0, to: 6, by: 1) { rect(x - 31, 45 + j * 21, 2, 3, 0xc19e79); }
+        for j in Swift.stride(from: 0, to: 6, by: 1) { rect(x - 31, 45 + j * 21, 2, 3, 0xc19e79); }
         rect(x - 34, 100, 68, 2, 0xd9bd8b)
         box(x - 30, 160, 60, 14, Self.WOOD, Self.INK)
         box(x - 30, 27, 60, 12, Self.WOOD, Self.INK)
         let eta = noteTime(me == 0 ? i : 2 - i)
         if (eta < 99) { rect(x - 28, 171, div(56 * eta, 40), 2, eta <= Self.CATCH && s[Self.RECOVER + me] <= 1 ? Self.CHALK : Self.REDC); }
         if (x == dodgeX(s[Self.DLANE + me])) {
-          for j in stride(from: 0, to: 4, by: 1) { rect(x - j, 164 + j, j * 2 + 1, 1, Self.MINE); }
+          for j in Swift.stride(from: 0, to: 4, by: 1) { rect(x - j, 164 + j, j * 2 + 1, 1, Self.MINE); }
         }
       }
-      for i in stride(from: 0, to: 8, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) {
         let n = Self.NOTE + i * 4
         if (s[Self.RECOVER + me] <= 1 && s[n] == 2 - me && s[n + 2] <= Self.CATCH) { box(dodgeX(s[n + 1]) - 30, 160, 60, 14, s[n + 1] == s[Self.DLANE + me] ? Self.GOLD : Self.WOOD, Self.INK); }
       }
       let them = 1 - me
       dodgeBody(them, 60)
-      for i in stride(from: 0, to: 8, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) {
         let n = Self.NOTE + i * 4
         if (s[n] != 0) {
           let mine = s[n] == me + 1
@@ -3261,10 +3261,10 @@ final class DuelGame {
           let x = dodgeX(s[n + 1]) + drift(phase, 7, 2)
           if (s[Self.RALLY + i] >= 2) {
             let tail = mine ? 1 : -1
-            for j in stride(from: 0, to: 3, by: 1) { rect(x - 7 + j * 6, y + tail * (9 + (phase + j) % 5), 3, 3, j == 1 ? Self.REDC : Self.GOLD); }
+            for j in Swift.stride(from: 0, to: 3, by: 1) { rect(x - 7 + j * 6, y + tail * (9 + (phase + j) % 5), 3, 3, j == 1 ? Self.REDC : Self.GOLD); }
           }
           if (s[n + 3] < dodgeFlight() - 6) {
-            for j in stride(from: 0, to: 2, by: 1) { rect(x - 5 + j * 9, y + (mine ? 8 : -16), 2, 6, Self.WHITE); }
+            for j in Swift.stride(from: 0, to: 2, by: 1) { rect(x - 5 + j * 9, y + (mine ? 8 : -16), 2, 6, Self.WHITE); }
           }
           shadowAt(x, y + 8 + altitude, 10 - div(altitude, 2), 0xd2b584)
           if (phase % 11 == 5 || phase % 11 == 6) {
@@ -3277,7 +3277,7 @@ final class DuelGame {
         }
       }
       dodgeBody(me, 162)
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if (s[Self.DHIT + p] > 0) { text("맞았다!", dodgeX(s[Self.DLANE + p]), p == me ? 122 : 64, Self.REDC, 1, 1); }
         if (s[Self.DSAFE + p] > 0) {
           let x = dodgeX(s[Self.DLANE + p])
@@ -3302,7 +3302,7 @@ final class DuelGame {
     func volleyDraw() {
       campus(53)
       rect(0, 21, Self.W, 8, 0xe4d2ad)
-      for i in stride(from: 0, to: 6, by: 1) {
+      for i in Swift.stride(from: 0, to: 6, by: 1) {
         rect(i * 63, 29, 5, 98, 0x92b4b6)
         rect(i * 63, 29, 3, 98, 0xfff6df)
       }
@@ -3310,10 +3310,10 @@ final class DuelGame {
       rect(0, 126, Self.W, 4, 0xfff6df)
       rect(0, 130, Self.W, 2, 0x83aba6)
       pennants(29, 0)
-      for j in stride(from: 0, to: 5, by: 1) {
+      for j in Swift.stride(from: 0, to: 5, by: 1) {
         let x = 7 + j * 63
         rect(x, 32, 53, 1, Self.WHITE)
-        for k in stride(from: 0, to: 4, by: 1) { line(x + 18 + k, 42, x + k, 70, 1, 0xd6ecf4); }
+        for k in Swift.stride(from: 0, to: 4, by: 1) { line(x + 18 + k, 42, x + k, 70, 1, 0xd6ecf4); }
         rect(x, 134, 52, 2, 0x97bfb3)
         rect(x + 9, 147, 34, 3, 0xa1cabe)
       }
@@ -3324,14 +3324,14 @@ final class DuelGame {
       rect(26, 161, 2, 18, Self.WHITE)
       rect(292, 161, 2, 18, Self.WHITE)
       rect(159, 162, 2, 17, Self.WHITE)
-      for j in stride(from: 0, to: 5, by: 1) {
+      for j in Swift.stride(from: 0, to: 5, by: 1) {
         rect(149, 132 + j * 5, 22, 1, Self.WHITE)
         rect(149 + j * 5, 132, 1, 24, Self.WHITE)
       }
       box(157, 128, 6, 31, 0xd9534f, Self.INK)
       rect(158, 134, 4, 2, Self.WHITE)
       rect(158, 144, 4, 2, Self.WHITE)
-      for i in stride(from: 0, to: 2, by: 1) {
+      for i in Swift.stride(from: 0, to: 2, by: 1) {
         let x = i == 0 ? 0 : 313
         rect(x, 89, 7, 3, Self.CHALK)
         rect(x, 90, 7, 1, Self.GOLD)
@@ -3349,7 +3349,7 @@ final class DuelGame {
           rect(land + 10, 155, 2, 5, Self.INK)
         }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let x = div(glide(Self.VX + p), 100)
         let moving = held(p, Self.LEFT) || held(p, Self.RIGHT)
         let swingAge = s[Self.STATE[1] + p + 2]
@@ -3379,7 +3379,7 @@ final class DuelGame {
       }
       rect(bx - radius, 156, radius * 2, 2, 0x866453)
       if (s[Self.VWAIT] == 0 && s[Self.VRALLY] > 0) {
-        for i in stride(from: 1, to: 4, by: 1) {
+        for i in Swift.stride(from: 1, to: 4, by: 1) {
           let tx = bx - div(i * s[Self.BDX], 100)
           let ty = ballY - 10 - div(i * s[Self.BDY] - div(i * (i - 1) * Self.FALL, 2), 100)
           if (ty > 24 && ty < 150) { rect(tx - 2, ty - 2, 6 - i, 6 - i, Self.WHITE); }
@@ -3388,7 +3388,7 @@ final class DuelGame {
       let server = 1 - s[Self.VSIDE]
       let spin = s[Self.VHARD + server] == 1 ? 3 : 6
       if (s[Self.VWAIT] == 0 && s[Self.VRALLY] > 0 && spin == 3) {
-        for i in stride(from: 1, through: 3, by: 1) {
+        for i in Swift.stride(from: 1, through: 3, by: 1) {
           let dx = div(s[Self.BDX] * i, 100)
           let dy = div(s[Self.BDY] * i, 100)
           rect(bx - dx - 2, ballY - dy - 12, 7 - i, 3, i == 1 ? 0xff944b : Self.GOLD)
@@ -3402,7 +3402,7 @@ final class DuelGame {
         rect(bx - 12, ballY - 24, 24, 3, Self.CHALK)
         rect(bx - 12, ballY - 24, div(24 * s[Self.VWAIT], 40), 2, Self.GOLD)
       } else if (s[Self.VSIDE] == me && s[Self.BY] >= 9000 && s[Self.BDY] > 0 && abs(s[Self.BX] - s[Self.VX + me]) <= volleyRadius()) {
-        for j in stride(from: 0, to: 2, by: 1) {
+        for j in Swift.stride(from: 0, to: 2, by: 1) {
           let x = bx - 14 + j * 26
           rect(x, ballY - 14, 2, 12, Self.CHALK)
           rect(x - j * 2, ballY - 14, 4, 2, Self.CHALK)
@@ -3413,25 +3413,25 @@ final class DuelGame {
     }
     func magnetDraw() {
       rect(0, 21, Self.W, 159, 0xe7d8bd)
-      for j in stride(from: 0, to: 12, by: 1) { rect(9 + j * 28, 23, 1, 65, 0xdcd1bb); }
-      for j in stride(from: 0, to: 5, by: 1) { rect(0, 24 + j * 14, Self.W, 1, 0xdcd1bb); }
+      for j in Swift.stride(from: 0, to: 12, by: 1) { rect(9 + j * 28, 23, 1, 65, 0xdcd1bb); }
+      for j in Swift.stride(from: 0, to: 5, by: 1) { rect(0, 24 + j * 14, Self.W, 1, 0xdcd1bb); }
       box(100, 35, 120, 29, 0x31574f, Self.DARKWOOD)
-      for i in stride(from: 0, to: 106, by: 1) {
+      for i in Swift.stride(from: 0, to: 106, by: 1) {
         let strength = 2 + div(abs(s[Self.PULL]), 6)
         let y = 49 + drift(i + tick, 12, strength)
         rect(107 + i, y, 1, 2, 0xa3ead9)
       }
       plank(0, 91, Self.W, 54)
-      for i in stride(from: 0, to: 4, by: 1) { pic(Self.SCREW, 5 + i % 2 * 305, 96 + div(i, 2) * 40, 1, false); }
+      for i in Swift.stride(from: 0, to: 4, by: 1) { pic(Self.SCREW, 5 + i % 2 * 305, 96 + div(i, 2) * 40, 1, false); }
       rect(60, 130, 200, 4, 0x8b624e)
-      for i in stride(from: 0, to: 18, by: 1) { rect(63 + i * 11, 130, 5, 2, 0xfce1ad); }
+      for i in Swift.stride(from: 0, to: 18, by: 1) { rect(63 + i * 11, 130, 5, 2, 0xfce1ad); }
       box(12, 92, 296, 50, Self.WOOD, Self.INK)
       rect(13, 93, 294, 4, 0xe0b98f)
       rect(159, 86, 2, 60, Self.INK)
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let goal = p == 0 ? 90 : 230
         line(goal, 94, goal, 138, 2, tint(p))
-        for j in stride(from: 0, to: 3, by: 1) { rect(goal + (p == 0 ? 5 : -5) * j, 137, 2, j == 0 ? 6 : 3, Self.INK); }
+        for j in Swift.stride(from: 0, to: 3, by: 1) { rect(goal + (p == 0 ? 5 : -5) * j, 137, 2, j == 0 ? 6 : 3, Self.INK); }
         let x = p == 0 ? 34 : 286
         pet(p, s[Self.COLD + p] > 0 ? 4 : held(p, Self.SPACE) ? 3 : 0, x, 90, 2, p == 0)
         let mx = p == 0 ? 40 : 252
@@ -3440,7 +3440,7 @@ final class DuelGame {
         shadowAt(mx + 14, 130, 16, Self.DARKWOOD)
         pic(Self.MAGNETART, mx, 106 - pulse, 2, false)
         if (powered) {
-          for j in stride(from: 0, to: 3, by: 1) {
+          for j in Swift.stride(from: 0, to: 3, by: 1) {
             let h = 2 + (tick + j * 4) % 12
             line(mx + 5, 105 - pulse, mx + 14, 104 - h, 1, Self.THEIRS)
             line(mx + 14, 104 - h, mx + 23, 105 - pulse, 1, Self.THEIRS)
@@ -3448,7 +3448,7 @@ final class DuelGame {
         }
         if (s[Self.COLD + p] > 0) {
           pic(Self.SNOW, mx + 9, 109, 2, false)
-          for j in stride(from: 0, to: 3, by: 1) { rect(mx + 4 + j * 8 + drift(tick, 6, 2), 101 - (tick + j * 6) % 18, 5, 3, Self.WHITE); }
+          for j in Swift.stride(from: 0, to: 3, by: 1) { rect(mx + 4 + j * 8 + drift(tick, 6, 2), 101 - (tick + j * 6) % 18, 5, 3, Self.WHITE); }
         }
         if (s[Self.STATE[2] + p] > 0) { spray(mx + 14, 105, 10 - s[Self.STATE[2] + p], Self.GOLD, 3); }
         if (s[Self.COLD + p] > 0) { text(tenths(s[Self.COLD + p]), x, 38, Self.BLUE, 1, 0); }
@@ -3464,9 +3464,9 @@ final class DuelGame {
         if (s[Self.COLD + p] > 0) { text("과열! 식히는 중", clamp(x, 44, 276), 162, Self.REDC, 1, 0); }
       }
       let cx = 160 + div(glide(Self.ROPE), 100)
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         if (held(p, Self.SPACE) && s[Self.COLD + p] == 0) {
-          for i in stride(from: 0, to: 4, by: 1) {
+          for i in Swift.stride(from: 0, to: 4, by: 1) {
             let a = p == 0 ? 72 : 248
             let at = a + div((cx - a) * ((i * 10 + tick * 2) % 40), 40)
             rect(at, 114 + i % 2 * 6, 4, 2, tint(p))
@@ -3489,17 +3489,17 @@ final class DuelGame {
     func crownDraw() {
       scenery(Self.LAWN, 21, 0)
       flowerBed(1)
-      for i in stride(from: 0, to: 8, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) {
         let x = (tick + i * 89) % 346 - 12
         pic(Self.LEAFSPRITE, x, 52 + i * 15 + drift(tick + i, 23, 5), 1, div(tick + i, 11) % 2 == 0)
       }
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         line(154 + i, 94, 141 + i, 110, 1, 0xdce9b5)
         line(141 + i, 110, 154 + i, 126, 1, 0xdce9b5)
         line(162 + i, 94, 175 + i, 110, 1, 0xdce9b5)
         line(175 + i, 110, 162 + i, 126, 1, 0xdce9b5)
       }
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         let d = i * 4
         rect(Self.DESKS[d] + 2, Self.DESKS[d + 1] + 4, Self.DESKS[d + 2], Self.DESKS[d + 3], 0xcdb07e)
         box(Self.DESKS[d], Self.DESKS[d + 1], Self.DESKS[d + 2], Self.DESKS[d + 3], Self.WOOD, Self.INK)
@@ -3509,7 +3509,7 @@ final class DuelGame {
         rect(Self.DESKS[d] + 1, Self.DESKS[d + 1] + 13, 30, 2, 0x965b36)
       }
       // 점수판 바로 밑의 막대가 끝까지 차면 이깁니다.
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let fill = div(min(Self.REIGN, s[p]) * 156, Self.REIGN)
         rect(p == 0 ? 0 : 162, 21, 158, 5, Self.INK)
         rect(p == 0 ? 1 : 163, 22, 156, 3, 0x6b5a48)
@@ -3523,7 +3523,7 @@ final class DuelGame {
         spark(170, div(s[Self.KY], 100) - 9 - rise, wave(tick, 20, 3), Self.WHITE)
         spray(160, div(s[Self.KY], 100), bounce, Self.GOLD, 3)
       }
-      for k in stride(from: 0, to: 2, by: 1) {
+      for k in Swift.stride(from: 0, to: 2, by: 1) {
         let p = s[Self.CY] <= s[Self.CY + 1] ? k : 1 - k
         let x = div(glide(Self.CX + p), 100)
         let y = div(glide(Self.CY + p), 100)
@@ -3543,11 +3543,11 @@ final class DuelGame {
         // 돌진을 다시 쓸 때까지 발밑의 띠가 차오릅니다.
         if (s[Self.REST + p] > 0) { rect(x + 12 - div(s[Self.REST + p] * 24, Self.AGAIN), y + 7, div(s[Self.REST + p] * 24, Self.AGAIN), 3, 0xa58f6a); }
         if (s[Self.DASH + p] > 0) {
-          for i in stride(from: 1, to: 4, by: 1) { rect(x - s[Self.FACEX + p] * i * 9 - 3, y - s[Self.FACEY + p] * i * 9 - 3, 6, 6, 0xf7ecd6); }
+          for i in Swift.stride(from: 1, to: 4, by: 1) { rect(x - s[Self.FACEX + p] * i * 9 - 3, y - s[Self.FACEY + p] * i * 9 - 3, 6, 6, 0xf7ecd6); }
         }
         pet(p, s[Self.STUN + p] > 0 ? 4 : s[Self.DASH + p] > 0 ? 3 : gait(moving), x, y + 9, 2, s[Self.FACEX + p] > 0)
         if (s[Self.STUN + p] > 0) {
-          for i in stride(from: 0, to: 3, by: 1) { rect(x - 13 + (i * 11 + tick) % 27, y - 16 + (i + div(tick, 4)) % 2 * 2, 3, 3, Self.GOLD); }
+          for i in Swift.stride(from: 0, to: 3, by: 1) { rect(x - 13 + (i * 11 + tick) % 27, y - 16 + (i + div(tick, 4)) % 2 * 2, 3, 3, Self.GOLD); }
         }
         if (s[Self.CROWNED] == p + 1) {
           let jump = s[Self.GUARD] > 24 ? wave(s[Self.GUARD] - 24, 12, 6) : 0
@@ -3569,11 +3569,11 @@ final class DuelGame {
         box(x - 7, top, 14, floor - top - 17, 0xa9d3ee, Self.INK)
         pic(Self.SCREW, x - 2, top + 2, 1, false)
         rect(x + 4, top + 1, 1, 39, Self.WHITE)
-        for k in stride(from: 0, to: 6, by: 1) { rect(x - 6, top + 4 + k * 7, k % 2 == 0 ? 7 : 4, 1, Self.INK); }
+        for k in Swift.stride(from: 0, to: 6, by: 1) { rect(x - 6, top + 4 + k * 7, k % 2 == 0 ? 7 : 4, 1, Self.INK); }
         rect(x - 7, floor - 19, 14, 2, Self.BLUE)
       }
       if (kind == 2) {
-        for k in stride(from: 0, to: 4, by: 1) {
+        for k in Swift.stride(from: 0, to: 4, by: 1) {
           box(x - 11 + k % 2 * 2, floor - 7 - k * 7, 21 - k % 2 * 2, 8, k == 0 ? Self.REDC : k == 1 ? 0xe8913a : k == 2 ? 0xc96b8a : 0xd9534f, Self.INK)
           rect(x - 9 + k % 2 * 2, floor - 3 - k * 7, 17 - k % 2 * 2, 2, Self.WHITE)
           rect(x - 5 + k * 2, floor - 5 - k * 7, 2, 5, 0x975078)
@@ -3584,12 +3584,12 @@ final class DuelGame {
         shadowAt(x, floor - 1, 6, Self.DARKWOOD)
         pic(Self.BALLART, x - 6, floor - 11 - hop, 1, div(tick, 3) % 2 == 0)
         rect(x - 5, floor - 7 - hop, 8, 2, Self.REDC)
-        for k in stride(from: 0, to: 3, by: 1) { rect(x + 8 + k * 6, floor - 3 - k * 3, 8, 1, Self.WHITE); }
+        for k in Swift.stride(from: 0, to: 3, by: 1) { rect(x + 8 + k * 6, floor - 3 - k * 3, 8, 1, Self.WHITE); }
       }
       if (kind == 4) {
         flier(x, floor - 26 + drift(tick, 14, 2), drift(tick + 5, 18, 3), false)
         rect(x - 6, floor - 26, 10, 2, Self.BLUE)
-        for k in stride(from: 0, to: 3, by: 1) { rect(x + 16 + k * 7, floor - 30 + k * 4, 9, 1, Self.WHITE); }
+        for k in Swift.stride(from: 0, to: 3, by: 1) { rect(x + 16 + k * 7, floor - 30 + k * 4, 9, 1, Self.WHITE); }
       }
       if (kind > 4) {
         if (open && x > 119 && x < 171) {
@@ -3603,16 +3603,16 @@ final class DuelGame {
           rect(x - 8, floor - 10, 16, 3, 0xe8913a)
         } else if (kind == 5) {
           box(x - 9, floor - 9, 18, 10, Self.REDC, Self.INK)
-          for k in stride(from: 0, to: 4, by: 1) { rect(x - 7 + k * 4, floor - 13, 2, 4, Self.INK); }
+          for k in Swift.stride(from: 0, to: 4, by: 1) { rect(x - 7 + k * 4, floor - 13, 2, 4, Self.INK); }
         } else {
-          for k in stride(from: 0, to: 5, by: 1) { rect(x - 3 + k % 2 * 3, top + k * 4, 5, 2, 0x7d8489); }
+          for k in Swift.stride(from: 0, to: 5, by: 1) { rect(x - 3 + k % 2 * 3, top + k * 4, 5, 2, 0x7d8489); }
           box(x - 9, top + 19, 18, floor - top - 36, Self.BLUE, Self.INK)
           rect(x - 6, floor - 24, 12, 3, Self.WHITE)
         }
       }
     }
     func raceDraw() {
-      for row in stride(from: 0, to: 2, by: 1) {
+      for row in Swift.stride(from: 0, to: 2, by: 1) {
         let p = row == 1 ? me : 1 - me
         let top = row == 1 ? 104 : 22
         let floor = top + 60
@@ -3621,18 +3621,18 @@ final class DuelGame {
         let rush = s[Self.RUSH + p] > 0
         scenery(Self.HALL, top, div(at, 5))
         pennants(top + 1, div(at, 2))
-        for i in stride(from: 0, to: 4, by: 1) {
+        for i in Swift.stride(from: 0, to: 4, by: 1) {
           let x = i * 104 - div(at, 3) % 104
           rect(x, floor - 4, 48, 2, 0xfef3c5)
         }
         rect(0, floor, Self.W, 14, Self.WOOD)
         rect(0, floor, Self.W, 2, Self.INK)
-        for i in stride(from: 0, to: 12, by: 1) { rect(i * 32 - ((from % 32 + 32) % 32), floor + 7, 18, 1, Self.DARKWOOD); }
+        for i in Swift.stride(from: 0, to: 12, by: 1) { rect(i * 32 - ((from % 32 + 32) % 32), floor + 7, 18, 1, Self.DARKWOOD); }
         let flag = Self.COURSE - from
         if (flag < Self.W + 20) {
-          for i in stride(from: 0, to: 10, by: 1) { rect(flag + i % 2 * 5, top + 2 + i * 6, 5, 6, Self.INK); rect(flag + 5 - i % 2 * 5, top + 2 + i * 6, 5, 6, Self.WHITE); }
+          for i in Swift.stride(from: 0, to: 10, by: 1) { rect(flag + i % 2 * 5, top + 2 + i * 6, 5, 6, Self.INK); rect(flag + 5 - i % 2 * 5, top + 2 + i * 6, 5, 6, Self.WHITE); }
         }
-        for i in stride(from: 0, to: Self.BLOCKS, by: 1) {
+        for i in Swift.stride(from: 0, to: Self.BLOCKS, by: 1) {
           let far = s[Self.BLOCK + i] - at
           let kind = s[Self.BLOCKKIND + i]
           // 공과 비행기는 이쪽으로 다가와서 더 늦게 나타나고 더 빨리 옵니다.
@@ -3652,7 +3652,7 @@ final class DuelGame {
         if (s[Self.SLIDE + p] > 0) { spray(54, floor, tick % 9, 0xfbedba, 2); }
         if (s[Self.NICE + p] > 0) { spark(90, floor - 16 - up, wave(s[Self.NICE + p], 14, 4), Self.GOLD); }
         if (s[Self.TRIP + p] > 0) { spray(73, floor - 7, (tick < 300 ? 16 : 22) - s[Self.TRIP + p], Self.REDC, 3); }
-        if (rush) { for i in stride(from: 1, to: 4, by: 1) { rect(62 - i * 13, floor - 6 - (tick + i * 5) % 18, 12, 2, tint(p)); } }
+        if (rush) { for i in Swift.stride(from: 1, to: 4, by: 1) { rect(62 - i * 13, floor - 6 - (tick + i * 5) % 18, 12, 2, tint(p)); } }
         pet(p, s[Self.TRIP + p] > 0 || s[Self.SLIDE + p] > 0 ? 4 : s[Self.LEAPS + p] > 0 ? 3 : 1 + div(tick, rush ? 2 : 4) % 2, 70, floor + 1 - up, 2, true)
         if (s[Self.LEAPS + p] > 0) { box(68, floor + 2 - up, 5, 5, s[Self.LEAPS + p] == 1 ? Self.GOLD : Self.DARKWOOD, Self.INK); }
         if (s[Self.TRIP + p] > 0) { rect(57, floor - 1, s[Self.STATE[4] + p + 6] - s[Self.TRIP + p], 2, Self.GREEN); }
@@ -3662,7 +3662,7 @@ final class DuelGame {
         if (row == 1 && s[Self.CHARGE + p] >= 100) { text("스페이스 질주!", 64, top + 2, 0xb5552b, 0, 0); }
       }
       box(60, 97, 200, 8, Self.CARD, Self.INK)
-      for k in stride(from: 0, to: 2, by: 1) {
+      for k in Swift.stride(from: 0, to: 2, by: 1) {
         let p = k == 0 ? 1 - me : me
         rect(61 + div(min(Self.COURSE, div(s[Self.DIST + p], 100)) * 192, Self.COURSE), 95, 6, 12, Self.INK)
         rect(62 + div(min(Self.COURSE, div(s[Self.DIST + p], 100)) * 192, Self.COURSE), 96, 4, 10, tint(p))
@@ -3672,23 +3672,23 @@ final class DuelGame {
     @discardableResult func lag(_ beat: Int, _ pace: Int, _ size: Int) -> Int { return size * 100 - div((beat * 100 + part) * size, pace); }
     func chalkDraw() {
       rect(0, 21, Self.W, 159, 0x2c574b)
-      for i in stride(from: 0, to: 56, by: 1) {
+      for i in Swift.stride(from: 0, to: 56, by: 1) {
         let x = (i * 83 + startSeed % Self.W) % Self.W
         let y = 24 + i * 53 % 153
         rect(x, y, 3 + i % 7, 1, 0x356052)
         rect(x - 8, y + 1, 1, 1, 0x50816c)
       }
-      for j in stride(from: 0, to: 4, by: 1) {
+      for j in Swift.stride(from: 0, to: 4, by: 1) {
         let x = j % 2 == 0 ? 5 : 300
         let y = j < 2 ? 26 : 158
         line(x, y, x + 13, y + 11, 1, 0x55846f)
         line(x + 13, y, x, y + 11, 1, 0x55846f)
         if (j % 2 == 0) { rect(x, y + 5, 13, 1, 0x55846f); }
       }
-      for i in stride(from: 1, to: 8, by: 1) { rect(i * 40, 21, 1, 159, 0x33604f); }
-      for i in stride(from: 1, to: 4, by: 1) { rect(0, 20 + i * 40, Self.W, 1, 0x33604f); }
-      for y in stride(from: 0, to: Self.CH, by: 1) {
-        for x in stride(from: 0, to: Self.CW, by: 1) {
+      for i in Swift.stride(from: 1, to: 8, by: 1) { rect(i * 40, 21, 1, 159, 0x33604f); }
+      for i in Swift.stride(from: 1, to: 4, by: 1) { rect(0, 20 + i * 40, Self.W, 1, 0x33604f); }
+      for y in Swift.stride(from: 0, to: Self.CH, by: 1) {
+        for x in Swift.stride(from: 0, to: Self.CW, by: 1) {
           let c = s[Self.BOARD + y * Self.CW + x]
           let head = (x == s[Self.HX] && y == s[Self.HY]) || (x == s[Self.HX + 1] && y == s[Self.HY + 1])
           if (c == 3) { rect(x * 5, 20 + y * 5, 5, 5, (x + y) % 2 == 0 ? 0xc99668 : 0xbd895a); } else if (c > 0 && !head) { rect(x * 5, 20 + y * 5, 5, 5, tint(c - 1)); rect(x * 5 + 1, 21 + y * 5, 2, 2, Self.WHITE); }
@@ -3708,7 +3708,7 @@ final class DuelGame {
         rect(r, 178 - r, Self.W - r * 2, 2, Self.REDC)
         rect(r, 20 + r, 2, 160 - r * 2, Self.REDC)
         rect(Self.W - 2 - r, 20 + r, 2, 160 - r * 2, Self.REDC)
-        for i in stride(from: 0, to: 20, by: 1) {
+        for i in Swift.stride(from: 0, to: 20, by: 1) {
           let x = i * 16 + div(tick, 2) % 16
           if (x >= r && x < Self.W - r - 4) { rect(x, 21 + r, 4, 1, Self.GOLD); rect(x, 178 - r, 4, 1, Self.GOLD); }
         }
@@ -3718,9 +3718,9 @@ final class DuelGame {
         let x = div((Self.W - step * 2) * (s[Self.AGE] % 30), 30) + step
         box(x - 6, 20 + step - 5, 13, 5, 0xf0d298, Self.DARKWOOD)
         box(Self.W - x - 6, Self.H - step, 13, 5, 0xf0d298, Self.DARKWOOD)
-        for j in stride(from: 0, to: 4, by: 1) { rect(x - j * 4, 19 + step - j % 3, 2, 1, Self.WHITE); }
+        for j in Swift.stride(from: 0, to: 4, by: 1) { rect(x - j * 4, 19 + step - j % 3, 2, 1, Self.WHITE); }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let late = s[Self.PAUSE] > 0 ? 0 : div(max(0, lag(s[Self.BEAT], chalkPace(), 5)), 100)
         let d = s[Self.DIR + p]
         let x = s[Self.HX + p] * 5 + 2 - Self.DX4[d] * late
@@ -3742,7 +3742,7 @@ final class DuelGame {
         if (!hit) {
           let ax = x + Self.DX4[d] * 10
           let ay = y + Self.DY4[d] * 9
-          for j in stride(from: -1, to: 2, by: 1) {
+          for j in Swift.stride(from: -1, to: 2, by: 1) {
             line(ax, ay, ax - 3 * Self.DX4[d] + j * 2 * Self.DY4[d], ay - 3 * Self.DY4[d] + j * 2 * Self.DX4[d], 1, tint(p))
           }
           let room = chalkRoom(p)
@@ -3772,23 +3772,23 @@ final class DuelGame {
     func pageDraw() {
       let scroll = glide(Self.SCROLL)
       rect(0, 21, Self.W, 159, 0xf4ead2)
-      for i in stride(from: 0, to: 9, by: 1) { rect(0, 30 + (i * 20 - div(scroll, 200) % 20 + 20) % 180, Self.W, 1, 0xe3d6b8); }
+      for i in Swift.stride(from: 0, to: 9, by: 1) { rect(0, 30 + (i * 20 - div(scroll, 200) % 20 + 20) % 180, Self.W, 1, 0xe3d6b8); }
       rect(159, 21, 2, 159, 0xe3d6b8)
-      for side in stride(from: 0, to: 2, by: 1) {
+      for side in Swift.stride(from: 0, to: 2, by: 1) {
         let x = side == 0 ? 0 : 312
         rect(x, 21, 8, 159, 0xead5ac)
         rect(x + 4, 21, 1, 159, 0xcb9979)
       }
-      for i in stride(from: 0, to: 9, by: 1) {
+      for i in Swift.stride(from: 0, to: 9, by: 1) {
         let y = 22 + (i * 20 + 180 - div(scroll, 100) % 180) % 180
         rect(154, y, 12, 2, 0xb78d69)
         rect(156, y, 8, 1, Self.WHITE)
         pic(Self.LEAFSPRITE, 12 + i * 37, 28 + (i * 43 + 160 - div(scroll, 250) % 160) % 160, 1, i % 2 == 0)
       }
-      for r in stride(from: 0, to: Self.ROWS, by: 1) {
+      for r in Swift.stride(from: 0, to: Self.ROWS, by: 1) {
         let y = 20 + r * 30 - div(scroll, 100)
         if (y > 16 && y < Self.H) {
-          for k in stride(from: 0, to: Self.COLS, by: 1) {
+          for k in Swift.stride(from: 0, to: Self.COLS, by: 1) {
             let kind = s[Self.PAGE + r * Self.COLS + k]
             let old = s[Self.CREAK + r * Self.COLS + k]
             let x = k * 40 + 2
@@ -3815,13 +3815,13 @@ final class DuelGame {
               box(x, y + 3, 36, 4, Self.REDC, Self.INK)
               rect(x + 16, y - 9, 3, 4, Self.REDC)
               rect(x + 16, y - 4, 3, 2, Self.REDC)
-              for n in stride(from: 0, to: 6, by: 1) { rect(x + 3 + n * 6, y - 3, 1, 6, Self.INK); rect(x + 2 + n * 6, y, 3, 3, 0xcfd3d6); }
+              for n in Swift.stride(from: 0, to: 6, by: 1) { rect(x + 3 + n * 6, y - 3, 1, 6, Self.INK); rect(x + 2 + n * 6, y, 3, 3, 0xcfd3d6); }
               rect(x + 2 + div(tick, 6) % 6 * 6, y, 2, 1, Self.WHITE)
             }
           }
         }
       }
-      for k in stride(from: 0, to: 2, by: 1) {
+      for k in Swift.stride(from: 0, to: 2, by: 1) {
         let p = k == 0 ? 1 - me : me
         let x = div(glide(Self.PX + p), 100)
         let y = 20 + div(glide(Self.PY + p) - scroll, 100)
@@ -3830,7 +3830,7 @@ final class DuelGame {
         if (sail > 1 && s[Self.PROW + p] == 0) {
           let wide = 10 + min(6, min(sail, 9 - sail) * 3)
           let top = y - 28 + wave(tick, 8, 1)
-          for side in stride(from: 0, to: 2, by: 1) {
+          for side in Swift.stride(from: 0, to: 2, by: 1) {
             let j = side * 2 - 1
             line(x + j * 7, y - 12, x + j * wide, top, 1, Self.INK)
             line(x, top - 4, x + j * wide, top, 5, Self.INK)
@@ -3842,7 +3842,7 @@ final class DuelGame {
           if (ageOf(s[Self.STATE[6] + p + 20]) < 7 && s[Self.PROW + p] > 0) { spark(x + 13, y - 13, div(s[Self.STATE[6] + p + 2], 2), Self.GOLD); }
         }
         if (s[Self.PDY + p] > 360) {
-          for j in stride(from: 0, to: 2, by: 1) { rect(x - 15 + j * 29, y - 27 - (tick + j * 3) % 7, 1, 8, Self.WHITE); }
+          for j in Swift.stride(from: 0, to: 2, by: 1) { rect(x - 15 + j * 29, y - 27 - (tick + j * 3) % 7, 1, 8, Self.WHITE); }
         }
         if (s[Self.PSAFE + p] > 0) { spray(x, y - 12, (s[Self.POUCH + p] == 1 ? 30 : 36) - s[Self.PSAFE + p], Self.REDC, 3); }
         let moving = held(p, Self.LEFT) || held(p, Self.RIGHT)
@@ -3856,7 +3856,7 @@ final class DuelGame {
         if (s[Self.PSAFE + p] > 14) { text(s[Self.POUCH + p] == 1 ? "따끔!" : "놓쳤다!", clamp(x, 24, 296), clamp(y - 42, 32, 150), Self.REDC, 1, 1); }
       }
       rect(0, 21, Self.W, 5, 0x8c4a3a)
-      for i in stride(from: 0, to: 20, by: 1) { rect(i * 16, 26, 8, 3, 0x8c4a3a); }
+      for i in Swift.stride(from: 0, to: 20, by: 1) { rect(i * 16, 26, 8, 3, 0x8c4a3a); }
       rect(0, 177, Self.W, 3, 0x6d5a45)
     }
     func fishThing(_ kind: Int, _ x: Int, _ y: Int, _ right: Bool) {
@@ -3877,17 +3877,17 @@ final class DuelGame {
       box(4, 52, 312, 126, 0xcfe4ea, Self.INK)
       scenery(Self.REEF, 58, 0)
       plank(0, 44, Self.W, 10)
-      for j in stride(from: 0, to: 6, by: 1) { rect(j * 57 + 14, 54, 4, 15, Self.DARKWOOD); }
+      for j in Swift.stride(from: 0, to: 6, by: 1) { rect(j * 57 + 14, 54, 4, 15, Self.DARKWOOD); }
       rect(5, 53, 310, 6, 0xe3f1f4)
-      for i in stride(from: 0, to: 14, by: 1) { rect(5 + (i * 23 + div(tick, 3)) % 308, 57 + i % 3, 9, 1, Self.WHITE); }
+      for i in Swift.stride(from: 0, to: 14, by: 1) { rect(5 + (i * 23 + div(tick, 3)) % 308, 57 + i % 3, 9, 1, Self.WHITE); }
       stems(14, 172, 0)
       stems(300, 173, 13)
-      for i in stride(from: 0, to: 7, by: 1) { pic(Self.SHELL, 25 + i * 43, 168 + i % 3, 1, i % 2 == 0); }
-      for i in stride(from: 0, to: 9, by: 1) {
+      for i in Swift.stride(from: 0, to: 7, by: 1) { pic(Self.SHELL, 25 + i * 43, 168 + i % 3, 1, i % 2 == 0); }
+      for i in Swift.stride(from: 0, to: 9, by: 1) {
         let rise = (tick + i * 31) % 100
         rect(20 + i * 34 + div(rise, 16) % 2, 158 - rise, 2, 2, 0xe9f6f9)
       }
-      for i in stride(from: 0, to: Self.ITEMS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.ITEMS, by: 1) {
         let o = Self.ITEM + i * Self.IS
         let fx = div(glide(o), 100)
         let fy = div(fishY(i, tick), 100)
@@ -3905,7 +3905,7 @@ final class DuelGame {
           rect(fx + 4, fy - 9 + div(s[o + 3], 3), 2, 2, Self.WHITE)
         }
       }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let ax = p == 0 ? 105 : 215
         let swing = glide(Self.SWING + p)
         let rod = glide(Self.ROD + p)
@@ -3922,7 +3922,7 @@ final class DuelGame {
         let danger = load > 0 && s[Self.ITEM + (load - 1) * Self.IS + 2] == 4
         line(ax, 40, x, y - 4, load > 0 ? 2 : 1, load == 0 ? Self.INK : danger ? Self.REDC : Self.CHALK)
         if (p == me && s[Self.FMODE + p] == 0) {
-          for i in stride(from: 1, through: 4, by: 1) {
+          for i in Swift.stride(from: 1, through: 4, by: 1) {
             let reach = rod + i * 640
             rect(div(hookX(p, swing, reach), 100), div(hookY(swing, reach), 100), 2, 2, Self.CHALK)
           }
@@ -3939,8 +3939,8 @@ final class DuelGame {
     @discardableResult func landHead(_ path: Int, _ x: Int, _ y: Int) -> Bool { return x == s[Self.HX + path - 1] && y == s[Self.HY + path - 1]; }
     func landDraw() {
       rect(0, 20, Self.W, 160, 0xf1e6cf)
-      for y in stride(from: 0, to: Self.LH, by: 1) {
-        for x in stride(from: 0, to: Self.LW, by: 1) {
+      for y in Swift.stride(from: 0, to: Self.LH, by: 1) {
+        for x in Swift.stride(from: 0, to: Self.LW, by: 1) {
           let i = y * Self.LW + x
           let land = s[Self.LAND + i]
           let path = s[Self.PATH + i]
@@ -3993,7 +3993,7 @@ final class DuelGame {
           rect(ax + 7, ay + 4, 1, 4, Self.CHALK)
         }
       }
-      for k in stride(from: 0, to: 2, by: 1) {
+      for k in Swift.stride(from: 0, to: 2, by: 1) {
         let p = k == 0 ? 1 - me : me
         let go = s[Self.LGO + p]
         let late = go > 0 ? div(max(0, lag(s[Self.LBEAT], Self.LPACE, 8)), 100) : 0
@@ -4081,7 +4081,7 @@ final class DuelGame {
       box(34, 28, 252, 70, Self.CHALK, Self.DARKWOOD)
       box(255, 73, 23, 19, mode == 0 ? 0xcfe8c4 : mode == 1 ? Self.GOLD : 0xffafa4, Self.INK)
       if (mode == 0) {
-        for i in stride(from: 0, to: 6, by: 1) { rect(263 + i, 77 + i, 2, 11 - 2 * i, Self.CHALK); }
+        for i in Swift.stride(from: 0, to: 6, by: 1) { rect(263 + i, 77 + i, 2, 11 - 2 * i, Self.CHALK); }
       } else if (mode == 1) {
         rect(262, 77, 3, 11, Self.INK)
         rect(268, 77, 3, 11, Self.INK)
@@ -4089,13 +4089,13 @@ final class DuelGame {
       rect(35, 97, 250, 3, 0xc99668)
       // 칠판 글씨는 쓰는 만큼 늘어납니다.
       let wrote = div(tick, 9) % 60
-      for i in stride(from: 0, to: wrote, by: 1) {
+      for i in Swift.stride(from: 0, to: wrote, by: 1) {
         if (i % 10 < 9) { rect(44 + i % 20 * 11 + (i % 20 > 9 ? 10 : 0), 38 + div(i, 20) * 16, 6 + i % 3 * 2, 2, 0x9fc4b5); }
       }
       rect(0, 112, Self.W, 68, 0xd9bd8b)
       rect(0, 112, Self.W, 1, 0xb99a68)
       if (mode == 2) {
-        for i in stride(from: 0, to: 24, by: 1) { rect(160 - 20 - i * 6, 84 + i * 4, 40 + i * 12, 4, i % 2 == 0 ? 0xffe39a : 0xffeab3); }
+        for i in Swift.stride(from: 0, to: 24, by: 1) { rect(160 - 20 - i * 6, 84 + i * 4, 40 + i * 12, 4, i % 2 == 0 ? 0xffe39a : 0xffeab3); }
       }
       plank(0, 158, 320, 22)
       box(57, 89, 21, 8, 0xe09857, Self.INK)
@@ -4104,7 +4104,7 @@ final class DuelGame {
       teacher(160, 114)
       if (mode == 1) { bubble("…?", 112, 38, 26, Self.CARD); }
       if (mode == 2) { bubble("거기 !!", 104, 34, 46, 0xffb3a8); }
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let mine = p == me
         let x = mine ? 70 : 250
         let caught = s[Self.CAUGHT + p] > 0
@@ -4122,11 +4122,11 @@ final class DuelGame {
           pic(Self.COMICART, x - 15, by, 2, div(tick, 9 - fast * 2) % 2 == 0)
           line(x, by + 8, x + 10 - page * 2, by - wave(page, 10 - fast, 5), 2, Self.WHITE)
           spray(x, by, opened, Self.GOLD, 1)
-          for i in stride(from: 0, to: fast, by: 1) { heart(x + 24 + i * 9, 122 - (tick + i * 6) % 10, Self.REDC); }
+          for i in Swift.stride(from: 0, to: fast, by: 1) { heart(x + 24 + i * 9, 122 - (tick + i * 6) % 10, Self.REDC); }
         } else if (!caught) { box(x - 17, 134, 34, 18, Self.GREEN, Self.INK); rect(x - 12, 139, 24, 2, Self.WHITE); rect(x - 12, 143, 16, 2, Self.WHITE); }
         // 읽은 쪽은 책상 위에 쌓입니다.
         let pile = min(16, div(s[p], Self.PAGES * 4))
-        for i in stride(from: 0, to: pile, by: 1) { rect(x - 48, 149 - i * 2, 18, 1, i % 2 == 0 ? Self.REDC : Self.WHITE); rect(x - 48, 148 - i * 2, 18, 1, Self.INK); }
+        for i in Swift.stride(from: 0, to: pile, by: 1) { rect(x - 48, 149 - i * 2, 18, 1, i % 2 == 0 ? Self.REDC : Self.WHITE); rect(x - 48, 148 - i * 2, 18, 1, Self.INK); }
         if (caught) {
           let fall = 50 - s[Self.CAUGHT + p]
           if (fall < 18) {
@@ -4139,7 +4139,7 @@ final class DuelGame {
           rect(x - 25, 103, s[Self.CAUGHT + p], 2, Self.REDC)
         } else if (reading) {
           text("×" + str(fast), x - 38, 104, 0xb5552b, 1, 1)
-          for i in stride(from: 0, to: 4, by: 1) { box(x - 15 + i * 8, 158, 6, 5, i < fast ? Self.GOLD : Self.CARD, Self.INK); }
+          for i in Swift.stride(from: 0, to: 4, by: 1) { box(x - 15 + i * 8, 158, 6, 5, i < fast ? Self.GOLD : Self.CARD, Self.INK); }
         }
       }
       if (s[Self.CAUGHT + me] > 34) { rect(0, 21, Self.W, 3, Self.REDC); rect(0, 177, Self.W, 3, Self.REDC); rect(0, 21, 3, 159, Self.REDC); rect(Self.W - 3, 21, 3, 159, Self.REDC); }
@@ -4152,7 +4152,7 @@ final class DuelGame {
       let shown = at > Self.SEND
       let run = at - Self.SEND
       rect(0, 21, Self.W, 159, 0xe9e2cf)
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         let y = 23 + i * 44
         let took = shown && run > Self.SWEEP * (i + 1) ? s[Self.TOOK + i] : 0
         let since = run - Self.SWEEP * (i + 1)
@@ -4162,26 +4162,26 @@ final class DuelGame {
         if (i == 1) { rect(108, y + 2, 2, 38, 0xe8f5fb); rect(210, y + 2, 2, 38, 0xe8f5fb); }
         if (i == 2) { rect(6, y + 14, 308, 1, 0xc9a273); rect(6, y + 28, 308, 1, 0xc9a273); }
         if (i == 0) {
-          for j in stride(from: 0, to: 12, by: 1) { line(50 + j * 19, y + 16, 59 + j * 19, y + 12 + j % 7, 1, 0x639383); }
+          for j in Swift.stride(from: 0, to: 12, by: 1) { line(50 + j * 19, y + 16, 59 + j * 19, y + 12 + j % 7, 1, 0x639383); }
           rect(6, y + 38, 308, 2, Self.WOOD)
         }
         if (i == 1) {
-          for j in stride(from: 0, to: 3, by: 1) {
+          for j in Swift.stride(from: 0, to: 3, by: 1) {
             let sx = j * 102 + 18 + wave(tick, 190, 19)
             line(sx, y + 36, sx + 30, y + 5, 3, 0xdaf0fc)
             line(sx + 7, y + 36, sx + 37, y + 5, 1, Self.WHITE)
           }
-          for j in stride(from: 0, to: 10, by: 1) { rect(6 + j * 31, y + 2, 31, 3 + wave(tick + j * 7, 55, 3), 0xeea092); }
+          for j in Swift.stride(from: 0, to: 10, by: 1) { rect(6 + j * 31, y + 2, 31, 3 + wave(tick + j * 7, 55, 3), 0xeea092); }
         }
         if (i == 2) {
-          for j in stride(from: 0, to: 3, by: 1) { plank(6, y + 2 + 13 * j, 308, 13); }
+          for j in Swift.stride(from: 0, to: 3, by: 1) { plank(6, y + 2 + 13 * j, 308, 13); }
         }
         let ink = i == 0 ? Self.WHITE : Self.INK
         text(Self.ZONES[i], 10, y + 15, ink, 0, 1)
         // 먼지는 차지한 쪽으로 쓸려 갑니다.
         let dust = s[Self.DUST + i]
         if (dust == max(s[Self.DUST], max(s[Self.DUST + 1], s[Self.DUST + 2]))) { text("★", 38, y + 4, i == 0 ? Self.GOLD : 0x944516, 1, 0); }
-        for k in stride(from: 0, to: 2, by: 1) {
+        for k in Swift.stride(from: 0, to: 2, by: 1) {
           let sentHere = shown ? s[Self.WENT + me * 2 + k] == i : u[Self.UPUT + k] == i
           box(52 + k * 32, y + 3, 9, 5, sentHere ? Self.MINE : Self.CARD, Self.INK)
           if (shown) { box(259 - k * 32, y + 3, 9, 5, s[Self.WENT + (1 - me) * 2 + k] == i ? Self.THEIRS : Self.CARD, Self.INK); }
@@ -4190,11 +4190,11 @@ final class DuelGame {
         if (looking) { pic(Self.BROOMART, 112 + wave(run, Self.SWEEP, 77), y + 14 - wave(run, Self.SWEEP, 6), 2, run % Self.SWEEP > div(Self.SWEEP, 2)); }
         if (took == 1 || took == 2) { spray(took == me + 1 ? 93 : 227, y + 26, since - 8, Self.GOLD, 2); }
         if (took == 0 || took == 3 || since < 14) {
-          for j in stride(from: 0, to: 6, by: 1) {
+          for j in Swift.stride(from: 0, to: 6, by: 1) {
             let a = tick + j * 11
             rect(160 + pull + drift(a, 17, 24), y + 25 + drift(a + 9, 13, 8), 2, 2, 0x957958)
           }
-          for k in stride(from: 0, to: min(7, div(dust + 1, 2)), by: 1) { pic(Self.DUSTART, 152 + pull + (k % 3 - 1) * 13 + (took == 3 ? drift(since + k * 6, 9, 8) : 0), y + 30 - div(k, 3) * 5 - wave(tick + k * 4, 20, 3), 1, k % 2 == 0); }
+          for k in Swift.stride(from: 0, to: min(7, div(dust + 1, 2)), by: 1) { pic(Self.DUSTART, 152 + pull + (k % 3 - 1) * 13 + (took == 3 ? drift(since + k * 6, 9, 8) : 0), y + 30 - div(k, 3) * 5 - wave(tick + k * 4, 20, 3), 1, k % 2 == 0); }
         }
         if (took == 1 || took == 2) {
           let mine = took == me + 1
@@ -4207,12 +4207,12 @@ final class DuelGame {
         }
         if (!shown) { text("?", 268, y + 10, ink, 1, 2); }
       }
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         let y = 23 + i * 44
         let took = shown && run > Self.SWEEP * (i + 1) ? s[Self.TOOK + i] : 0
-        for p in stride(from: 0, to: 2, by: 1) {
+        for p in Swift.stride(from: 0, to: 2, by: 1) {
           let mine = p == me
-          for k in stride(from: 0, to: Self.CREW, by: 1) {
+          for k in Swift.stride(from: 0, to: Self.CREW, by: 1) {
             let place = shown ? s[Self.WENT + p * 2 + k] : mine ? u[Self.UPUT + k] : -1
             if (place == i) {
               // 상대의 펫은 공개될 때 옆에서 걸어 들어옵니다.
@@ -4241,7 +4241,7 @@ final class DuelGame {
     /** 이번 차례에 얻은 먼지. */
     @discardableResult func cleanGot(_ p: Int) -> Int {
       var got = 0
-      for i in stride(from: 0, to: 3, by: 1) { got += s[Self.TOOK + i] == p + 1 ? s[Self.DUST + i] : 0; }
+      for i in Swift.stride(from: 0, to: 3, by: 1) { got += s[Self.TOOK + i] == p + 1 ? s[Self.DUST + i] : 0; }
       return got
     }
     func thing(_ i: Int, _ x: Int, _ y: Int, _ scale: Int) {
@@ -4280,14 +4280,14 @@ final class DuelGame {
       let done = tick > s[Self.DUE]
       let c = u[Self.UCURSOR]
       var answer = s[Self.ANSWER + me] // 채점할 때는 낸 답을 보입니다: 다시 들어와 놓던 자리가 비어 있어도 같습니다.
-      for k in stride(from: 0, to: Self.SPOTS, by: 1) {
+      for k in Swift.stride(from: 0, to: Self.SPOTS, by: 1) {
         box(memoryCellX(k), memoryCellY(k), 44, 44, k < 6 ? 0xf3e4c6 : 0xe2ebd9, Self.DARKWOOD)
         rect(memoryCellX(k) + 1, memoryCellY(k) + 1, 42, 2, 0xc7b393)
         rect(memoryCellX(k) + 1, memoryCellY(k) + 41, 42, 2, Self.CARD)
         if (k < 6) { text(str(k + 1), memoryCellX(k) + 5, memoryCellY(k) + 4, 0x735434, 0, 0); }
       }
       var placed = 0
-      for i in stride(from: 0, to: Self.THINGS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.THINGS, by: 1) {
         let spot = s[Self.SPOT + i]
         if (looking) { stationery(i, memoryCellX(spot) + 10, memoryCellY(spot) + 10, true); } else {
           let at = (done ? answer % 13 : u[Self.UPLACE + i]) - 1
@@ -4328,7 +4328,7 @@ final class DuelGame {
       if (!sent && c < Self.SPOTS) {
         let x = memoryCellX(c)
         let y = memoryCellY(c)
-        for k in stride(from: 0, to: 3, by: 1) { rect(x + k, y + k, 44 - k * 2, 1, Self.REDC); rect(x + k, y + 43 - k, 44 - k * 2, 1, Self.REDC); rect(x + k, y + k, 1, 44 - k * 2, Self.REDC); rect(x + 43 - k, y + k, 1, 44 - k * 2, Self.REDC); }
+        for k in Swift.stride(from: 0, to: 3, by: 1) { rect(x + k, y + k, 44 - k * 2, 1, Self.REDC); rect(x + k, y + 43 - k, 44 - k * 2, 1, Self.REDC); rect(x + k, y + k, 1, 44 - k * 2, Self.REDC); rect(x + 43 - k, y + k, 1, 44 - k * 2, Self.REDC); }
         if (u[Self.UHAND] > 0) {
           let swing = abs((tick * 100 + part) % 2400 - 1200)
           let hover = 4 - div(swing * swing, 360000)
@@ -4351,14 +4351,14 @@ final class DuelGame {
       let w = s[Self.WIND + turn]
       cloudBank(div(tick * w, 11), 74, 0xffebd5)
       pic(Self.KITE, 75 + drift(tick, 51, 14), 58 + drift(tick, 24, 6), 2, w < 0)
-      for j in stride(from: 0, to: 3, by: 1) {
+      for j in Swift.stride(from: 0, to: 3, by: 1) {
         let birdX = (div(tick, 2) + j * 17) % 350 - 15
         let birdY = 84 - j * 6 + wave(tick + j, 19, 3)
         pic(Self.BIRD, birdX, birdY, 1, false)
         if ((tick + j) % 12 < 6) { line(birdX, birdY + 4, birdX + 7, birdY + 4, 1, Self.WHITE); }
       }
       // 구름과 바람개비가 바람 쪽으로 흐릅니다.
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         let x = ((i * 97 + div(tick * w, 5)) % 380 + 380) % 380 - 30
         rect(x, 58 + i % 2 * 18, 26, 6, Self.WHITE)
         rect(x + 6, 54 + i % 2 * 18, 14, 4, Self.WHITE)
@@ -4368,12 +4368,12 @@ final class DuelGame {
       plank(0, 146, 44, 12)
       stems(46, 156, 3)
       stems(314, 156, 5)
-      for j in stride(from: 0, to: 4, by: 1) {
+      for j in Swift.stride(from: 0, to: 4, by: 1) {
         let gust = ((tick * w + j * 97) % 360 + 360) % 360 - 20
         rect(gust, 96 + j * 12, abs(w) * 3, 1, Self.WHITE)
       }
       text("바람 " + (w > 0 ? "→" : "←") + " " + str(abs(w)), 160, 24, Self.INK, 1, 1)
-      for i in stride(from: 0, to: abs(w), by: 1) {
+      for i in Swift.stride(from: 0, to: abs(w), by: 1) {
         let x = w > 0 ? 164 + i * 14 : 148 - i * 14
         line(x, 43, x + 8, 43, 2, Self.BLUE)
         line(w > 0 ? x + 8 : x, 43, x + 4, 39, 2, Self.BLUE)
@@ -4386,10 +4386,10 @@ final class DuelGame {
       rect(t - radius, 155, radius * 2, 4, Self.REDC)
       rect(t, 134, 1, 20, Self.INK)
       let way = turn == 0 ? 0 : at % 120 < 60 ? 1 : -1
-      for j in stride(from: 0, to: 11, by: 1) { rect(t + j * (way == 0 ? 1 : way), 134 + drift(tick + j, 8, 2), 1, 7, j < 8 ? Self.GOLD : Self.REDC); }
+      for j in Swift.stride(from: 0, to: 11, by: 1) { rect(t + j * (way == 0 ? 1 : way), 134 + drift(tick + j, 8, 2), 1, 7, j < 8 ? Self.GOLD : Self.REDC); }
       rect(t - radius, 152, 1, 7, Self.INK)
       rect(t + radius, 152, 1, 7, Self.INK)
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         // 새 차례의 첫 화면에서 직전 착지 결과가 조준판과 겹치지 않게 합니다.
         if (at >= Self.THROW && s[Self.FLY + p] > 0) {
           var x = 2600
@@ -4430,7 +4430,7 @@ final class DuelGame {
         var y = Self.TOSS
         let vx = planeRight(u[Self.UANGLE] + u[Self.UPOWER] * 128)
         var vy = planeUp(u[Self.UANGLE] + u[Self.UPOWER] * 128)
-        for i in stride(from: 0, to: 26, by: 1) {
+        for i in Swift.stride(from: 0, to: 26, by: 1) {
           vy += 14
           x += vx
           y += vy
@@ -4462,19 +4462,19 @@ final class DuelGame {
       rect(left + div(108, half), top + div(90, half), div(62, half), div(6, half), 0xe4dccb)
       rect(left + div(108, half), top + div(102, half), div(44, half), div(6, half), 0xe4dccb)
       rect(left + div(10, half), top + div(118, half), div(180, half), div(14, half), 0xeadff5)
-      for j in stride(from: 0, to: 8, by: 1) {
+      for j in Swift.stride(from: 0, to: 8, by: 1) {
         rect(left + wide - 8 + j, top + tall - j, 8 - j, 1, 0xe5d1ac)
         rect(left + j, top + 6 - j, 5, 2, 0xd0e4db)
       }
       pic(Self.DAISY, left + div(44, half), top + div(53, half), 3 - half, false)
       pic(Self.KITE, left + div(127, half), top + div(42, half), 3 - half, false)
       let size = half == 1 ? 7 : 4
-      for i in stride(from: 0, to: s[Self.STRIPS + p], by: 1) {
+      for i in Swift.stride(from: 0, to: s[Self.STRIPS + p], by: 1) {
         let v = s[Self.STRIP + p * Self.MARKS + i]
         rect(left + div(v % 256, half) - div(size, 2), top + div(div(v, 256), half) - div(size, 2), size, size, p == me ? 0xffe28a : 0xb9dcf0)
         if (half == 1 && (div(tick, 2) + i) % 23 < 3) { rect(left + v % 256 - 2, top + div(v, 256) - 2, 5, 1, Self.WHITE); }
       }
-      for i in stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
         let x = left + div(s[Self.TEAR + i * 2], half)
         let y = top + div(s[Self.TEAR + i * 2 + 1], half)
         let mended = (s[Self.COVER + i] & (p + 1)) != 0
@@ -4483,7 +4483,7 @@ final class DuelGame {
         // 찢어진 가장자리는 들쭉날쭉합니다.
         if (mended) { rect(x, y, div(2, half), div(2, half), p == me ? 0xc9962e : 0x5f9bc9); } else if (half == 1) { rect(x - 1, y - 1 + i % 2, 4, 3, 0x5c4636); rect(x + i % 3 - 1, y - 2 + i % 2 * 4, 2, 1, 0xb8a48c); } else { rect(x, y, 2, 1, 0x5c4636); }
       }
-      for i in stride(from: 0, to: Self.WORDS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.WORDS, by: 1) {
         let w = Self.WORD + i * 3
         let x = left + div(s[w], half)
         let y = top + div(s[w + 1], half)
@@ -4519,7 +4519,7 @@ final class DuelGame {
       } else { box(tx - 2, ty - 2, 5, 5, Self.THEIRS, Self.INK); }
     }
     func posterDraw() {
-      for i in stride(from: 0, to: 6, by: 1) { plank(0, 21 + i * 27, Self.W, 27); }
+      for i in Swift.stride(from: 0, to: 6, by: 1) { plank(0, 21 + i * 27, Self.W, 27); }
       pic(Self.PENCILART, 298, 149, 2, false)
       pic(Self.CLAMPART, 223, 23, 1, false)
       pic(Self.RULERART, 299, 22, 1, true)
@@ -4527,7 +4527,7 @@ final class DuelGame {
       posterSheet(me, 8, 26, 1)
       posterSheet(them, 214, 40, 2)
       text("상대 " + finalText(them), 264, 116, Self.INK, 1, 0)
-      for k in stride(from: 0, to: 2, by: 1) {
+      for k in Swift.stride(from: 0, to: 2, by: 1) {
         let p = k == 0 ? me : them
         let left = k == 0 ? 6 : 212
         let wide = k == 0 ? 204 : 104
@@ -4549,7 +4549,7 @@ final class DuelGame {
       rect(x - 6 * scale, y + 2 * scale, 12 * scale, 1, Self.INK)
       rect(x - 6 * scale, y, 12 * scale, 2 * scale, cloth)
       rect(x + 2 * scale, y + 2 * scale, 3 * scale, 3 * scale, cloth)
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         if (kind == 1) { rect(x + (i * 4 - 5) * scale, y, scale, 2 * scale, Self.WHITE); }
         if (kind == 2) { rect(x + (i * 4 - 5) * scale, y + scale * (i % 2), scale, scale, Self.GOLD); }
       }
@@ -4570,25 +4570,25 @@ final class DuelGame {
       disc(bx, by, 2, Self.INK)
       rect(bx - 5, by - 3, 4, 2 + wave(tick, 9, 3), Self.GOLD)
       rect(bx + 2, by - 3, 4, 2 + wave(tick, 9, 3), Self.REDC)
-      for i in stride(from: 0, to: 40, by: 1) { rect((i * 83 + 11) % 316, 58 + (i * 47) % 118, 4, 1, 0xcfdcb6); }
+      for i in Swift.stride(from: 0, to: 40, by: 1) { rect((i * 83 + 11) % 316, 58 + (i * 47) % 118, 4, 1, 0xcfdcb6); }
       // 아래쪽 펫이 앞에 옵니다.
       var line2 = zeros(Self.FLOCK)
-      for i in stride(from: 0, to: many, by: 1) {
+      for i in Swift.stride(from: 0, to: many, by: 1) {
         var k = i
         while (k > 0 && s[Self.CROWD + line2[k - 1] * 5 + 1] > s[Self.CROWD + i * 5 + 1]) { line2[k] = line2[k - 1]; k -= 1; }
         line2[k] = i
       }
-      for pass in stride(from: 0, to: 2, by: 1) {
+      for pass in Swift.stride(from: 0, to: 2, by: 1) {
         if (pass == 1 && showing) {
           // 정답이 아닌 펫은 흐려지고 정답인 펫만 또렷이 남습니다.
-          for y in stride(from: 21, to: Self.H, by: 1) {
-            for x in stride(from: y % 2, to: Self.W, by: 1) {
+          for y in Swift.stride(from: 21, to: Self.H, by: 1) {
+            for x in Swift.stride(from: y % 2, to: Self.W, by: 1) {
               if ((x + y) % 2 == 0) { px[y * Self.W + x] = 0xe4ecd2; }
             }
           }
         }
         var n = 0
-        for k in stride(from: 0, to: many, by: 1) {
+        for k in Swift.stride(from: 0, to: many, by: 1) {
           let i = line2[k]
           let o = Self.CROWD + i * 5
           let right = s[o + 4] == want
@@ -4650,7 +4650,7 @@ final class DuelGame {
     /** 목록에 쓰는 48 × 30칸 그림을 px의 왼쪽 위에 그립니다. */
     /** 채운 동그라미. */
     func disc(_ x: Int, _ y: Int, _ r: Int, _ c: Int) {
-      for j in stride(from: -r, through: r, by: 1) {
+      for j in Swift.stride(from: -r, through: r, by: 1) {
         let w = isqrt(r * r - j * j + r)
         rect(x - w, y + j, w * 2 + 1, 1, c)
       }
@@ -4667,8 +4667,8 @@ final class DuelGame {
     func tumbling(_ x: Int, _ y: Int, _ radius: Int, _ angle: Int, _ band: Int, _ squash: Int) {
       let cs = sideways(angle)
       let sn = downward(angle)
-      for j in stride(from: -radius, to: radius, by: 1) {
-        for i in stride(from: -radius, to: radius, by: 1) {
+      for j in Swift.stride(from: -radius, to: radius, by: 1) {
+        for i in Swift.stride(from: -radius, to: radius, by: 1) {
           let edge = i == -radius || j == -radius || i == radius - 1 || j == radius - 1
           let color = edge ? Self.INK : j == radius - 2 ? 0xdbc7bb : abs(j) <= div(radius, 2) ? (i == 2 || j == -3 ? Self.CARD : band) : Self.WHITE
           rect(x + div((i * cs - j * sn) * (8 + squash), 8000), y + div((j * cs + i * sn) * (8 - squash), 8000), 2, 2, color)
@@ -4677,21 +4677,21 @@ final class DuelGame {
     }
     func rubberDraw() {
       rect(0, 21, Self.W, 159, 0xd9c7a6)
-      for i in stride(from: 0, to: 8, by: 1) { rect(0, 40 + i * 20, Self.W, 1, 0xcbb791); }
+      for i in Swift.stride(from: 0, to: 8, by: 1) { rect(0, 40 + i * 20, Self.W, 1, 0xcbb791); }
       pic(Self.PENCILART, 4, 39, 2, false)
       pic(Self.CLAMPART, 289, 39, 2, true)
       rect(38, 41, 246, 136, 0xb59d73)
       box(37, 34, 246, 140, 0xdfae72, Self.INK)
       rect(38, 35, 244, 2, 0xeec690)
-      for i in stride(from: 0, to: 6, by: 1) { rect(38, 55 + i * 21, 244, 1, 0xd3a065); }
+      for i in Swift.stride(from: 0, to: 6, by: 1) { rect(38, 55 + i * 21, 244, 1, 0xd3a065); }
       rect(159, 37, 2, 134, 0xd3a065)
-      for i in stride(from: 0, to: 36, by: 1) {
+      for i in Swift.stride(from: 0, to: 36, by: 1) {
         let x = 42 + i * 57 % 215
         let y = 40 + i * 31 % 130
         rect(x, y, 6 + i % 13, 1, i % 2 == 0 ? 0xeabb81 : 0xd59f64)
         if (i % 7 == 0) { line(x, y, x + 6, y + 3, 1, 0xbf874c); }
       }
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         let x = div(i % 2 == 0 ? Self.DESKL : Self.DESKR, 100)
         let y = div(i < 2 ? Self.DESKT : Self.DESKB, 100)
         rect(x - (i % 2 == 0 ? 0 : 8), y, 9, 1, Self.CHALK)
@@ -4699,7 +4699,7 @@ final class DuelGame {
       }
       let turn = s[Self.ETURN]
       let aiming = s[Self.EMOVE] == 0 && s[Self.OVER] == 0
-      for i in stride(from: 0, to: 2, by: 1) {
+      for i in Swift.stride(from: 0, to: 2, by: 1) {
         let x = Self.MUGX[s[Self.ELAY] * 2 + i]
         let y = Self.MUGY[s[Self.ELAY] * 2 + i]
         if (x > 0) {
@@ -4714,17 +4714,17 @@ final class DuelGame {
           disc(x, y, 6, 0x7b5138)
           rect(x - 3, y - 4, 4, 1, 0xa57a5c)
           if (hit < 10) { disc(x, y, 1 + div(hit, 2), 0xe2ae7c); disc(x, y, div(hit, 2), 0x81563b); }
-          for j in stride(from: 0, to: 3, by: 1) { rect(x + drift(tick + j * 9, 15, 4), y - 5 - (tick + j * 5) % 14, 2, 2, Self.CARD); }
+          for j in Swift.stride(from: 0, to: 3, by: 1) { rect(x + drift(tick + j * 9, 15, 4), y - 5 - (tick + j * 5) % 14, 2, 2, Self.CARD); }
         }
       }
       // 겨누는 선: 내 것은 늘 보이고, 상대 것은 상대 차례에만 보입니다.
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let k = p * Self.RUBS + s[Self.EPICK + p]
         if (s[Self.EOUT + k] == 0 && s[Self.OVER] == 0 && (p == me || turn == p && aiming)) {
           let x = div(s[Self.EX + k], 100)
           let y = div(s[Self.EY + k], 100)
           let now = turn == p && aiming
-          for i in stride(from: 0, to: 6, by: 1) {
+          for i in Swift.stride(from: 0, to: 6, by: 1) {
             let far = 13 + i * 6
             rect(x + div(far * sideways(s[Self.EAIM + p]), 1000) - 1, y + div(far * downward(s[Self.EAIM + p]), 1000) - 1, 3, 3, now ? p == me ? Self.REDC : Self.BLUE : 0xbf8f58)
           }
@@ -4742,7 +4742,7 @@ final class DuelGame {
           }
         }
       }
-      for k in stride(from: 0, to: Self.RUBS * 2, by: 1) {
+      for k in Swift.stride(from: 0, to: Self.RUBS * 2, by: 1) {
         let p = div(k, Self.RUBS)
         let gone = s[Self.EOUT + k]
         if (gone == 0) {
@@ -4763,7 +4763,7 @@ final class DuelGame {
           }
           if (gone == 0 && s[Self.DUELPOWER] > 0 && s[Self.EMOVE] > 0 && abs(s[Self.EDX + k]) + abs(s[Self.EDY + k]) > 300) {
             let trail = 2 + div(s[Self.DUELPOWER], 56)
-            for j in stride(from: 0, to: trail, by: 1) {
+            for j in Swift.stride(from: 0, to: trail, by: 1) {
               rect(rx - div(s[Self.EDX + k] * (j + 3), 140), ry - div(s[Self.EDY + k] * (j + 3), 140) + drift(tick + j, 5, 3), 4, 2, Self.GOLD)
             }
           }
@@ -4785,10 +4785,10 @@ final class DuelGame {
         line(x, y + r - 3, x, y + r, 1, Self.WHITE)
       }
       // 양옆에는 펫과 따먹은 지우개.
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let x = p == 0 ? 18 : Self.W - 18
         pet(p, s[Self.OVER] == p + 1 ? 3 : 0, x, 172, 2, p == 0)
-        for i in stride(from: 0, to: Self.RUBS, by: 1) {
+        for i in Swift.stride(from: 0, to: Self.RUBS, by: 1) {
           box(x - 9, 113 - i * 21, 18, 18, 0xcbb791, 0xb59d73)
           if (i < s[p]) { rubber(x, 122 - i * 21, 8, tint(1 - p)); }
         }
@@ -4823,7 +4823,7 @@ final class DuelGame {
       } else if ((c & 1) == 0) { rect(x + 2, y + 2, 1, 5, Self.GOLD); } else { rect(x + 4, y + 5, 2, 2, Self.CARD); }
     }
     func booksPiece(_ kind: Int, _ turn: Int, _ x: Int, _ y: Int, _ c: Int, _ ghost: Bool) {
-      for i in stride(from: 0, to: 4, by: 1) {
+      for i in Swift.stride(from: 0, to: 4, by: 1) {
         let cell = bookCell(kind, turn, i)
         let cx = x + cell % 4 * 8
         let cy = y + div(cell, 4) * 8
@@ -4834,7 +4834,7 @@ final class DuelGame {
     }
     @discardableResult func booksComing(_ p: Int) -> Int {
       var come = 0
-      for i in stride(from: 0, to: 8, by: 1) { come += s[Self.BKQUEUE + p * 8 + i]; }
+      for i in Swift.stride(from: 0, to: 8, by: 1) { come += s[Self.BKQUEUE + p * 8 + i]; }
       return come
     }
     func booksShelf(_ p: Int, _ left: Int) {
@@ -4845,11 +4845,11 @@ final class DuelGame {
       rect(left - 4, top - 3, 88, 1, Self.WOOD)
       rect(left - 1, top - 1, 82, 146, Self.INK)
       rect(left, top, 80, 144, Self.BOOKC[0])
-      for y in stride(from: 0, to: 18, by: 1) { rect(left, top + y * 8 + 7, 80, 1, 0xeee0c2); }
-      for y in stride(from: 2, to: Self.SHELFH, by: 1) {
+      for y in Swift.stride(from: 0, to: 18, by: 1) { rect(left, top + y * 8 + 7, 80, 1, 0xeee0c2); }
+      for y in Swift.stride(from: 2, to: Self.SHELFH, by: 1) {
         let bright = s[Self.BKFLASH + p] > 0 && booksRowFull(p, y)
         var empty = 0
-        for x in stride(from: 0, to: Self.SHELFW, by: 1) {
+        for x in Swift.stride(from: 0, to: Self.SHELFW, by: 1) {
           let c = s[Self.BKGRID + (p * Self.SHELFH + y) * Self.SHELFW + x]
           if (c == 0) { empty += 1; }
           if (c > 0) {
@@ -4894,16 +4894,16 @@ final class DuelGame {
       let come = booksComing(p)
       let post = p == me ? left + 87 : left - 12
       box(post, top + 72, 6, 74, 0xe4d3b3, Self.INK)
-      for i in stride(from: 0, to: min(come, 9), by: 1) { rect(post + 1, top + 138 - i * 8, 4, 7, Self.REDC); }
+      for i in Swift.stride(from: 0, to: min(come, 9), by: 1) { rect(post + 1, top + 138 - i * 8, 4, 7, Self.REDC); }
     }
     func booksDraw() {
       rect(0, 21, Self.W, 159, 0xe9dcc3)
-      for i in stride(from: 0, to: 16, by: 1) { rect(i * 20 + 10, 21, 1, 159, 0xdfcfb1); }
+      for i in Swift.stride(from: 0, to: 16, by: 1) { rect(i * 20 + 10, 21, 1, 159, 0xdfcfb1); }
       plank(0, 166, Self.W, 14)
-      for i in stride(from: 0, to: 5, by: 1) {
+      for i in Swift.stride(from: 0, to: 5, by: 1) {
         let y = 48 + i * 23
         plank(145, y, 30, 5)
-        for j in stride(from: 0, to: 5, by: 1) {
+        for j in Swift.stride(from: 0, to: 5, by: 1) {
           let high = 9 + (i * 7 + j * 3) % 9
           box(145 + j * 6, y - high, 6, high, Self.BOOKC[1 + (i + j) % 7], Self.DARKWOOD)
           rect(146 + j * 6, y - 4, 4, 1, Self.CARD)
@@ -4911,18 +4911,18 @@ final class DuelGame {
       }
       pic(Self.LAMP, 153, 21, 2, false)
       pic(Self.DAISY, 157, 156, 1, false)
-      for j in stride(from: 0, to: 9, by: 1) { rect(108 + (j * 13 + div(tick, 6)) % 100, 67 + j * 9 + drift(tick + j, 35, 4), 2, 2, Self.CARD); }
+      for j in Swift.stride(from: 0, to: 9, by: 1) { rect(108 + (j * 13 + div(tick, 6)) % 100, 67 + j * 9 + drift(tick + j, 35, 4), 2, 2, Self.CARD); }
       booksShelf(me, 12)
       booksShelf(1 - me, 228)
       text("다음", 124, 24, Self.INK, 1, 0)
       text("다음", 196, 24, Self.INK, 1, 0)
-      for p in stride(from: 0, to: 2, by: 1) {
+      for p in Swift.stride(from: 0, to: 2, by: 1) {
         let x = p == me ? 108 : 180
         box(x, 37, 32, p == me ? 62 : 24, Self.CARD, Self.INK)
         if (p == me) { rect(x + 1, 38, 30, 19, 0xffe59c); }
-        for i in stride(from: 0, to: (p == me ? 3 : 1), by: 1) {
+        for i in Swift.stride(from: 0, to: (p == me ? 3 : 1), by: 1) {
           let kind = s[Self.BKBAG + (s[Self.BKNEXT + p] + i) % Self.BKBAGS]
-          for k in stride(from: 0, to: 4, by: 1) {
+          for k in Swift.stride(from: 0, to: 4, by: 1) {
             rect(x + 16 + Self.BOOKS[kind * 8 + k * 2] * 6 - Self.BOOKSIZE[kind] * 3, 42 + i * 19 + Self.BOOKS[kind * 8 + k * 2 + 1] * 6, 5, 5, Self.BOOKC[kind + 1])
           }
         }
@@ -4961,7 +4961,7 @@ final class DuelGame {
       if (which == 8) { rect(4, 4, 18, 14, 0xffd970); rect(28, 12, 16, 14, 0xa9d3ee); line(22, 10, 27, 10, 2, 0xe8913a); line(27, 10, 27, 4, 2, 0xe8913a); }
       if (which == 9) {
         rect(0, 27, 48, 3, Self.DARKWOOD)
-        for i in stride(from: 0, to: 6, by: 1) {
+        for i in Swift.stride(from: 0, to: 6, by: 1) {
           if (i != 3) { spine(i * 8, 19, Self.BOOKC[1 + i]); }
         }
         spine(24, 3, Self.BOOKC[2])
@@ -4980,7 +4980,7 @@ final class DuelGame {
     /** 그림이 두 플랫폼에서 같은지 견주는 값. */
     @discardableResult func inkDigest() -> Int {
       var h = 7
-      for i in stride(from: 0, to: Self.W * Self.DEEP, by: 1) { h = (h * 31 + px[i]) % 1000003; }
+      for i in Swift.stride(from: 0, to: Self.W * Self.DEEP, by: 1) { h = (h * 31 + px[i]) % 1000003; }
       return h
     }
 
@@ -5134,11 +5134,11 @@ final class DuelGame {
     }
     @discardableResult func doubled(_ list: [Int]) -> [Int] {
       var more = zeros(list.count * 2)
-      for i in stride(from: 0, to: list.count, by: 1) { more[i] = list[i]; }
+      for i in Swift.stride(from: 0, to: list.count, by: 1) { more[i] = list[i]; }
       return more
     }
     func logInput(_ segment: Int, _ side: Int, _ seq: Int, _ value: Int, _ at: Int) {
-      for i in stride(from: 0, to: logCount, by: 1) {
+      for i in Swift.stride(from: 0, to: logCount, by: 1) {
         if (logSeq[i] == seq && logSide[i] == side && logSeg[i] == segment) { return; }
       }
       // 2분 경기를 여러 판 하면 처음 잡은 칸을 넘을 수 있습니다. 하나라도 버리면 두 화면이 갈라지므로 늘립니다.
@@ -5165,7 +5165,7 @@ final class DuelGame {
     /** 지금 읽어 와야 할 비공개 답: 차례 × 2 + 사람 + 1, 없으면 0. */
     @discardableResult func wanted() -> Int {
       if (loaded < 0) { return 0; }
-      for t in stride(from: 0, to: 16, by: 1) {
+      for t in Swift.stride(from: 0, to: 16, by: 1) {
         let at = loaded * 64 + t * 2
         if (lk[at + me] == 1 && answers[t * 2 + me] == 0) { return t * 2 + me + 1; }
         if (lk[at + me] == 1 && lk[at + 1 - me] == 1 && answers[t * 2 + 1 - me] == 0) { return t * 2 + 2 - me; }
@@ -5215,7 +5215,7 @@ final class DuelGame {
       pendState = zeros(Self.INPUTS)
       mySeq = 0
       mark = sg[nowSeg * 8 + Self.FTICK] - 1
-      for i in stride(from: 0, to: logCount, by: 1) {
+      for i in Swift.stride(from: 0, to: logCount, by: 1) {
         if (logSeg[i] == nowSeg && logSide[i] == me) { mySeq = max(mySeq, logSeq[i] + 1); mark = max(mark, logTick[i]); }
       }
       overBeat = false
@@ -5231,14 +5231,14 @@ final class DuelGame {
     }
     func rebuild() {
       forget()
-      for i in stride(from: 0, to: logCount, by: 1) {
+      for i in Swift.stride(from: 0, to: logCount, by: 1) {
         if (logSeg[i] <= nowSeg && alive(logSeg[i], logTick[i])) { feed(logSide[i], logTick[i], logValue[i]); }
       }
       logSeen = logCount
-      for i in stride(from: 0, to: pendCount, by: 1) {
+      for i in Swift.stride(from: 0, to: pendCount, by: 1) {
         if (pendState[i] < 2) { feed(me, pendTick[i], pendValue[i]); }
       }
-      for t in stride(from: 0, to: 32, by: 1) {
+      for t in Swift.stride(from: 0, to: 32, by: 1) {
         if (answers[t * 2] != 0) { unseal(0, t, answers[t * 2] - 1); }
         if (answers[t * 2 + 1] != 0) { unseal(1, t, answers[t * 2 + 1] - 1); }
       }
@@ -5251,7 +5251,7 @@ final class DuelGame {
         if (logSeg[i] == nowSeg) {
           var mine = false
           if (logSide[i] == me) {
-            for k in stride(from: 0, to: pendCount, by: 1) {
+            for k in Swift.stride(from: 0, to: pendCount, by: 1) {
               if (pendSeq[k] == logSeq[i]) { pendState[k] = 2; mine = true; }
             }
           }
@@ -5297,7 +5297,7 @@ final class DuelGame {
       if (what == 3 || what == 4) {
         let at = tickAt(now)
         uiTick(at)
-        for i in stride(from: 0, to: outCount, by: 1) {
+        for i in Swift.stride(from: 0, to: outCount, by: 1) {
           if (outTurn[i] > 0) {
             let t = outTurn[i] - 1
             if (answers[t * 2 + me] == 0 && lk[loaded * 64 + t * 2 + me] == 0) { answers[t * 2 + me] = outValue[i] + 1; unseal(me, t, outValue[i]); }
@@ -5358,7 +5358,7 @@ final class DuelGame {
       if (answer == 1) { heardAt = max(heardAt, at); }
       if (messageKind[slot] == 1) {
         var dropped = false
-        for i in stride(from: 0, to: pendCount, by: 1) {
+        for i in Swift.stride(from: 0, to: pendCount, by: 1) {
           if (pendSeq[i] >= messageFrom[slot] && pendSeq[i] < messageTo[slot] && pendState[i] == 1) {
             if (answer == 1) { pendState[i] = 2; if (loadedSeg == nowSeg) { logInput(nowSeg, me, pendSeq[i], pendValue[i], pendTick[i]); logSeen = min(logSeen, logCount); } }
             if (answer == 0) { pendState[i] = 0; }
@@ -5386,7 +5386,7 @@ final class DuelGame {
         add(b + "/l", Self.PLUSONE)
         add(b + "/id", quoted(duelId))
       }
-      for i in stride(from: 0, to: 6, by: 1) { add(here(Self.KINDS[i]), "null"); }
+      for i in Swift.stride(from: 0, to: 6, by: 1) { add(here(Self.KINDS[i]), "null"); }
       add("duelSecrets/" + duelId, "null")
     }
     /** 지금 서버에 보낼 것 하나(여러 경로를 한 번에 바꾸는 JSON). 없으면 빈 글입니다. 보낸 뒤 ack(message, …)를 부릅니다. */
@@ -5474,7 +5474,7 @@ final class DuelGame {
           return post(3, 0, 0)
         }
       }
-      for t in stride(from: 0, to: 16, by: 1) {
+      for t in Swift.stride(from: 0, to: 16, by: 1) {
         if (answers[t * 2 + me] != 0 && sealSent[t] == 0 && lk[loaded * 64 + t * 2 + me] == 0) {
           sealSent[t] = 1
           let place = "m" + str(loaded) + "/t" + str(t) + "/"
@@ -5485,7 +5485,7 @@ final class DuelGame {
       }
       var first = -1
       var last = -1
-      for i in stride(from: 0, to: pendCount, by: 1) {
+      for i in Swift.stride(from: 0, to: pendCount, by: 1) {
         if (pendState[i] == 0) {
           if (first < 0) { first = pendSeq[i]; }
           last = pendSeq[i]
@@ -5505,10 +5505,10 @@ final class DuelGame {
     func addBeat(_ now: Int) {
       beatAt = now
       var sent = 0
-      for i in stride(from: 0, to: logCount, by: 1) {
+      for i in Swift.stride(from: 0, to: logCount, by: 1) {
         if (logSeg[i] == nowSeg && logSide[i] == me) { sent += 1; }
       }
-      for i in stride(from: 0, to: pendCount, by: 1) {
+      for i in Swift.stride(from: 0, to: pendCount, by: 1) {
         if (pendState[i] < 2) { sent += 1; }
       }
       // 앞으로 낼 입력은 모두 이 틱보다 뒤입니다.
@@ -5524,11 +5524,11 @@ final class DuelGame {
       let peer = 1 - me
       if (stale || bt[peer * 8 + Self.FSEG] != nowSeg || bt[peer * 8 + Self.FTICK] < tick - 1) { return false; }
       var got = 0
-      for i in stride(from: 0, to: logCount, by: 1) {
+      for i in Swift.stride(from: 0, to: logCount, by: 1) {
         if (logSeg[i] == nowSeg && logSide[i] == peer) { got += 1; }
       }
       if (got < bt[peer * 8 + Self.FCOUNT]) { return false; }
-      for i in stride(from: 0, to: pendCount, by: 1) {
+      for i in Swift.stride(from: 0, to: pendCount, by: 1) {
         if (pendState[i] < 2 && pendTick[i] < tick) { return false; }
       }
       return true
@@ -5539,7 +5539,7 @@ final class DuelGame {
     @discardableResult func inviteBody(_ room: String, _ device: String) -> String {
       body = ""
       var list = ""
-      for i in stride(from: 0, to: best, by: 1) { list += (i > 0 ? "," : "") + str(order[i]); }
+      for i in Swift.stride(from: 0, to: best, by: 1) { list += (i > 0 ? "," : "") + str(order[i]); }
       add(here("meta/room"), quoted(room))
       add(here("meta/host"), quoted(hostId))
       add(here("meta/guest"), quoted(guestId))
@@ -5593,7 +5593,7 @@ final class DuelGame {
       while (tick < goal && s[Self.OVER] == 0) {
         let at = tick
         uiTick(at)
-        for i in stride(from: 0, to: outCount, by: 1) {
+        for i in Swift.stride(from: 0, to: outCount, by: 1) {
           if (outTurn[i] > 0) { unseal(0, outTurn[i] - 1, outValue[i]); } else { feed(0, at, outValue[i]); }
         }
         outCount = 0
@@ -5609,8 +5609,8 @@ final class DuelGame {
 
     // ---- 경기 위에 겹치는 안내 ------------------------------------------------------------------------------------
     func panel(_ y: Int, _ h: Int) {
-      for j in stride(from: y, to: y + h, by: 1) {
-        for i in stride(from: 0, to: Self.W, by: 1) {
+      for j in Swift.stride(from: y, to: y + h, by: 1) {
+        for i in Swift.stride(from: 0, to: Self.W, by: 1) {
           if ((i + j) % 2 == 0) { px[j * Self.W + i] = Self.INK; }
         }
       }
@@ -5620,7 +5620,7 @@ final class DuelGame {
     func say(_ title: String, _ detail: String) {
       // 안내판에 가려지는 글자는 빼고, 이름·점수·시간은 남깁니다.
       var kept = 0
-      for i in stride(from: 0, to: textCount, by: 1) {
+      for i in Swift.stride(from: 0, to: textCount, by: 1) {
         if (textY[i] >= 50 && textY[i] < 128) { continue; }
         textWhat[kept] = textWhat[i]
         textX[kept] = textX[i]
@@ -5711,7 +5711,7 @@ final class DuelGame {
         if (n > 0) { s[Self.CROWNED] = 2; s[1] = 120; }
       }
       if (game == 4) {
-        for i in stride(from: 0, to: Self.BLOCKS, by: 1) {
+        for i in Swift.stride(from: 0, to: Self.BLOCKS, by: 1) {
           s[Self.BLOCK + i] = i == 0 ? 300 : i == 1 && n < 2 ? 480 : 99999
           s[Self.BLOCKKIND + i] = n
         }
@@ -5720,7 +5720,7 @@ final class DuelGame {
       if (game == 5) { lessonChalk(n); }
       if (game == 6) { lessonPages(n); }
       if (game == 7) {
-        for i in stride(from: 0, to: Self.ITEMS, by: 1) { fishPut(i, 0, 0, 1, 0); s[Self.ITEM + i * Self.IS + 3] = 9999; }
+        for i in Swift.stride(from: 0, to: Self.ITEMS, by: 1) { fishPut(i, 0, 0, 1, 0); s[Self.ITEM + i * Self.IS + 3] = 9999; }
         if (n == 0) { fishPut(0, 11300, 9500, 1, 0); fishPut(1, 7600, 11200, 2, 0); fishPut(2, 21000, 10000, 1, 0); fishPut(3, 25000, 13500, 2, 0); }
         if (n == 1) { fishPut(0, 5200, 9000, 1, 0); fishPut(1, 11700, 11900, 2, 0); fishPut(2, 18500, 13200, 3, 0); fishPut(3, 26000, 11000, 4, 0); }
         if (n == 2) { fishPut(0, 11400, 10800, 4, 0); fishPut(1, 20000, 9800, 1, 0); s[0] = 7; }
@@ -5732,13 +5732,13 @@ final class DuelGame {
         s[Self.BKY] = 6
         s[Self.BKTURN] = n == 1 ? 0 : 1
         let first = n == 1 ? 19 : 16
-        for y in stride(from: first, to: Self.SHELFH, by: 1) {
-          for x in stride(from: 0, to: Self.SHELFW, by: 1) {
+        for y in Swift.stride(from: first, to: Self.SHELFH, by: 1) {
+          for x in Swift.stride(from: 0, to: Self.SHELFW, by: 1) {
             if (n == 1 ? x < 3 || x > 6 : x < 9) { s[Self.BKGRID + y * Self.SHELFW + x] = 1 + div(x + y * 2, 3) % 7; }
           }
         }
-        for y in stride(from: 15, to: Self.SHELFH, by: 1) {
-          for x in stride(from: 0, to: Self.SHELFW, by: 1) {
+        for y in Swift.stride(from: 15, to: Self.SHELFH, by: 1) {
+          for x in Swift.stride(from: 0, to: Self.SHELFW, by: 1) {
             if ((x * 5 + y * 3) % 7 > 1) { s[Self.BKGRID + (Self.SHELFH + y) * Self.SHELFW + x] = 1 + (x + y) % 7; }
           }
         }
@@ -5777,7 +5777,7 @@ final class DuelGame {
       }
     }
     func lessonChalk(_ n: Int) {
-      for i in stride(from: 0, to: Self.CW * Self.CH, by: 1) { s[Self.BOARD + i] = 0; }
+      for i in Swift.stride(from: 0, to: Self.CW * Self.CH, by: 1) { s[Self.BOARD + i] = 0; }
       s[Self.PAUSE] = 14
       s[Self.HX] = n == 0 ? 10 : n == 1 ? 14 : 26
       s[Self.HY] = n == 0 ? 20 : n == 1 ? 12 : 10
@@ -5785,11 +5785,11 @@ final class DuelGame {
       s[Self.HY + 1] = n == 0 ? 12 : n == 1 ? 28 : 16
       s[Self.DIR] = 1
       s[Self.DIR + 1] = n == 0 ? 3 : n == 1 ? 0 : 1
-      for p in stride(from: 0, to: 2, by: 1) { s[Self.BOARD + s[Self.HY + p] * Self.CW + s[Self.HX + p]] = p + 1; }
+      for p in Swift.stride(from: 0, to: 2, by: 1) { s[Self.BOARD + s[Self.HY + p] * Self.CW + s[Self.HX + p]] = p + 1; }
     }
     func lessonPages(_ n: Int) {
-      for r in stride(from: 0, to: 24, by: 1) {
-        for k in stride(from: 0, to: 4, by: 1) { pageSet(r, k, 0); }
+      for r in Swift.stride(from: 0, to: 24, by: 1) {
+        for k in Swift.stride(from: 0, to: 4, by: 1) { pageSet(r, k, 0); }
         if (r > 1) {
           if (n == 0) { pageSet(r, r % 2 == 0 ? 2 : 3, 1); }
           if (n == 1) { pageSet(r, 2, r < 7 ? 2 : 1); }
@@ -5812,7 +5812,7 @@ final class DuelGame {
       if (n == 0) { return; }
       lessonTime(Self.VIEW + 60)
       if (n == 2) {
-        for i in stride(from: 0, to: Self.THINGS - 1, by: 1) { u[Self.UPLACE + i] = s[Self.SPOT + i] + 1; }
+        for i in Swift.stride(from: 0, to: Self.THINGS - 1, by: 1) { u[Self.UPLACE + i] = s[Self.SPOT + i] + 1; }
         u[Self.UHAND] = Self.THINGS
         u[Self.UCURSOR] = 10
       }
@@ -5889,7 +5889,7 @@ final class DuelGame {
         if (n < 2) { lessonFollow(n == 0 ? 44 : 0, n == 1); } else { lessonA = tap(a, 20, 80, Self.RIGHT) + tap(a, 20, 80, Self.SPACE); }
       }
       if (game == 15 && n == 1) {
-        for i in stride(from: 0, to: s[Self.RIGHTS], by: 1) { lessonA += tap(a, 16 + i * 13, 7, Self.UP); }
+        for i in Swift.stride(from: 0, to: s[Self.RIGHTS], by: 1) { lessonA += tap(a, 16 + i * 13, 7, Self.UP); }
         lessonA += tap(a, 30 + s[Self.RIGHTS] * 13, 9, Self.SPACE)
       }
       if (game == 16) {
@@ -5922,7 +5922,7 @@ final class DuelGame {
         s[Self.KEY] = lessonA
         s[Self.KEY + 1] = lessonB
       } else {
-        for k in stride(from: 0, to: 5, by: 1) {
+        for k in Swift.stride(from: 0, to: 5, by: 1) {
           let key = 1 << k
           if ((shownKeys & key) != (lessonA & key)) { uiKey(key, (lessonA & key) != 0); }
         }
@@ -5964,14 +5964,14 @@ final class DuelGame {
     /** 경기에는 없는 표시: 물건의 점수, 세어야 할 펫의 번호. */
     func lessonMarks() {
       if (game == 7 && lessonStep == 1) {
-        for i in stride(from: 0, to: 4, by: 1) {
+        for i in Swift.stride(from: 0, to: 4, by: 1) {
           let o = Self.ITEM + i * Self.IS
           let x = div(s[o], 100)
           if (s[o + 3] == 0) { text((i == 3 ? "-2" : i == 0 ? "1" : i == 1 ? "3" : "5") + "점", x, div(s[o + 1], 100) + 10, i == 3 ? Self.REDC : Self.INK, 1, 1); }
         }
       }
       if (game == 15 && lessonStep == 0) {
-        for i in stride(from: 0, to: s[Self.RIGHTS], by: 1) {
+        for i in Swift.stride(from: 0, to: s[Self.RIGHTS], by: 1) {
           let o = Self.CROWD + i * 5
           if (lessonAt > 24 + i * 14) {
             let x = div(glide(o), 100)
@@ -5988,7 +5988,7 @@ final class DuelGame {
       rect(0, Self.H, div(Self.W * lessonAt, Self.STEPLONG), 2, Self.GOLD)
       box(5, 184, 38, 14, Self.BLUE, Self.INK)
       text("조작법", 24, 186, Self.WHITE, 1, 0)
-      for i in stride(from: 0, to: Self.STEPS, by: 1) { box(Self.W - 40 + i * 12, 187, 9, 9, i == lessonStep ? Self.GOLD : Self.CARD, Self.INK); }
+      for i in Swift.stride(from: 0, to: Self.STEPS, by: 1) { box(Self.W - 40 + i * 12, 187, 9, 9, i == lessonStep ? Self.GOLD : Self.CARD, Self.INK); }
       let keys = Self.LESSONKEY[game * Self.STEPS + lessonStep]
       if (keys > 0) { caps(keys, 160 - div(caps(keys, 0, -1, 0), 2), 184, shownKeys); }
       text(Self.LESSON[(game * Self.STEPS + lessonStep) * 2], 160, keys > 0 ? 200 : 192, Self.INK, 1, 1)
@@ -5999,7 +5999,7 @@ final class DuelGame {
     @discardableResult func lessonDigest(_ which: Int) -> Int {
       lessonStart(which)
       var h = 7
-      for i in stride(from: 1, to: 16, by: 1) {
+      for i in Swift.stride(from: 1, to: 16, by: 1) {
         lessonScene(i * 1010)
         h = (h * 31 + inkDigest() + textCount) % 1000003
       }
@@ -6015,7 +6015,7 @@ final class DuelGame {
     @discardableResult func percent(_ v: Int, _ total: Int) -> String { return str(div(v * 100, total)) + "%"; }
     @discardableResult func noteTime(_ lane: Int) -> Int {
       var soon = 99
-      for i in stride(from: 0, to: 8, by: 1) {
+      for i in Swift.stride(from: 0, to: 8, by: 1) {
         let n = Self.NOTE + i * 4
         if (s[n] == 2 - me && s[n + 1] == lane) { soon = min(soon, s[n + 2]); }
       }
@@ -6035,7 +6035,7 @@ final class DuelGame {
     @discardableResult func pageBelow() -> Int {
       let col = div(s[Self.PX + me], 4000)
       let row = div(s[Self.PY + me], 3000) + 1
-      for i in stride(from: row, to: min(Self.ROWS, row + 4), by: 1) {
+      for i in Swift.stride(from: row, to: min(Self.ROWS, row + 4), by: 1) {
         if (i * 3000 - s[Self.SCROLL] >= 16000) { return 0; }
         let kind = s[Self.PAGE + i * Self.COLS + col]
         if (kind > 0) { return kind; }
@@ -6051,28 +6051,28 @@ final class DuelGame {
     }
     @discardableResult func shelfRoom(_ p: Int) -> Int {
       let from = Self.BKGRID + p * Self.SHELFH * Self.SHELFW
-      for i in stride(from: 0, to: Self.SHELFH * Self.SHELFW, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.SHELFH * Self.SHELFW, by: 1) {
         if (s[from + i] > 0) { return max(0, div(i, Self.SHELFW) - 2); }
       }
       return Self.SHELFH - 2
     }
     @discardableResult func placedCount() -> Int {
       var count = 0
-      for i in stride(from: 0, to: Self.THINGS, by: 1) { count += on(u[Self.UPLACE + i] != 0); }
+      for i in Swift.stride(from: 0, to: Self.THINGS, by: 1) { count += on(u[Self.UPLACE + i] != 0); }
       return count
     }
     @discardableResult func wordNear(_ w: Int) -> Bool {
       return (s[w + 2] & (me + 1)) == 0 && abs(div(s[Self.TX + me], 100) - s[w]) <= 9 && abs(div(s[Self.TY + me], 100) - s[w + 1]) <= 9
     }
     @discardableResult func wordRisk() -> Bool {
-      for i in stride(from: 0, to: Self.WORDS, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.WORDS, by: 1) {
         if (wordNear(Self.WORD + i * 3)) { return true; }
       }
       return false
     }
     @discardableResult func repairGap() -> Int {
       var best = 99999
-      for i in stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
+      for i in Swift.stride(from: 0, to: Self.STEM + Self.TWIG, by: 1) {
         if ((s[Self.COVER + i] & (me + 1)) == 0) {
           let x = div(s[Self.TX + me], 100) - s[Self.TEAR + i * 2]
           let y = div(s[Self.TY + me], 100) - s[Self.TEAR + i * 2 + 1]
@@ -6555,7 +6555,7 @@ final class DuelGame {
     }
     func spray(_ x: Int, _ y: Int, _ age: Int, _ color: Int, _ size: Int) {
       if (age < 0 || age >= 12) { return; }
-      for j in stride(from: 0, to: 6, by: 1) {
+      for j in Swift.stride(from: 0, to: 6, by: 1) {
         let xx = x + div((j * 2 - 5) * (3 + age) * size, 10)
         let yy = y - div((j % 3 + 2) * age * size, 3) + div(age * age * size, 10)
         if (yy >= 21) { rect(xx, yy, age < 8 ? 3 : 1, 2, j % 2 == 0 ? color : Self.WHITE); }
@@ -6565,7 +6565,7 @@ final class DuelGame {
       rect(x, y, w, h, 0xdfb482)
       rect(x, y, w, 1, 0xf3d09b)
       rect(x, y + h - 2, w, 2, 0xb17b54)
-      for i in stride(from: 0, to: div(w, 16), by: 1) {
+      for i in Swift.stride(from: 0, to: div(w, 16), by: 1) {
         let xx = x + i * 16
         rect(xx, y + 2 + (i * 7) % max(1, h - 5), 5 + i % 9, 1, 0xd4a377)
         if (i % 6 == 0) { rect(xx, y, 1, h - 1, 0xc28e61); }
@@ -6586,7 +6586,7 @@ final class DuelGame {
     static let QUILL: [Int] = [6, 7, -1, -1, -1, -1, 5937759, 5937759, -1, -1, -1, 5937759, 3829599, 5937759, -1, -1, 5937759, 5937759, 3829599, -1, -1, 5937759, 5937759, 3829599, -1, -1, -1, -1, 3829599, -1, -1, -1, -1, 3829599, -1, -1, -1, -1, 3829599, -1, -1, -1, -1, -1]
     static let KEYCAP: [Int] = [6, 5, -1, 4863014, 4863014, 4863014, 4863014, -1, 4863014, 16776693, 16776693, 13620182, 13620182, 4863014, 4863014, 16776693, 13620182, 13620182, 13620182, 4863014, -1, 4863014, 8225929, 8225929, 4863014, -1, -1, -1, 4863014, 4863014, -1, -1]
     func pennants(_ y: Int, _ offset: Int) {
-      for j in stride(from: 0, to: 12, by: 1) {
+      for j in Swift.stride(from: 0, to: 12, by: 1) {
         let x = j * 30 - offset % 30
         let sag = wave(j * 7 + div(tick, 6), 31, 3)
         line(x, y + sag, x + 30, y + wave(j * 7 + 7 + div(tick, 6), 31, 3), 1, 0x8a6752)
@@ -6594,7 +6594,7 @@ final class DuelGame {
       }
     }
     func stems(_ x: Int, _ y: Int, _ seed: Int) {
-      for i in stride(from: 0, to: 3, by: 1) {
+      for i in Swift.stride(from: 0, to: 3, by: 1) {
         let dx = drift(tick + seed + i * 8, 33, 3)
         let tx = x + (i - 1) * 6 + dx
         let ty = y - 13 - i % 2 * 8
@@ -6609,7 +6609,7 @@ final class DuelGame {
       let tip = x + 12 * sign
       let tail = x - 11 * sign
       let hinge = y + 1
-      for i in stride(from: 0, to: 23, by: 1) {
+      for i in Swift.stride(from: 0, to: 23, by: 1) {
         let h = div((23 - i) * 7, 23)
         let pos = tail + i * sign
         let mid = hinge + div(pitch * (i - 11), 12)
@@ -6633,7 +6633,7 @@ final class DuelGame {
       rect(x + 14, y - 9, 17, 5, color)
     }
     func flowerBed(_ at: Int) {
-      for i in stride(from: 0, to: 9, by: 1) {
+      for i in Swift.stride(from: 0, to: 9, by: 1) {
         let x = 8 + (i * 137 + at * 11) % 304
         let y = 62 + i * 29 % 112
         pic(i % 3 == 0 ? Self.DAISY : Self.LEAFSPRITE, x, y, 1, i % 2 == 0)
