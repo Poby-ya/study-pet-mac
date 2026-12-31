@@ -43,6 +43,9 @@ function uiKey(code: int, down: boolean): void {
   const mask = down ? u[UMASK] | key : u[UMASK] & (31 - key);
   if (mask === u[UMASK]) { return; }
   u[UMASK] = mask;
+  for (let i = 0; i < 4; i++) {
+    if (key === (1 << i)) { u[UHELD + i] = 0; }
+  }
   if (OPENLY[game] === 1) { emit(mask, 0); } else if (down && key === SPACE) { uiPress(); } else if (down) { uiMove(key); }
 }
 /** 방향키를 누르고 있으면 0.3초 뒤부터 되풀이하고, 오래 누를수록 빨라집니다. 펫 세기는 한 마리씩 맞추기 쉽게 느립니다. */
@@ -51,7 +54,16 @@ function uiRepeat(): void {
     const key = 1 << k;
     if ((u[UMASK] & key) !== 0) {
       u[UHELD + k] += 1;
-      if (u[UHELD + k] > 8 && (game === 15 ? u[UHELD + k] % 6 === 0 : u[UHELD + k] > 30 || u[UHELD + k] % 3 === 0)) { uiMove(key); }
+      const age = u[UHELD + k];
+      const opposite = k % 2 === 0 ? key * 2 : div(key, 2);
+      if ((u[UMASK] & opposite) !== 0) { u[UHELD + k] = 0; continue; }
+      if (game === 11 || (game === 15 && k < 2)) { continue; }
+      // 아래를 오래 눌러도 필통에서 제출까지 지나치지 않는다.
+      if (game === 12 && key === DOWN && u[UCURSOR] >= SPOTS) { continue; }
+      // 두 축을 동시에 맞출 때는 한 축씩 움직일 때보다 천천히 반복한다.
+      const fine = game === 13 && (((u[UMASK] & 3) !== 0 && (u[UMASK] & 12) !== 0) || (myTick % FLIGHTS >= THROW - 30 && age < 30));
+      const strideTicks = fine ? 4 : game === 15 ? (age > 36 ? 5 : 7) : game === 12 ? 4 : age > 42 ? 1 : age > 30 ? 2 : 3;
+      if (age > 8 && age % strideTicks === 0) { uiMove(key); }
     } else {
       u[UHELD + k] = 0;
     }
@@ -59,30 +71,69 @@ function uiRepeat(): void {
 }
 function uiMove(key: int): void {
   if (game === 11 && myTick % SHIFT < SEND) {
+    const old = u[UPUT + u[ULANE]];
     if (key === LEFT) { u[ULANE] = 0; }
     if (key === RIGHT) { u[ULANE] = 1; }
-    if (key === UP) { u[UPUT + u[ULANE]] = max(0, u[UPUT + u[ULANE]] - 1); }
-    if (key === DOWN) { u[UPUT + u[ULANE]] = min(2, u[UPUT + u[ULANE]] + 1); }
+    if (key === UP) { u[UPUT + u[ULANE]] = (old + 2) % 3; }
+    if (key === DOWN) { u[UPUT + u[ULANE]] = (old + 1) % 3; }
+    if (key >= UP && old !== u[UPUT + u[ULANE]]) { u[USPLIT] = 0; moveCrew(u[ULANE], old); }
   }
   if (game === 12) { memoryMove(key); }
-  if (game === 13) {
+  if (game === 13 && myTick % FLIGHTS < THROW) {
     if (key === UP) { u[UANGLE] = min(65, u[UANGLE] + 1); }
     if (key === DOWN) { u[UANGLE] = max(20, u[UANGLE] - 1); }
     if (key === RIGHT) { u[UPOWER] = min(100, u[UPOWER] + 1); }
     if (key === LEFT) { u[UPOWER] = max(30, u[UPOWER] - 1); }
   }
   if (game === 15 && u[USENT] === 0 && myTick % ROLL < CALL) {
-    if (key === UP) { u[UCOUNT] = min(30, u[UCOUNT] + 1); }
+    // 다섯 마리 묶음은 누를 때 한 번만, 한 마리 조정은 기존처럼 반복한다.
+    if (key === RIGHT) { u[UCOUNT] = min(rollCrowd(min(ROLLS - 1, div(max(0, myTick), ROLL))), u[UCOUNT] + 5); }
+    if (key === LEFT) { u[UCOUNT] = max(0, u[UCOUNT] - 5); }
+    if (key === UP) { u[UCOUNT] = min(rollCrowd(min(ROLLS - 1, div(max(0, myTick), ROLL))), u[UCOUNT] + 1); }
     if (key === DOWN) { u[UCOUNT] = max(0, u[UCOUNT] - 1); }
   }
 }
+const UCREWAT: int = 26;
+const UCREWFROM: int = 28;
+const UDROPPED: int = 30;
+const UDROPTIME: int = 31;
+const URETURN: int = 32;
+const UREVIEW: int = 34; // 처음은 0, 사용하면 다시 보기 종료 틱
+const USPLIT: int = 33; // 합치기 직전 옮긴 펫 × 3 + 그 구역 + 1
+function moveCrew(k: int, old: int): void {
+  u[UCREWAT + k] = myTick + 1;
+  u[UCREWFROM + k] = old;
+}
 function uiPress(): void {
+  if (game === 11 && myTick % SHIFT < SEND) {
+    const k = u[USPLIT] > 0 ? div(u[USPLIT] - 1, 3) : 1 - u[ULANE];
+    const old = u[UPUT + k];
+    if (old === u[UPUT + 1 - k]) {
+      const previous = u[USPLIT] > 0 ? (u[USPLIT] - 1) % 3 : -1;
+      u[UPUT + k] = previous >= 0 && previous !== old ? previous : (old + 1) % 3;
+      u[USPLIT] = 0;
+    } else {
+      u[USPLIT] = k * 3 + old + 1;
+      u[UPUT + k] = u[UPUT + u[ULANE]];
+    }
+    moveCrew(k, old);
+  }
+  if (game === 13 && myTick % FLIGHTS < THROW) {
+    for (let i = 0; i < 4; i++) { u[UHELD + i] = 0; }
+    u[UANGLE] = 45;
+    u[UPOWER] = 65;
+  }
   if (game === 12) { memoryPress(); }
   if (game === 15 && u[USENT] === 0 && u[UCOUNT] > 0 && myTick % ROLL < CALL) { u[USENT] = 1; u[UUSED] = max(0, myTick) % ROLL; }
 }
 function memoryMove(key: int): void {
-  if (myTick < VIEW || u[USENT] > 0) { return; }
+  if (myTick < VIEW || myTick >= s[DUE] || u[USENT] > 0 || myTick < u[UREVIEW]) { return; }
   const c = u[UCURSOR];
+  // 윗줄에서 위를 새로 누른 경우만. 반복 이동으로 소모하지 않는다.
+  if (key === UP && c < 6 && u[UHELD + 2] === 0 && u[UREVIEW] === 0 && placedCount() >= 3) {
+    u[UREVIEW] = myTick + 45;
+    return;
+  }
   let to = c;
   if (c < SPOTS) {
     if (key === LEFT && c % 6 > 0) { to = c - 1; }
@@ -91,12 +142,22 @@ function memoryMove(key: int): void {
     if (key === DOWN) { to = c < 6 ? c + 6 : SPOTS + div(c % 6 * 7, 5); }
     u[UBACK] = to < SPOTS ? to : c;
   } else if (c < SUBMIT) {
-    if (key === LEFT) { to = max(SPOTS, c - 1); }
-    if (key === RIGHT) { to = min(SUBMIT - 1, c + 1); }
+    if (key === LEFT) { to = c === SPOTS ? SUBMIT - 1 : c - 1; }
+    if (key === RIGHT) { to = c === SUBMIT - 1 ? SPOTS : c + 1; }
     if (key === UP) { to = u[UBACK]; }
-    if (key === DOWN) { to = SUBMIT; }
+    if (key === DOWN) { to = SUBMIT; u[URETURN] = c; }
+  } else if (key === DOWN && u[UDROPTIME] > 0) {
+    // 제출 전에 마지막으로 놓은 물건을 다시 집어 바로 옮긴다.
+    const last = memoryAt(u[UDROPPED]);
+    if (last > 0 && u[UHAND] === 0) {
+      u[UHAND] = last;
+      u[UPLACE + last - 1] = 0;
+      to = u[UDROPPED];
+      u[UBACK] = to;
+      u[UDROPTIME] = 0;
+    }
   } else if (key === UP) {
-    to = memoryFree() > 0 ? SPOTS + memoryFree() - 1 : u[UBACK];
+    to = memoryFree() > 0 ? max(SPOTS, u[URETURN]) : u[UBACK];
   }
   u[UCURSOR] = to;
 }
@@ -116,17 +177,20 @@ function memoryAt(cell: int): int {
 }
 function memoryPress(): void {
   const c = u[UCURSOR];
-  if (myTick < VIEW || u[USENT] > 0) { return; }
+  if (myTick < VIEW || myTick >= s[DUE] || u[USENT] > 0 || myTick < u[UREVIEW]) { return; }
   if (c === SUBMIT) { u[USENT] = 1; emit(100, 0); return; }
   if (c >= SPOTS) {
     // 필통에서 고른 문구를 들고 놓던 자리로 돌아갑니다.
-    if (u[UPLACE + c - SPOTS] === 0) { u[UHAND] = c - SPOTS + 1; u[UCURSOR] = u[UBACK]; }
+    const place = u[UPLACE + c - SPOTS];
+    if (place === 0) { u[UHAND] = c - SPOTS + 1; u[UCURSOR] = u[UBACK]; } else { u[UCURSOR] = place - 1; u[UBACK] = place - 1; }
     return;
   }
   const there = memoryAt(c);
   if (there > 0) { u[UPLACE + there - 1] = 0; }
   if (u[UHAND] > 0) {
     u[UPLACE + u[UHAND] - 1] = c + 1;
+    u[UDROPPED] = c;
+    u[UDROPTIME] = myTick + 1;
     u[UHAND] = there > 0 ? there : memoryFree();
     if (u[UHAND] === 0) { u[UCURSOR] = SUBMIT; }
   } else {
@@ -138,6 +202,12 @@ function uiTick(now: int): void {
   const before = myTick;
   if (now <= before) { return; }
   myTick = now;
+  // 이전 차례에서 붙든 키가 다음 차례의 수나 조준을 임의로 바꾸지 않는다.
+  const span = game === 15 ? ROLL : FLIGHTS;
+  if ((game === 15 || game === 13) && before >= 0 && div(before, span) !== div(now, span)) {
+    u[UMASK] = 0;
+    for (let k = 0; k < 4; k++) { u[UHELD + k] = 0; }
+  }
   for (let i = max(before, now - 6); i < now; i++) { uiRepeat(); }
   if (game === 15 && now < duration) {
     if (before < 0 || div(before, ROLL) !== div(now, ROLL)) { u[UCOUNT] = 0; }

@@ -20,15 +20,15 @@ const W: int = 320;
 const H: int = 180;
 const GAMES: int = 17;
 /** 규칙이 바뀌면 올립니다. 규칙 버전이 다른 두 기기는 대결을 시작하지 않습니다. */
-const RULES: int = 4;
+const RULES: int = 10;
 
 // ---- 종목표 ---------------------------------------------------------------------------------------------------
 const TITLES: string[] = ['쪽지 피구', '종이공 배구', '전자석 줄다리기', '왕관 뺏기', '장애물 경주', '분필 꼬리잡기', '사라지는 책갈피', '문구 낚시', '땅따먹기', '책장 정리', '몰래 만화책', '청소 당번', '기억력 대결', '종이비행기 착륙', '포스터 수선', '펫 세기', '지우개 따먹기'];
 /** 제한 시간(초). 한 경기는 길어도 2분입니다. */
 const SECONDS: int[] = [60, 90, 45, 45, 75, 90, 75, 60, 75, 120, 60, 75, 52, 68, 60, 68, 110];
 const GROUPS: string[] = ['맞대결', '순발력', '심리전', '집중력'];
-const GOALS: string[] = ['먼저 5번 맞히면 승리', '먼저 5점을 내면 승리', '필통을 내 선까지 끌어오면 승리', '왕관을 먼저 20초 쓰면 승리', '먼저 완주하면 승리', '먼저 3점을 내면 승리', '먼저 다섯 번 놓치면 패배', '문구 점수가 높으면 승리', '칸을 더 많이 차지하면 승리', '상대 책장이 먼저 넘치면 승리 (시간이 다 되면 많이 꽂은 쪽)', '선생님 몰래 더 많이 읽으면 승리', '먼지를 더 많이 치우면 승리', '제자리를 더 많이 찾으면 승리 (같으면 먼저 낸 쪽)', '표적에 더 가까우면 승리', '더 꼼꼼히 고치면 승리', '맞힌 점수가 높으면 승리 (같으면 먼저 낸 쪽)', '상대 지우개 셋을 먼저 떨어뜨리면 승리'];
-const CONTROLS: string[] = ['← → 이동 · 스페이스 던지기 (닿기 직전엔 받아치기)', '← → 이동 · 스페이스 짧게 넘기기, 길게 강타 (↓와 함께 떼면 짧은 공)', '스페이스를 눌러 당기고, 뜨거워지면 떼서 식히기', '방향키로 달려가 부딪히면 왕관을 뺏어요 · 스페이스 돌진', '↑ 뛰기 (책탑은 두 번) · ↓ 미끄러지기 · 게이지가 차면 스페이스 질주', '방향키 네 개로 꺾기 (선과 벽에 닿으면 상대 점수)', '← → 이동 · ↓ 금 간 책갈피에서 내려가기 (파란 것은 옆으로만 · 압정 조심)', '스페이스로 자석 내리기 · 클립 1 · 금색 집게 3 · 물고기 5 · 압정 -2', '방향키로 선을 그어 내 땅으로 돌아오기', '← → 옮기기 · ↑ 돌리기 · ↓ 빨리 내리기 · 스페이스 바로 꽂기', '스페이스를 누르는 동안 읽기 · 분필이 멈추면 얼른 떼기', '← → 펫 고르기 · ↑ ↓ 청소할 곳 고르기 (상대에게는 안 보여요)', '방향키 이동 · 스페이스 놓기와 집기 · 다 놓으면 이렇게 제출하기', '↑ ↓ 각도 · ← → 힘 (바람과 움직이는 표적을 보세요)', '방향키로 조금씩 움직이기 · 스페이스를 누르는 동안 붙이기 (글자는 피하기)', '보여 주는 목도리만 세기 · ↑ ↓ 수 맞추기 · 스페이스로 결정', '↑ ↓ 지우개 고르기 · ← → 방향 · 스페이스를 눌러 힘을 모으고 떼면 튕기기'];
+const GOALS: string[] = ['먼저 5번 맞히면 승리', '먼저 5점 · 시간 종료 동점은 중앙 타격 수', '필통을 내 선까지 끌어오면 승리', '왕관을 먼저 20초 쓰면 승리', '먼저 완주하면 승리', '먼저 3점 · 시간 종료 동점은 앞선 시간', '5번 실수하면 패배 · 동점은 중앙 착지 수와 정확도', '문구 점수가 높으면 승리', '땅이 넓으면 승리 · 동점은 앞선 시간', '넘치면 패배 · 종료 시 줄 수, 최장 연속, 먼저 정리한 순', '선생님 몰래 더 많이 읽으면 승리', '먼지를 더 많이 치우면 승리', '제자리를 더 많이 찾으면 승리 (같으면 먼저 낸 쪽)', '표적에 가까우면 승리 · 동점은 총 오차', '더 꼼꼼히 고치면 승리', '맞힌 점수가 높으면 승리 (같으면 먼저 낸 쪽)', '셋을 떨어뜨리면 승리 · 교착과 1대1에 힘 증가'];
+const CONTROLS: string[] = ['← → 이동 · 스페이스 던지기·반격 (직전에 받으면 빠른 회복)', '← → 이동 · 스페이스 짧게 넘기기, 길게 강타 (↓와 함께 떼면 짧은 공)', '스페이스를 눌러 당기고, 뜨거워지면 떼서 식히기', '방향키로 달려가 부딪히면 왕관을 뺏어요 · 스페이스 돌진', '↑ 뛰기 (책탑은 두 번) · ↓ 미끄러지기 · 게이지가 차면 스페이스 질주', '방향키 네 개로 꺾기 (선과 벽에 닿으면 상대 점수)', '← → 이동 · ↓ 내려가기와 급강하 · 공중 스페이스로 감속', '스페이스 내려·감기 (길게 가속) · 클립1 집게3 물고기5 압정-2', '방향키로 둘러싸기 · 스페이스 정지 (밖에서는 귀환 정지 예약·취소)', '← → 옮기기 · ↑ 돌리기 · ↓ 빨리 내리기 · 스페이스 바로 꽂기', '스페이스를 누르는 동안 읽기 · 분필이 멈추면 얼른 떼기', '← → 펫 고르기 · ↑ ↓ 구역 선택 · 스페이스 합치기·분리', '방향키 이동 · 스페이스 놓기와 집기 · 제출 전 ↓ 마지막 배치 취소', '↑ ↓ 각도 · ← → 힘 · 스페이스 초기화', '방향키로 조금씩 움직이기 · 스페이스를 누르는 동안 붙이기 (글자는 피하기)', '보여 주는 목도리만 세기 · ↑ ↓ 수 맞추기 · 스페이스로 결정', '↑ ↓ 지우개 고르기 · ← → 방향 · 스페이스를 눌러 힘을 모으고 떼면 튕기기'];
 
 function seconds(which: int): int { return SECONDS[which]; }
 function category(which: int): int { return which === 16 ? 0 : which === 9 ? 3 : div(which, 4); }
@@ -114,7 +114,8 @@ function start(which: int, seed: int, side: int): void {
 function reset(): void {
   tick = 0;
   feedFrom = zeros(2);
-  s = zeros(STATE[game]);
+  // 재계산에 포함되는 입력 예약과 동작 시계. 종목별 기존 배열의 끝에서 시작합니다.
+  s = zeros(STATE[game] + 24);
   s[RNG] = startSeed;
   was = zeros(KEPTBACK);
   for (let i = 0; i < 5; i++) { rnd(2); }
@@ -225,7 +226,24 @@ function step(): void {
   tick += 1;
   if (tick >= duration) { timeUp(); }
 }
+// 제한 시간에 주점수가 같을 때만 경기 중의 기록을 비교한다. 기록까지 같으면 재경기다.
+function tieRecord(p: int): int { return s[STATE[game] + 18 + p]; }
+// 주 기록이 같은 경우에만 비교한다. 중앙에서 벗어난 거리는 한 픽셀 단위로 재고,
+// 책장은 최종 줄 수에 도달한 순서를 0.1초 단위로 비교한다.
+function finesse(p: int): int { return s[STATE[game] + 22 + p]; }
 function timeUp(): void {
+  if ((game === 1 || game === 5 || game === 13) && s[0] === s[1]) {
+    finish(tieRecord(0), tieRecord(1), game === 13);
+    return;
+  }
+  if ((game === 6 || game === 8 || game === 9) && s[0] === s[1]) {
+    if (tieRecord(0) === tieRecord(1) && (game === 6 || game === 9)) {
+      finish(finesse(0), finesse(1), game === 9);
+      return;
+    }
+    finish(tieRecord(0), tieRecord(1), false);
+    return;
+  }
   if (game === 2) { finish(-s[ROPE], s[ROPE], false); } else if (game === 4) { finish(s[DIST], s[DIST + 1], false); } else if (game === 15) { finish(rollRank(0), rollRank(1), false); } else { finish(s[0], s[1], game === 6); }
 }
 /** 0 진행 중, 1 첫째 승, 2 둘째 승, 3 비김. */
@@ -249,34 +267,64 @@ const NOTE: int = 20; // 8장 × [던진 사람 1/2, 칸, 남은 틱, 전체 틱
 const FLIGHT: int = 27; // 가장 빠를 때 건너가는 틱
 const CATCH: int = 8; // 닿기 전 이 틱부터 받아칠 수 있습니다
 
+// 같은 쪽지가 여러 번 돌아오면 비행 시간이 줄어든다. 쪽지가 사라지면 횟수도 초기화한다.
+const RALLY: int = 52;
+const RECOVER: int = 60;
 function dodgeStart(): void { s[DLANE] = 1; s[DLANE + 1] = 1; }
 /** 처음에는 1.3초 걸려 날아가고, 갈수록 빨라져 26초부터는 0.9초입니다. */
 function dodgeFlight(): int { return max(FLIGHT, 40 - div(tick, 60)); }
 function dodgeStep(): void {
+  const lead = s[0] - s[1];
   for (let p = 0; p < 2; p++) {
+    const a = STATE[0] + p;
+    s[a] = max(0, s[a] - 1);
+    s[a + 2] = max(0, s[a + 2] - 1);
+    const oldLane = s[DLANE + p];
+    s[RECOVER + p] = max(0, s[RECOVER + p] - 1);
     s[DCOOL + p] = max(0, s[DCOOL + p] - 1);
     s[DSAFE + p] = max(0, s[DSAFE + p] - 1);
     s[DARM + p] = max(0, s[DARM + p] - 1);
     s[DHIT + p] = max(0, s[DHIT + p] - 1);
-    s[DLANE + p] = clamp(s[DLANE + p] + on(pressed(p, RIGHT)) - on(pressed(p, LEFT)), 0, 2);
+    const way = on(held(p, RIGHT)) - on(held(p, LEFT));
+    s[a + 4] = way === 0 ? 0 : s[a + 4] + 1;
+    // 반대쪽으로 꺾은 뒤 이전 키의 반복 시간이 남아 두 칸 밀리지 않게 한다.
+    if (pressed(p, RIGHT) || pressed(p, LEFT)) { s[a + 4] = abs(way); }
+    const move = pressed(p, RIGHT) || pressed(p, LEFT) || s[a + 4] === 11;
+    if (move) { s[DLANE + p] = clamp(oldLane + way, 0, 2); }
+    if (oldLane !== s[DLANE + p]) { s[a + 2] = 5; s[a + 6] = oldLane; }
+    if (pressed(p, SPACE)) { s[a] = 4; }
   }
   for (let p = 0; p < 2; p++) {
-    if (pressed(p, SPACE)) {
+    const a = STATE[0] + p;
+    if (s[a] > 0) {
+      let closing = false;
       let back = -1;
       let empty = -1;
       for (let i = 0; i < 8; i++) {
         const n = NOTE + i * 4;
-        if (s[n] === 2 - p && s[n + 1] === s[DLANE + p] && s[n + 2] <= CATCH) { back = n; }
+        if (s[a + 2] > 0 && s[n] === 2 - p && s[n + 1] === s[DLANE + p] && s[n + 2] <= CATCH + s[a] - 1) { closing = true; }
+        if (s[RECOVER + p] === 0 && s[n] === 2 - p && s[n + 1] === s[DLANE + p] && s[n + 2] <= CATCH && (back < 0 || s[n + 2] < s[back + 2])) { back = n; }
         if (s[n] === 0) { empty = n; }
       }
       if (back >= 0) {
         // 닿기 직전에 누르면 더 빠르게 되돌아갑니다.
         s[back] = p + 1;
-        s[back + 2] = dodgeFlight() - 10;
+        const perfect = s[back + 2] <= 3;
+        const chain = RALLY + div(back - NOTE, 4);
+        s[chain] = min(5, s[chain] + 1);
+        s[back + 2] = max(16, dodgeFlight() - (perfect ? 13 : 10) - (s[chain] - 1) * 4);
+        s[RECOVER + p] = perfect ? 3 : 7;
+        s[a] = 0;
+        s[a + 8] = tick + 1;
+        // 옆 칸으로 들어가 정확히 받아내면 바로 다음 공격을 준비할 수 있다.
+        const stepCatch = perfect && s[a + 2] > 0;
+        s[DCOOL + p] = max(0, s[DCOOL + p] - (stepCatch ? 12 : 6));
         s[back + 3] = s[back + 2];
         s[DARM + p] = 8;
-      } else if (s[DCOOL + p] === 0 && empty >= 0) {
+      } else if (!closing && s[DCOOL + p] === 0 && empty >= 0) {
         s[empty] = p + 1;
+        s[RALLY + div(empty - NOTE, 4)] = 0;
+        s[a] = 0;
         s[empty + 1] = s[DLANE + p];
         s[empty + 2] = dodgeFlight();
         s[empty + 3] = s[empty + 2];
@@ -288,6 +336,9 @@ function dodgeStep(): void {
   for (let i = 0; i < 8; i++) {
     const n = NOTE + i * 4;
     if (s[n] !== 0) {
+      // 두 점 이상 밀릴 때 마지막 구간에서 쪽지가 펄럭여 반격할 시간이 늘어난다.
+      const sender = s[n] - 1;
+      if ((sender === 0 ? lead : -lead) >= 2 && s[n + 2] <= 6 && tick % 3 === 1) { continue; }
       s[n + 2] -= 1;
       if (s[n + 2] <= 0) {
         const from = s[n] - 1;
@@ -326,6 +377,14 @@ function volleyStart(): void {
   volleyServe(rnd(2));
 }
 function volleyServe(side: int): void {
+  for (let p = 0; p < 2; p++) {
+    s[VSWING + p] = 0;
+    s[VHOLD + p] = 0;
+    s[STATE[1] + 10 + p] = 0;
+    s[STATE[1] + 12 + p] = 0;
+    s[STATE[1] + p] = 0;
+    s[STATE[1] + 2 + p] = 0;
+  }
   s[VSIDE] = side;
   s[VWAIT] = 40;
   s[BX] = side === 0 ? 8000 : 24000;
@@ -334,14 +393,31 @@ function volleyServe(side: int): void {
   s[BDY] = 0;
   s[VRALLY] = 0;
 }
+function volleyRadius(): int {
+  const side = s[VSIDE];
+  return (s[VRALLY] < 5 ? 2600 : 2100) + (s[1 - side] - s[side] >= 2 ? 450 : 0);
+}
 function volleyStep(): void {
   for (let p = 0; p < 2; p++) {
     const low = p === 0 ? 1700 : 18000;
-    s[VX + p] = clamp(s[VX + p] + (on(held(p, RIGHT)) - on(held(p, LEFT))) * 300, low, low + 12300);
+    const a = STATE[1] + p;
+    const way = on(held(p, RIGHT)) - on(held(p, LEFT));
+    // 먼 공을 쫓을 때 가속하고, 공 근처에서는 기존의 짧은 보폭으로 돌아온다.
+    const chase = s[VSIDE] === p && s[VWAIT] === 0 && (s[BX] - s[VX + p]) * way > 3500;
+    const limit = chase ? 380 : 340;
+    s[a] = way === 0 ? 0 : s[a] * way <= 0 ? way * 230 : way * min(limit, abs(s[a]) + 40);
+    // 충전 중 공 아래로 파고들면 보폭을 줄여 반대쪽으로 지나치지 않는다.
+    if (s[VSIDE] === p && held(p, SPACE) && abs(s[BX] - s[VX + p]) < 1300 && s[BDY] > 0) {
+      s[a] = clamp(s[a], -210, 210);
+    }
+    s[VX + p] = clamp(s[VX + p] + s[a], low, low + 12300);
+    s[a + 2] = max(0, s[a + 2] - 1);
     if (held(p, SPACE)) { s[VHOLD + p] = min(30, s[VHOLD + p] + 1); }
     s[VSWING + p] = max(0, s[VSWING + p] - 1);
+    s[a + 10] = max(0, s[a + 10] - 1);
     if (released(p, SPACE)) {
-      s[VSWING + p] = 6;
+      s[VSWING + p] = (s[VRALLY] < 3 ? 8 : 6) + (s[1 - p] - s[p] >= 2 ? 2 : 0);
+      s[a + 4] = way;
       s[VHARD + p] = s[VHOLD + p] >= 8 && !held(p, DOWN) ? 1 : 0; // ↓: 강타인 척하다 떼는 순간 짧은 공으로
       s[VHOLD + p] = 0;
     }
@@ -349,10 +425,26 @@ function volleyStep(): void {
   if (s[VWAIT] > 0) { s[VWAIT] -= 1; return; }
   // 타격을 착지보다 먼저 봅니다. 같은 틱이면 친 것으로 칩니다.
   const side = s[VSIDE];
-  if (s[VSWING + side] > 0 && abs(s[BX] - s[VX + side]) <= 2600 && s[BY] >= 9000) {
-    const hard = s[VHARD + side];
-    const time = max(24, (hard === 1 ? 38 : 50) - s[VRALLY]); // 주고받을수록 빨라집니다
-    const reach = hard === 1 ? 13000 : 3600;
+  // 공 쪽으로 달려드는 낮은 수비는 한 뼘 더 닿지만 강타로 이어지지는 않는다.
+  const gap = s[BX] - s[VX + side];
+  const dive = s[BY] >= 12500 && gap * s[STATE[1] + side] > 0 && abs(gap) > volleyRadius();
+  const saving = s[STATE[1] + 10 + side] > 0;
+  const stretch = dive && s[side] < s[1 - side] ? 970 : dive ? 450 : 0;
+  if (s[VSWING + side] > 0 && abs(gap) <= volleyRadius() + (saving ? 950 : stretch) && s[BY] >= 9000 && (s[BDY] > 0 || saving)) {
+    const hard = dive || saving ? 0 : s[VHARD + side];
+    s[STATE[1] + 10 + side] = 0;
+    // 늦게 맞힌 공은 짧게 뜨고, 중심을 맞힌 강타는 빠르게 꽂힌다.
+    const clean = abs(gap) <= (s[side] < s[1 - side] ? 1450 : 1000) && s[BY] <= 13000;
+    // 동점 판정에는 점수차와 관계없이 같은 중앙 범위만 적용한다.
+    if (abs(gap) <= 1000 && s[BY] <= 13000) { s[STATE[1] + 18 + side] += 1; }
+    // 뒤진 쪽이 강타를 정중앙에 맞히면 상대가 자리를 잡기 전에 깊이 파고든다.
+    const cushion = s[side] < s[1 - side] && clean && hard === 1 ? -5 : clamp(s[side] - s[1 - side], 0, 2) * 2;
+    const time = max(22, (hard === 1 ? (clean ? 36 : 40) : 50) - s[VRALLY] + cushion); // 주고받을수록 빨라집니다
+    const push = s[STATE[1] + side + 4] * (side === 0 ? 1 : -1);
+    const reach = hard === 1 ? (clean ? 13100 : 11300) + push * 950 : (saving ? 2400 : 3600) + push * 1350;
+    s[STATE[1] + side + 2] = 10;
+    s[STATE[1] + 6] = s[BX];
+    s[STATE[1] + 7] = s[BY];
     const goal = side === 0 ? 16000 + reach : 16000 - reach;
     s[BDX] = div(goal - s[BX], time);
     s[BDY] = div(FLOOR - s[BY] - div(FALL * time * (time + 1), 2), time);
@@ -365,8 +457,19 @@ function volleyStep(): void {
   s[BY] += s[BDY];
   if (s[BY] >= FLOOR) {
     const lost = s[VSIDE];
+    // 밀리는 쪽은 랠리당 한 번, 충전 중 가까이 떨어진 공을 짧게 띄워 손을 뗄 수 있다.
+    const save = STATE[1] + 12 + lost;
+    if (s[lost] < s[1 - lost] && s[save] === 0 && held(lost, SPACE) && abs(s[BX] - s[VX + lost]) <= 3900) {
+      s[save] = 1;
+      s[STATE[1] + 10 + lost] = 12;
+      s[BY] = FLOOR - 100;
+      s[BDY] = -96;
+      s[BDX] = div(s[BDX], 5);
+      return;
+    }
     s[1 - lost] += 1;
     s[VLAST] = 2 - lost;
+    s[STATE[1] + 8] = s[BX];
     if (s[1 - lost] >= 5) { finish(s[0], s[1], false); return; }
     volleyServe(lost);
   }
@@ -383,20 +486,33 @@ function magnetStep(): void {
   let force = 0;
   for (let p = 0; p < 2; p++) {
     let f = 0;
+    const a = STATE[2] + p;
+    s[a] = max(0, s[a] - 1);
+    if (released(p, SPACE) && s[COLD + p] === 0 && s[HEAT + p] >= 180) { s[a] = 10; }
     if (s[COLD + p] > 0) {
-      s[COLD + p] -= 1;
+      // 과열 직후 손을 뗀 사람은 짧은 냉각 뒤 다시 당길 수 있다.
+      if (released(p, SPACE) && s[COLD + p] >= 53) { s[COLD + p] = 24; }
+      s[COLD + p] = max(0, s[COLD + p] - 1 - on(!held(p, SPACE) && (tick % 2 === 0 || s[COLD + p] <= 20)));
       s[HEAT + p] = div(s[COLD + p] * 200, 60);
     } else if (held(p, SPACE)) {
       // 뜨거울수록 세지만 3초 넘게 누르면 2초 동안 꺼집니다.
       f = s[HEAT + p] > 120 ? 50 : 30;
+      if (s[HEAT + p] < 24) { f += 6; }
+      if (s[HEAT + p] >= 186) { f -= 10; }
+      // 열을 뺀 뒤 다시 당기는 순간 역방향 관성을 한 번 더 꺾는다.
+      if (s[a] > 0 && s[a] <= 6) {
+        f += 8;
+        if (pressed(p, SPACE) && (p === 0 ? s[PULL] > 0 : s[PULL] < 0)) { f += 18; }
+      }
       s[HEAT + p] += 2;
       if (s[HEAT + p] >= 200) { s[COLD + p] = 60; f = 0; }
     } else {
-      s[HEAT + p] = max(0, s[HEAT + p] - 3);
+      s[HEAT + p] = max(0, s[HEAT + p] - (s[a] > 0 ? 4 : 3));
     }
     force += p === 0 ? -f : f;
   }
-  s[PULL] = div(s[PULL] * 9 + force, 10);
+  const drag = force === 0 ? 7 : force * s[PULL] < 0 ? 6 : 9;
+  s[PULL] = div(s[PULL] * drag + force, 10);
   s[ROPE] += s[PULL];
   if (abs(s[ROPE]) >= LINE) { finish(-s[ROPE], s[ROPE], false); }
 }
@@ -444,25 +560,51 @@ function crownStep(): void {
   s[GUARD] = max(0, s[GUARD] - 1);
   for (let p = 0; p < 2; p++) {
     const wears = s[CROWNED] === p + 1;
+    const a = STATE[3] + p;
+    s[a] = pressed(p, SPACE) ? 5 : max(0, s[a] - 1);
     s[REST + p] = max(0, s[REST + p] - 1);
     if (s[STUN + p] > 0) {
+      // 기절 끝에 미리 누른 돌진은 일어나면서 쓴다.
+      if (s[STUN + p] <= 6 && pressed(p, SPACE)) { s[a] = 7; }
       s[STUN + p] -= 1;
     } else {
       let dx = on(held(p, RIGHT)) - on(held(p, LEFT));
       let dy = on(held(p, DOWN)) - on(held(p, UP));
       let speed = wears ? 235 : 265;
+      if (s[DASH + p] > 0 && s[DASH + p] <= 3 && dx * s[FACEX + p] + dy * s[FACEY + p] < 0) {
+        // 돌진 후반에는 반대 방향을 눌러 추격선을 바꿀 수 있다.
+        s[DASH + p] = 0;
+        s[REST + p] = max(0, s[REST + p] - 5);
+      }
       if (s[DASH + p] > 0) {
         dx = s[FACEX + p];
         dy = s[FACEY + p];
-        speed = wears ? 520 : 580;
+        speed = (wears ? 520 : 580) + (s[DASH + p] - 4) * 42;
         s[DASH + p] -= 1;
       } else {
         if (dx !== 0 || dy !== 0) { s[FACEX + p] = dx; s[FACEY + p] = dy; }
-        if (pressed(p, SPACE) && s[REST + p] === 0) { s[DASH + p] = DASHES; s[REST + p] = AGAIN; }
+        if (s[a] > 0 && s[REST + p] === 0) { s[DASH + p] = DASHES; s[REST + p] = AGAIN; s[a] = 0; }
       }
       if (dx !== 0 && dy !== 0) { speed = div(speed * 7, 10); }
-      if (dx !== 0 && crownFree(s[CX + p] + dx * speed, s[CY + p])) { s[CX + p] += dx * speed; }
-      if (dy !== 0 && crownFree(s[CX + p], s[CY + p] + dy * speed)) { s[CY + p] += dy * speed; }
+      const x = s[CX + p];
+      const y = s[CY + p];
+      let xStep = speed;
+      let yStep = speed;
+      while (xStep > 0 && dx !== 0 && !crownFree(x + dx * xStep, y)) { xStep = div(xStep, 2); }
+      s[CX + p] += dx * xStep;
+      if (xStep === 0 && dy !== 0) { yStep = div(speed * 10, 7); }
+      while (yStep > 0 && dy !== 0 && !crownFree(s[CX + p], y + dy * yStep)) { yStep = div(yStep, 2); }
+      // 가로 모서리에서도 세로 모서리와 마찬가지로 벽을 따라 미끄러진다.
+      if (yStep === 0 && dx !== 0 && dy !== 0 && xStep === speed) {
+        const slideX = x + dx * div(speed * 10, 7);
+        if (crownFree(slideX, y)) { s[CX + p] = slideX; }
+      }
+      s[CY + p] += dy * yStep;
+      if ((dx !== 0 || dy !== 0) && x === s[CX + p] && y === s[CY + p] && s[DASH + p] > 0) {
+        s[DASH + p] = 0;
+        s[REST + p] = min(24, s[REST + p]);
+        s[a + 2] = tick + 1;
+      }
     }
   }
   if (s[CROWNED] === 0) {
@@ -472,6 +614,7 @@ function crownStep(): void {
       // 둘이 동시에 집으면 왕관이 튕겨 나갑니다.
       s[KX] = 16000;
       s[KY] = s[KY] < 11000 ? 16200 : 6000;
+      s[STATE[3] + 4] = tick + 1;
     } else if (a || b) {
       s[CROWNED] = a ? 1 : 2;
       s[GUARD] = 30;
@@ -480,7 +623,9 @@ function crownStep(): void {
     const loser = s[CROWNED] - 1;
     s[CROWNED] = 2 - loser;
     s[GUARD] = 36;
-    s[STUN + loser] = 18;
+    s[STUN + loser] = 15;
+    // 왕관을 잃기 직전 쓴 돌진은 기절이 끝날 때 다시 쓸 수 있다.
+    s[REST + loser] = min(s[REST + loser], 15);
     s[DASH + loser] = 0;
   }
   if (s[CROWNED] !== 0) {
@@ -535,7 +680,7 @@ function raceStart(): void {
 function raceClear(p: int, kind: int): boolean {
   if (kind === 2) { return s[RISE + p] >= 2300; }
   if (kind === 1 || kind === 4 || kind === 6) { return s[SLIDE + p] > 0 && s[RISE + p] < 600; }
-  return s[RISE + p] >= 800;
+  return s[RISE + p] >= 800 || (s[RISING + p] > 0 && s[RISE + p] >= 740);
 }
 function raceLeap(p: int): void {
   s[LEAPS + p] += 1;
@@ -545,26 +690,39 @@ function raceLeap(p: int): void {
 }
 function raceStep(): void {
   for (let p = 0; p < 2; p++) {
+    const a = STATE[4] + p;
+    s[a] = pressed(p, SPACE) ? 6 : max(0, s[a] - 1);
+    s[a + 2] = max(0, s[a + 2] - 1);
+    s[a + 4] = pressed(p, UP) ? 5 : max(0, s[a + 4] - 1);
+    s[a + 8] = pressed(p, DOWN) ? 5 : max(0, s[a + 8] - 1);
+    if (pressed(p, UP)) { s[a + 8] = 0; } else if (pressed(p, DOWN)) { s[a + 4] = 0; }
     s[SLIDE + p] = max(0, s[SLIDE + p] - 1);
     s[EARLY + p] = max(0, s[EARLY + p] - 1);
     s[NICE + p] = max(0, s[NICE + p] - 1);
     if (s[TRIP + p] > 0) {
       s[TRIP + p] -= 1;
     } else {
-      if (pressed(p, UP)) {
+      if (s[a + 4] > 0) {
+        s[a + 4] = 0;
+        s[SLIDE + p] = 0;
         if (s[LEAPS + p] < 2) { raceLeap(p); } else { s[EARLY + p] = 5; }
       }
-      if (pressed(p, DOWN)) {
+      if (s[a + 8] > 0) {
+        s[a + 8] = 0;
+        s[EARLY + p] = 0;
         s[SLIDE + p] = 16;
         if (s[LEAPS + p] > 0) { s[RISING + p] = -900; }
       }
-      if (pressed(p, SPACE) && s[CHARGE + p] >= 100) { s[CHARGE + p] = 0; s[RUSH + p] = SPRINT; }
+      if (s[a] > 0 && s[CHARGE + p] >= 100 && s[RUSH + p] === 0) { s[CHARGE + p] = 0; s[RUSH + p] = SPRINT; s[a] = 0; }
       if (s[LEAPS + p] > 0) {
         s[RISE + p] += s[RISING + p];
         s[RISING + p] -= 48;
         if (s[RISE + p] <= 0) {
           s[RISE + p] = 0;
           s[LEAPS + p] = 0;
+          s[a + 2] = 6;
+          // 공중에서 내려찍은 뒤에도 지상에서 짧게 미끄러질 시간이 남는다.
+          if (s[SLIDE + p] > 0 && held(p, DOWN)) { s[SLIDE + p] = max(s[SLIDE + p], 14); }
           if (s[EARLY + p] > 0) { raceLeap(p); }
         }
       }
@@ -583,8 +741,12 @@ function raceStep(): void {
           s[CHARGE + p] = min(100, s[CHARGE + p] + (close ? 22 : 9));
           if (close) { s[NICE + p] = 14; }
         } else {
-          s[PACE + p] = max(390, s[PACE + p] - 110);
-          s[TRIP + p] = 26;
+          // 같은 실수를 연달아 해도 느린 구간에서 빠져나올 수 있게 다음 질주를 준비한다.
+          const recover = s[PACE + p] < 465;
+          s[PACE + p] = max(390, s[PACE + p] - 85);
+          s[TRIP + p] = tick < 300 || recover ? 14 : 19;
+          s[a + 6] = s[TRIP + p];
+          s[CHARGE + p] = min(100, s[CHARGE + p] + (recover ? 12 : 5));
           s[RISE + p] = 0;
           s[LEAPS + p] = 0;
           s[SLIDE + p] = 0;
@@ -594,9 +756,9 @@ function raceStep(): void {
     }
     s[p] = min(100, div(s[DIST + p], COURSE));
   }
-  const a = s[DIST] >= COURSE * 100;
-  const b = s[DIST + 1] >= COURSE * 100;
-  if (a || b) { finish(on(a), on(b), false); }
+  const first = s[DIST] >= COURSE * 100;
+  const second = s[DIST + 1] >= COURSE * 100;
+  if (first || second) { finish(on(first), on(second), false); }
 }
 
 // ---- 네 방향 조종 (꼬리잡기·땅따먹기) --------------------------------------------------------------------------
@@ -607,7 +769,18 @@ const TURNS: int = 14; // 미리 눌러 둔 방향 둘 (5진수, 0은 없음)
 const DX4: int[] = [0, 1, 0, -1];
 const DY4: int[] = [-1, 0, 1, 0];
 
-function steerAdd(p: int, way: int): void { s[TURNS + p] = s[TURNS + p] === 0 ? way + 1 : s[TURNS + p] % 5 + (way + 1) * 5; }
+function steerAdd(p: int, way: int): void {
+  const queue = s[TURNS + p];
+  const last = queue === 0 ? s[DIR + p] : queue >= 5 ? div(queue, 5) - 1 : queue - 1;
+  if (last === way) { return; }
+  // 두 칸을 예약한 뒤 첫 방향을 다시 누르면 두 번째 꺾기만 취소한다.
+  if (queue >= 5 && queue % 5 === way + 1) { s[TURNS + p] = queue % 5; return; }
+  // 집을 떠나는 순간의 불가능한 유턴이 다음 유효한 방향을 가리지 않게 한다.
+  if (game === 8 && s[TRAIL + p] > 0 && queue === 0 && last < 4 && (last + 2) % 4 === way) { return; }
+  if (game === 5 && last < 4 && (last + 2) % 4 === way) { return; }
+  if (game === 8 && s[TRAIL + p] > 0 && queue > 0 && (last + 2) % 4 === way) { return; }
+  s[TURNS + p] = queue === 0 ? way + 1 : queue % 5 + (way + 1) * 5;
+}
 /** 누른 방향을 줄 세웁니다. 마주 보는 두 키를 함께 누르면 고르지 않은 것입니다. 그래야 두 자리가 똑같이 유리합니다. */
 function steer(p: int): void {
   const dy = on(pressed(p, DOWN)) - on(pressed(p, UP));
@@ -621,7 +794,12 @@ function steerTurn(p: int, back: boolean): void {
   while (look && s[TURNS + p] > 0) {
     const want = s[TURNS + p] % 5 - 1;
     s[TURNS + p] = div(s[TURNS + p], 5);
-    if (want !== s[DIR + p] && (back || s[DIR + p] === 4 || (want + 2) % 4 !== s[DIR + p])) { s[DIR + p] = want; look = false; }
+    if (want !== s[DIR + p] && (back || s[DIR + p] === 4 || (want + 2) % 4 !== s[DIR + p])) {
+      s[STATE[game] + p] = tick + 1;
+      s[STATE[game] + 2 + p] = s[DIR + p];
+      s[DIR + p] = want;
+      look = false;
+    }
   }
 }
 
@@ -639,6 +817,13 @@ const CLOSING: int = 480;
 function chalkStart(): void { chalkRound(); }
 function chalkRound(): void {
   for (let i = 0; i < CW * CH; i++) { s[BOARD + i] = 0; }
+  // 동시 충돌 다음 판에는 대칭인 두 지우개가 중앙 길을 막는다.
+  if (s[CRASH] === 3) {
+    for (let row = 10; row < 22; row++) {
+      s[BOARD + row * CW + 27] = 3;
+      s[BOARD + row * CW + 36] = 3;
+    }
+  }
   const y = 10 + rnd(12);
   s[HX] = 8;
   s[HX + 1] = CW - 9;
@@ -649,14 +834,14 @@ function chalkRound(): void {
   s[TURNS] = 0;
   s[TURNS + 1] = 0;
   s[BOARD + y * CW + s[HX]] = 1;
-  s[BOARD + y * CW + s[HX + 1]] = 2;
+  s[BOARD + s[HY + 1] * CW + s[HX + 1]] = 2;
   s[PAUSE] = 40;
   s[BEAT] = 0;
   s[AGE] = 0;
   s[RING] = 0;
 }
-/** 한 칸 가는 틱: 5초와 12초에 빨라집니다. */
-function chalkPace(): int { return s[AGE] < 150 ? 4 : s[AGE] < 360 ? 3 : 2; }
+/** 시작 후 3초, 9초, 13초에 가속한다. */
+function chalkPace(): int { return s[AGE] < 90 ? 5 : s[AGE] < 270 ? 4 : s[AGE] < 390 ? 3 : 2; }
 /** 가장자리를 한 줄 지웁니다. 그 줄에 있던 머리는 부딪힌 것입니다. */
 function chalkClose(): void {
   const r = s[RING];
@@ -668,10 +853,16 @@ function chalkClose(): void {
   s[RING] = r + 1;
 }
 function chalkStep(): void {
+  if (s[0] !== s[1] && s[PAUSE] === 0) { s[STATE[5] + 18 + (s[0] > s[1] ? 0 : 1)] += 1; }
   for (let p = 0; p < 2; p++) { steer(p); }
   if (s[PAUSE] > 0) {
     s[PAUSE] -= 1;
-    if (s[PAUSE] === 0 && s[CRASH] !== 0) { s[CRASH] = 0; chalkRound(); }
+    if (s[PAUSE] === 0 && s[CRASH] !== 0) {
+      const tied = s[CRASH] === 3;
+      chalkRound();
+      s[CRASH] = 0;
+      s[PAUSE] = tied ? 22 : 30;
+    }
     return;
   }
   s[BEAT] += 1;
@@ -688,6 +879,10 @@ function chalkStep(): void {
     if (s[BEAT] < chalkPace()) { return; }
     s[BEAT] = 0;
     for (let p = 0; p < 2; p++) {
+      // 충돌 연출부터 다음 출발까지 계속 잡고 있던 세로 방향도 첫 칸에서 반영한다.
+      if (s[AGE] === chalkPace() && s[TURNS + p] === 0 && held(p, UP) !== held(p, DOWN)) {
+        steerAdd(p, held(p, UP) ? 0 : 2);
+      }
       steerTurn(p, false);
       s[HX + p] += DX4[s[DIR + p]];
       s[HY + p] += DY4[s[DIR + p]];
@@ -707,7 +902,7 @@ function chalkStep(): void {
     if (crash === 1) { s[1] += 1; }
     if (crash === 2) { s[0] += 1; }
     s[CRASH] = crash;
-    s[PAUSE] = 30;
+    s[PAUSE] = crash === 3 ? 22 : 30;
     if (s[0] >= 3 || s[1] >= 3) { finish(s[0], s[1], false); }
   }
 }
@@ -732,7 +927,7 @@ function pageSet(row: int, col: int, kind: int): void { s[PAGE + row * COLS + co
 function pageStart(): void {
   for (let r = 0; r < ROWS; r++) {
     // 두 사람의 길은 거울처럼 똑같습니다. 갈수록 압정이 늘고 단단한 칸이 줄어듭니다.
-    const tack = min(30, 6 + div(r, 3));
+    const tack = r < 7 ? 0 : min(26, 5 + div(r, 3));
     for (let k = 0; k < 4; k++) {
       const roll = rnd(100);
       pageSet(r, k, roll < tack ? 3 : roll < tack + 24 ? 2 : roll < tack + 44 ? 1 : 0);
@@ -761,28 +956,55 @@ function pageUnder(row: int, x: int): int {
   return x >= 0 && k < COLS && row >= 0 && row < ROWS && s[PAGE + row * COLS + k] !== 0 ? k : -1;
 }
 function pageStep(): void {
-  s[SCROLL] += 54 + div(tick, 13);
+  s[SCROLL] += 50 + div(tick, 13);
   const fold = zeros(2);
   for (let p = 0; p < 2; p++) {
     s[PSAFE + p] = max(0, s[PSAFE + p] - 1);
     const was = s[PROW + p] - 1;
+    const a = STATE[6] + p;
+    s[a] = pressed(p, DOWN) ? 5 : max(0, s[a] - 1);
+    s[a + 2] = max(0, s[a + 2] - 1);
     const slot = was >= 0 ? div(s[PX + p], 4000) : 0;
     const dx = on(held(p, RIGHT)) - on(held(p, LEFT));
-    s[PX + p] = clamp(s[PX + p] + dx * 330, 1000, 31000);
+    // 착지하기 전 한 번만 종이를 펼쳐 감속할 수 있다. 급강하가 우선한다.
+    if (was >= 0) { s[a + 4] = 0; }
+    s[a + 6] = pressed(p, SPACE) ? 4 : max(0, s[a + 6] - 1);
+    if (was < 0 && s[a + 4] === 0 && s[a + 6] > 0) { s[a + 4] = 9; }
+    if (was < 0) { s[a + 6] = 0; }
+    if (held(p, DOWN) && s[a + 4] > 1) {
+      s[a + 4] = 1;
+      // 활공 취소용 누름을 다음 금 간 발판에서 이탈 예약으로 재사용하지 않는다.
+      s[a] = 0;
+    }
+    const glideOpen = s[a + 4] > 1;
+    if (glideOpen) { s[a + 4] -= 1; }
+    // 공중에서 방향을 반대로 바꿀 때 첫 걸음을 줄여 좁은 발판을 넘기지 않는다.
+    const reverse = dx > 0 ? (s[OLD + p] & LEFT) !== 0 : dx < 0 && (s[OLD + p] & RIGHT) !== 0;
+    const speed = glideOpen ? 240 : was < 0 ? (reverse ? 210 : 360) : 330;
+    s[PX + p] = clamp(s[PX + p] + dx * speed, 1000, 31000);
     if (was >= 0) {
       const here = pageUnder(was, s[PX + p]);
       // 파란 책갈피는 단단해서 ↓로 못 빠져나갑니다. 옆으로 걸어 나가야 합니다.
-      if (here < 0) { s[PROW + p] = 0; s[PDY + p] = 0; s[PY + p] += 1; } else if (pressed(p, DOWN) && s[PAGE + was * COLS + here] === 2) { s[PROW + p] = 0; s[PDY + p] = 200; s[PY + p] += 100; }
+      if (here < 0) { s[PROW + p] = 0; s[PDY + p] = 0; s[PY + p] += 1; } else if (s[a] > 0 && s[PAGE + was * COLS + here] === 2) { s[a] = 0; s[PROW + p] = 0; s[PDY + p] = 200; s[PY + p] += 100; }
       const now = s[PROW + p] === 0 ? -1 : div(s[PX + p], 4000);
       if (now !== slot && s[PAGE + was * COLS + slot] === 2) { fold[p] = was * COLS + slot + 1; }
     } else {
-      s[PDY + p] = min(700, s[PDY + p] + 58);
+      // 공중에서 아래를 계속 누르면 다음 발판까지 더 빨리 떨어진다.
+      s[PDY + p] = glideOpen ? min(170, s[PDY + p] + 24) : min(700, s[PDY + p] + (held(p, DOWN) ? 94 : 58));
       const row = div(s[PY + p] + 2999, 3000);
       s[PY + p] += s[PDY + p];
+      // 발판 쪽으로 이동 중일 때 마지막 세 픽셀까지 가장자리를 잡는다. 압정은 건너뛰지 않는다.
+      if (s[PY + p] >= row * 3000 && dx !== 0 && pageUnder(row, s[PX + p]) < 0) {
+        const reach = pageUnder(row, s[PX + p] + dx * 300);
+        if (reach >= 0 && s[PAGE + row * COLS + reach] !== 3) {
+          s[PX + p] = reach * 4000 + (dx > 0 ? 100 : 3900);
+        }
+      }
       if (s[PY + p] >= row * 3000 && pageUnder(row, s[PX + p]) >= 0) {
         s[PY + p] = row * 3000;
         s[PDY + p] = 0;
         s[PROW + p] = row + 1;
+        s[a + 2] = 7;
       }
     }
   }
@@ -795,7 +1017,7 @@ function pageStep(): void {
     const row = s[PROW + p] - 1;
     if (row >= 0) {
       const at = row * COLS + div(s[PX + p], 4000);
-      if (s[PAGE + at] === 2) {
+      if (s[PAGE + at] === 2 && (p === 0 || s[PROW] !== row + 1 || div(s[PX], 4000) !== div(s[PX + p], 4000))) {
         s[CREAK + at] += 1;
         if (s[CREAK + at] >= FOLD) { s[PAGE + at] = 0; }
       }
@@ -809,6 +1031,17 @@ function pageStep(): void {
     const row = s[PROW + p] - 1;
     if (row >= 0 && pageUnder(row, s[PX + p]) < 0) { s[PROW + p] = 0; s[PDY + p] = 0; s[PY + p] += 1; }
     const y = s[PY + p] - s[SCROLL];
+    // 같은 순간에 접힌 발판, 압정, 자동 복귀에는 착지 점수를 주지 않는다.
+    const a = STATE[6] + p;
+    if (s[PROW + p] > 0 && s[a + 2] === 7 && y >= 500 && y <= 16000) {
+      const slotX = s[PX + p];
+      const off = abs(slotX % 4000 - 2000);
+      if (s[PAGE + row * COLS + div(slotX, 4000)] !== 3 && off <= 800) {
+        s[a + 18] += 1;
+        s[a + 20] = tick + 1;
+        s[a + 22] += 9 - div(off, 100);
+      }
+    }
     if (y < 500 || y > 16000) {
       s[p] += 1;
       let back = 0;
@@ -819,6 +1052,9 @@ function pageStep(): void {
       s[PY + p] = back * 3000;
       s[PX + p] = col * 4000 + 2000;
       s[PDY + p] = 0;
+      s[STATE[6] + p] = 0;
+      s[STATE[6] + 4 + p] = 0;
+      s[STATE[6] + 6 + p] = 0;
       s[PSAFE + p] = 36;
       s[POUCH + p] = 2;
     }
@@ -900,23 +1136,37 @@ function fishStep(): void {
     s[GOTAT + p] = max(0, s[GOTAT + p] - 1);
     if (s[FMODE + p] === 0) {
       s[ROD + p] = 1200;
-      s[SWING + p] += s[SDIR + p] * (8 + div(tick, 140));
+      const rim = abs(s[SWING + p] - 220) > 182;
+      // 양 끝에서는 후반에도 방향 전환을 보고 던질 틈이 있다.
+      s[SWING + p] += s[SDIR + p] * ((rim ? 5 : 8) + min(rim ? 4 : 8, div(tick, 180)));
       if (s[SWING + p] <= 0) { s[SWING + p] = 0; s[SDIR + p] = 1; }
       if (s[SWING + p] >= 440) { s[SWING + p] = 440; s[SDIR + p] = -1; }
-      if (pressed(p, SPACE)) { s[FMODE + p] = 1; }
+      if (pressed(p, SPACE) || s[STATE[7] + p] > 0) { s[FMODE + p] = 1; s[STATE[7] + p] = 0; }
     } else if (s[FMODE + p] === 1) {
+      if (pressed(p, SPACE)) {
+        s[FMODE + p] = 2;
+        // 일찍 거둔 빈 바늘은 다음 물건을 바로 겨눌 수 있게 한다.
+        s[ROD + p] = max(1200, s[ROD + p] - 960);
+        continue;
+      }
       s[ROD + p] += 560;
       const x = hookX(p, s[SWING + p], s[ROD + p]);
       const y = hookY(s[SWING + p], s[ROD + p]);
+      let best = 1000001;
       for (let i = 0; i < ITEMS; i++) {
         const o = ITEM + i * IS;
-        if (s[o + 3] === 0 && grab[p] === 0 && near(x - s[o], y - fishY(i, tick), GRAB[s[o + 2]])) { grab[p] = i + 1; }
+        const dx = x - s[o];
+        const dy = y - fishY(i, tick);
+        if (s[o + 3] === 0 && near(dx, dy, GRAB[s[o + 2]]) && dx * dx + dy * dy < best) { grab[p] = i + 1; best = dx * dx + dy * dy; }
       }
       if (x < 600 || x > 31400 || y > 17600) { s[FMODE + p] = 2; }
     } else {
       const load = s[LOAD + p];
       const kind = load > 0 ? s[ITEM + (load - 1) * IS + 2] : 0;
-      s[ROD + p] -= HEAVY[kind];
+      if (pressed(p, SPACE) && s[ROD + p] <= 1200 + HEAVY[kind] * 4) { s[STATE[7] + p] = 1; }
+      // 잡은 물체를 감을 때 길게 누르면 가속한다. 마지막 재발사 예약 구간은 그대로 둔다.
+      const reel = held(p, SPACE) && load > 0 && s[ROD + p] > 1200 + HEAVY[kind] * 5;
+      s[ROD + p] -= HEAVY[kind] + (load === 0 ? (held(p, SPACE) ? 440 : 160) : reel ? div(HEAVY[kind], 3) : 0);
       if (s[ROD + p] <= 1200) {
         s[ROD + p] = 1200;
         s[FMODE + p] = 0;
@@ -954,6 +1204,7 @@ const PATH: int = 832;
 const LW: int = 40;
 const LH: int = 20;
 const LPACE: int = 4;
+const LBRAKE: int = 28; // 1 다음 이동 때 멈춤, 2 귀환 후 멈춤, 3 방향키를 다시 누를 때까지 정지
 
 function landStart(): void {
   s[HX] = 3;
@@ -1014,9 +1265,14 @@ function landOutside(p: int): int[] {
   return seen;
 }
 function landStep(): void {
+  if (s[0] !== s[1]) { s[STATE[8] + 18 + (s[0] > s[1] ? 0 : 1)] += 1; }
   for (let p = 0; p < 2; p++) {
     s[LCUT + p] = max(0, s[LCUT + p] - 1);
     s[LGAINAT + p] = max(0, s[LGAINAT + p] - 1);
+    if (s[LBRAKE + p] === 3 && (pressed(p, LEFT) || pressed(p, RIGHT) || pressed(p, UP) || pressed(p, DOWN))) { s[LBRAKE + p] = 0; }
+    if (pressed(p, SPACE)) {
+      s[LBRAKE + p] = s[TRAIL + p] > 0 ? (s[LBRAKE + p] === 2 ? 0 : 2) : 1;
+    }
     steer(p);
   }
   s[LBEAT] += 1;
@@ -1026,8 +1282,23 @@ function landStep(): void {
   const moved = zeros(2);
   const closing = zeros(2);
   for (let p = 0; p < 2; p++) {
+    // 출발한 땅이 남아 있으면 선이 잘렸을 때 그 지점으로 돌아간다.
+    const anchor = STATE[8] + 12 + p;
+    const origin = s[HY + p] * LW + s[HX + p];
+    if (s[TRAIL + p] === 0 && s[LAND + origin] === p + 1) { s[anchor] = origin + 1; }
     // 선을 그리는 중에 바로 뒤로 돌면 내 선을 밟으므로 받지 않습니다.
     steerTurn(p, s[TRAIL + p] === 0);
+    if (s[DIR + p] === 4 && s[LBRAKE + p] !== 3 && !held(p, SPACE)) {
+      const dx = on(held(p, RIGHT)) - on(held(p, LEFT));
+      const dy = on(held(p, DOWN)) - on(held(p, UP));
+      if (dx !== 0 || dy !== 0) { s[DIR + p] = dy !== 0 ? 1 + dy : 2 - dx; }
+    }
+    if (s[TRAIL + p] === 0 && s[LAND + s[HY + p] * LW + s[HX + p]] === p + 1 && (held(p, SPACE) || s[LBRAKE + p] === 1)) {
+      s[DIR + p] = 4;
+      s[TURNS + p] = 0;
+      s[LBRAKE + p] = held(p, SPACE) ? 0 : 3;
+    }
+    if (s[LBRAKE + p] === 1) { s[LBRAKE + p] = 0; }
     const d = s[DIR + p];
     s[LGO + p] = 0;
     if (d < 4) {
@@ -1060,11 +1331,41 @@ function landStep(): void {
     }
   }
   for (let p = 0; p < 2; p++) {
-    if (closing[p] === 1) { landErase(p); }
-    if ((cut & (p + 1)) !== 0) { landErase(p); s[LCUT + p] = 20; }
+    if (closing[p] === 1) {
+      s[STATE[8] + 14 + p] = 1;
+      s[STATE[8] + 4 + p] = s[HX + p];
+      s[STATE[8] + 6 + p] = s[HY + p];
+      if (s[LBRAKE + p] === 2) {
+        s[DIR + p] = 4;
+        s[TURNS + p] = 0;
+        s[LBRAKE + p] = 3;
+      }
+      landErase(p);
+    }
+    if ((cut & (p + 1)) !== 0) {
+      landErase(p);
+      s[LCUT + p] = 20;
+      s[LBRAKE + p] = 0;
+      s[STATE[8] + 8 + p] = s[HX + p];
+      s[STATE[8] + 10 + p] = s[HY + p];
+      const home = s[STATE[8] + 12 + p] - 1;
+      // 출발점을 빼앗겼으면 이전에 닫은 지점이 여전히 내 땅일 때만 그곳으로 복귀한다.
+      const last = s[STATE[8] + 6 + p] * LW + s[STATE[8] + 4 + p];
+      if (home >= 0 && s[LAND + home] === p + 1) {
+        s[HX + p] = home % LW;
+        s[HY + p] = div(home, LW);
+        s[LGO + p] = 0;
+      } else if (s[STATE[8] + 14 + p] > 0 && s[LAND + last] === p + 1) {
+        s[HX + p] = last % LW;
+        s[HY + p] = div(last, LW);
+        s[LGO + p] = 0;
+      }
+      s[TURNS + p] = 0;
+      s[DIR + p] = 4;
+    }
   }
   for (let p = 0; p < 2; p++) {
-    if (moved[p] === 1 && closing[p] === 0 && s[LAND + cell[p]] !== p + 1 && cell[0] !== cell[1]) { s[PATH + cell[p]] = p + 1; s[TRAIL + p] += 1; }
+    if ((cut & (p + 1)) === 0 && moved[p] === 1 && closing[p] === 0 && s[LAND + cell[p]] !== p + 1 && cell[0] !== cell[1]) { s[PATH + cell[p]] = p + 1; s[TRAIL + p] += 1; }
   }
   if (closed) {
     const before = zeros(2);
@@ -1099,6 +1400,7 @@ const BKFULL: int = 34; // 책장이 넘침
 const BKGOT: int = 36; // 받은 묶음 수
 const BKROSE: int = 38; // 마지막으로 밀려 올라간 틱 + 1
 const BKSENT: int = 40; // 마지막으로 보낸 줄 수와 틱
+const BKEND: int = 44; // 북엔드가 놓인 칸 + 1, 소거 중에만 표시
 const BKQUEUE: int = 48; // 사람마다 8칸: 곧 올라올 줄
 const BKDUE: int = 64;
 const BKBAG: int = 80;
@@ -1111,8 +1413,8 @@ const BOOKS: int[] = [0, 1, 1, 1, 2, 1, 3, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 0, 0, 1
 const BOOKSIZE: int[] = [4, 2, 3, 3, 3, 3, 3];
 const BKPACE: int[] = [25, 19, 14, 10, 7, 4]; // 20초마다 빨라짐
 const GIFT: int[] = [0, 1, 2, 4, 6]; // 한 번에 꽂은 줄 → 상대에게 가는 줄
-const NUDGEX: int[] = [0, -1, 1, 0, -2, 2];
-const NUDGEY: int[] = [0, 0, 0, -1, 0, 0];
+const NUDGEX: int[] = [0, -1, 1, 0, -2, 2, -1, 1, 0];
+const NUDGEY: int[] = [0, 0, 0, -1, 0, 0, -1, -1, -2];
 
 function booksStart(): void {
   for (let i = 0; i < BKBAGS; i++) { s[BKBAG + i] = i % 7; }
@@ -1171,6 +1473,9 @@ function booksNext(p: int): void {
   if (!booksFit(p, 0, s[BKX + p], 0)) { s[BKFULL + p] = 1; } else if (booksFit(p, 0, s[BKX + p], 1)) { s[BKY + p] = 1; }
 }
 function booksStep(): void {
+  // 두 사람 모두 이번 입력 직전 점수로 역전 조건을 본다.
+  s[STATE[9] + 16] = s[1] - s[0];
+  s[STATE[9] + 17] = s[0] - s[1];
   for (let p = 0; p < 2; p++) { booksHand(p); }
   // 같은 틱에 보낸 것은 두 사람을 다 움직인 뒤에 주고받아 순서가 승부에 끼지 않습니다.
   for (let p = 0; p < 2; p++) {
@@ -1187,6 +1492,15 @@ function booksStep(): void {
   if (s[BKFULL] + s[BKFULL + 1] > 0) { finish(s[BKFULL], s[BKFULL + 1], true); }
 }
 function booksHand(p: int): void {
+  const a = STATE[9] + p;
+  // 줄이 사라질 동안 짧게 누른 회전 두 번과 마지막 수평 이동을 다음 묶음에 적용한다.
+  if (s[BKFLASH + p] > 0 && pressed(p, UP)) { s[a] = min(2, s[a] + 1); }
+  if (s[BKFLASH + p] > 0 && (pressed(p, LEFT) || pressed(p, RIGHT))) {
+    s[a + 12] = on(pressed(p, RIGHT)) - on(pressed(p, LEFT));
+  }
+  if (s[BKFLASH + p] > 0 && s[BKFLASH + p] <= 3 && pressed(p, SPACE)) { s[a + 10] = 1; }
+  // 예약 후 새로 방향을 고르면 그 이동은 유지하고 곧장 꽂는 동작만 취소한다.
+  if (s[a + 10] > 0 && !pressed(p, SPACE) && (pressed(p, LEFT) || pressed(p, RIGHT) || pressed(p, UP))) { s[a + 10] = 0; }
   if (pressed(p, RIGHT)) { s[BKWAY + p] = 1; s[BKSLIDE + p] = 0; }
   if (pressed(p, LEFT)) { s[BKWAY + p] = -1; s[BKSLIDE + p] = 0; }
   if (!held(p, s[BKWAY + p] === 1 ? RIGHT : LEFT)) {
@@ -1200,31 +1514,46 @@ function booksHand(p: int): void {
     if (s[BKFLASH + p] === 0) { booksClose(p); booksNext(p); }
     return;
   }
-  if (s[BKWAY + p] !== 0 && (slid === 0 || slid >= 5) && booksFit(p, s[BKTURN + p], s[BKX + p] + s[BKWAY + p], s[BKY + p])) {
+  if (s[a + 12] !== 0 && s[BKWAY + p] === 0) {
+    const to = s[BKX + p] + s[a + 12];
+    if (booksFit(p, s[BKTURN + p], to, s[BKY + p])) { s[BKX + p] = to; }
+  }
+  const buffered = s[a + 12] === s[BKWAY + p];
+  s[a + 12] = 0;
+  if (s[BKWAY + p] !== 0 && (buffered || slid === 0 || (slid >= 5 && (slid >= 10 || slid % 2 === 1))) && booksFit(p, s[BKTURN + p], s[BKX + p] + s[BKWAY + p], s[BKY + p])) {
     s[BKX + p] += s[BKWAY + p];
     booksTouch(p);
   }
-  if (pressed(p, UP)) { booksTurn(p); }
-  if (pressed(p, SPACE)) { s[BKY + p] = booksFloor(p); booksPut(p); return; }
+  const turns = min(2, s[a] + on(pressed(p, UP)));
+  for (let i = 0; i < turns; i++) { booksTurn(p); }
+  s[a] = 0;
+  if (pressed(p, SPACE) || s[a + 10] > 0) {
+    s[a + 10] = 0;
+    s[BKY + p] = booksFloor(p);
+    booksPut(p, true);
+    return;
+  }
   if (booksFit(p, s[BKTURN + p], s[BKX + p], s[BKY + p] + 1)) {
     s[BKFALL + p] += 1;
     if (held(p, DOWN) || s[BKFALL + p] >= BKPACE[min(5, div(tick, 600))]) { s[BKY + p] += 1; s[BKFALL + p] = 0; s[BKLAND + p] = 0; }
   } else {
     s[BKLAND + p] += 1;
-    if (s[BKLAND + p] >= 15) { booksPut(p); }
+    if (s[BKLAND + p] >= bookLock()) { booksPut(p, held(p, DOWN)); }
   }
 }
 /** 바닥에 닿은 뒤에도 움직이면 조금 더 기다려 줍니다(열두 번까지). */
+function bookLock(): int { return tick < 300 ? 19 : 15; }
 function booksTouch(p: int): void {
   if (s[BKLAND + p] > 0 && s[BKMOVES + p] < 12) { s[BKLAND + p] = 0; s[BKMOVES + p] += 1; }
 }
 function booksTurn(p: int): void {
   const turn = (s[BKTURN + p] + 1) % 4;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < NUDGEX.length; i++) {
     const x = s[BKX + p] + NUDGEX[i];
     const y = s[BKY + p] + NUDGEY[i];
     if (booksFit(p, turn, x, y)) {
       s[BKTURN + p] = turn;
+      s[STATE[9] + 8 + p] = tick + 1;
       s[BKX + p] = x;
       s[BKY + p] = y;
       booksTouch(p);
@@ -1232,7 +1561,37 @@ function booksTurn(p: int): void {
     }
   }
 }
-function booksPut(p: int): void {
+// 세 줄 이상 밀리면 이번에 직접 쌓은 줄 한 곳에만 북엔드를 세울 수 있다.
+// 완성 직전인 줄에서 빈칸 하나만 채우며, 한 판에 두 번까지다.
+function booksBookend(p: int): boolean {
+  const used = STATE[9] + 20 + p;
+  if (s[used] >= 2 || s[STATE[9] + 16 + p] < 3) { return false; }
+  const from = BKGRID + p * SHELFH * SHELFW;
+  let target = -1;
+  for (let i = 0; i < 4; i++) {
+    const c = bookCell(s[BKKIND + p], s[BKTURN + p], i);
+    const y = s[BKY + p] + div(c, 4);
+    if (y < 0) { continue; }
+    let gap = -1;
+    for (let x = 0; x < SHELFW; x++) {
+      const cell = from + y * SHELFW + x;
+      if (s[cell] === 0) {
+        if (gap >= 0) { gap = -1; break; }
+        gap = cell;
+      }
+    }
+    target = max(target, gap);
+  }
+  if (target < 0) { return false; }
+  s[BKEND + p] = target - from + 1;
+  s[target] = s[BKKIND + p] + 1;
+  s[used] += 1;
+  return true;
+}
+function booksPut(p: int, manual: boolean): void {
+  s[STATE[9] + p + 2] = tick + 1;
+  s[STATE[9] + p + 4] = s[BKX + p];
+  s[STATE[9] + p + 6] = s[BKY + p];
   for (let i = 0; i < 4; i++) {
     const c = bookCell(s[BKKIND + p], s[BKTURN + p], i);
     const y = s[BKY + p] + div(c, 4);
@@ -1240,23 +1599,59 @@ function booksPut(p: int): void {
   }
   let rows = 0;
   for (let y = 0; y < SHELFH; y++) { rows += on(booksRowFull(p, y)); }
+  s[BKEND + p] = 0;
+  const assisted = rows === 0 && manual && booksBookend(p);
+  if (assisted) { rows = 1; }
   if (rows === 0) {
     s[BKCOMBO + p] = 0;
     booksRise(p);
+    if (manual) { booksRescue(p); }
     booksNext(p);
     return;
   }
   s[p] += rows;
+  s[STATE[9] + 22 + p] = div(tick, 3);
   s[BKCOMBO + p] += 1;
+  s[STATE[9] + 18 + p] = max(tieRecord(p), s[BKCOMBO + p]);
   s[BKFLASH + p] = 8;
   // 내게 올라오던 줄부터 막고, 남은 만큼 보냅니다.
-  let give = GIFT[rows] + on(s[BKCOMBO + p] > 1);
+  // 북엔드로 완성한 줄은 최대 세 줄을 막기만 하고 남은 힘으로 공격하지 않는다.
+  let give = assisted ? 3 : GIFT[rows] + on(s[BKCOMBO + p] > 1);
   for (let i = 0; i < 8; i++) {
     const cut = min(give, s[BKQUEUE + p * 8 + i]);
     s[BKQUEUE + p * 8 + i] -= cut;
     give -= cut;
   }
-  s[BKGIVE + p] = give;
+  s[BKGIVE + p] = assisted ? 0 : give;
+}
+// 한 판에 한 번, 꼭대기 여섯 줄에 닿으면 넘어지기 전에 책을 추슬러 빈틈을 메운다.
+// 맨 아래 방해 줄은 최대 네 줄(6줄 이상 열세면 여섯 줄)만 걷어내고, 정돈으로 채워진 줄은 득점이나 공격으로 바꾸지 않는다.
+function booksRescue(p: int): void {
+  const saved = STATE[9] + 14 + p;
+  if (s[saved] !== 0 || s[BKNEXT + p] < 5 || s[STATE[9] + 16 + p] < 3) { return; }
+  const from = BKGRID + p * SHELFH * SHELFW;
+  let high = false;
+  for (let i = 0; i < SHELFW * 6; i++) {
+    if (s[from + i] > 0) { high = true; }
+  }
+  if (!high) { return; }
+  let floorRow = SHELFH;
+  while (floorRow > 0 && (s[from + (floorRow - 1) * SHELFW] === 8 || s[from + (floorRow - 1) * SHELFW + 1] === 8)) { floorRow -= 1; }
+  const drop = min(s[STATE[9] + 16 + p] >= 6 ? 6 : 4, SHELFH - floorRow);
+  for (let x = 0; x < SHELFW; x++) {
+    let dest = SHELFH - 1;
+    let y = dest - drop;
+    while (y >= 0) {
+      const c = s[from + y * SHELFW + x];
+      if (y >= floorRow || c > 0) { s[from + dest * SHELFW + x] = c; dest -= 1; }
+      y -= 1;
+    }
+    while (dest >= 0) { s[from + dest * SHELFW + x] = 0; dest -= 1; }
+  }
+  booksClose(p);
+  // 이미 받은 방해만 돌려보낸다. 양쪽 모두 한 번뿐이며 다음 묶음을 직접 놓아야 한다.
+  s[BKGIVE + p] = drop;
+  s[saved] = tick + 1;
 }
 function booksClose(p: int): void {
   const from = BKGRID + p * SHELFH * SHELFW;
@@ -1267,11 +1662,15 @@ function booksClose(p: int): void {
     }
   }
 }
-/** 기다리던 줄이 아래에서 올라옵니다. 한 묶음은 같은 자리가 비어 있습니다. 한 번에 네 줄까지. */
+/** 기다리던 줄이 아래에서 올라옵니다. 한 묶음 안에서는 나눠 올라와도 같은 자리가 비어 있습니다. */
 function booksRise(p: int): void {
   const from = BKGRID + p * SHELFH * SHELFW;
   const cells = SHELFH * SHELFW;
-  let left = 4;
+  // 한꺼번에 천장까지 밀리지 않게 초반 2줄, 이후 3줄까지만 받는다. 남은 줄은 취소 가능하다.
+  const rescue = s[STATE[9] + 14 + p];
+  // 재정돈 직후 8초는 이미 쌓인 방해 줄을 취소할 수 있도록 대기시킨다.
+  if (rescue > 0 && tick + 1 - rescue < 240) { return; }
+  let left = s[STATE[9] + 16 + p] >= 3 ? 1 : tick < 600 ? 2 : 3;
   for (let q = p * 8; q < p * 8 + 8; q++) {
     while (left > 0 && s[BKQUEUE + q] > 0 && s[BKDUE + q] <= tick) {
       for (let i = 0; i < cells; i++) { s[from + i] = i < cells - SHELFW ? s[from + i + SHELFW] : i % SHELFW === s[BKHOLE + s[BKGOT + p] % 64] ? 0 : 8; }
@@ -1299,29 +1698,64 @@ function comicTeacher(): void {
   s[TLEFT] -= 1;
   if (s[TLEFT] > 0) { return; }
   if (s[TMODE] === 0) {
-    // 진짜와 속임수의 시작은 똑같습니다. 멈추는 시간은 0.9초쯤에서 갈수록 짧아져 끝에는 0.2~0.5초입니다.
+    // 진짜와 속임수의 시작은 똑같습니다. 멈추는 시간은 0.9초쯤에서 갈수록 짧아져 끝에도 최소 14틱을 보장합니다.
     s[TMODE] = 1;
-    s[TFAKE] = on(tick > 200 && rnd(100) < 32);
-    s[TLEFT] = max(6, 27 - div(tick, 75)) + rnd(10);
+    s[TFAKE] = on(tick >= 300 && s[STATE[10]] === 0 && rnd(100) < 35);
+    s[STATE[10]] = s[TFAKE];
+    s[TLEFT] = max(14, 27 - div(tick, 95)) + rnd(10);
   } else if (s[TMODE] === 1 && s[TFAKE] === 0) {
     s[TMODE] = 2;
-    s[TLEFT] = 24 + rnd(34);
+    s[TLEFT] = 22 + rnd(26);
   } else {
     s[TMODE] = 0;
     // 가끔 돌아서자마자 다시 봅니다.
-    s[TLEFT] = tick > 300 && rnd(100) < 30 ? 12 + rnd(10) : 45 + rnd(75);
+    s[TLEFT] = tick > 300 && rnd(100) < 30 ? 18 + rnd(10) : 45 + rnd(75);
   }
 }
 function comicStep(): void {
+  const before = s[TMODE];
+  const lead = s[0] - s[1];
   comicTeacher();
   for (let p = 0; p < 2; p++) {
     s[CAUGHT + p] = max(0, s[CAUGHT + p] - 1);
+    // 가짜 멈춤을 보고 책을 덮은 뒤 곧바로 펼치면 이전 속도의 일부를 되찾는다.
+    const saved = STATE[10] + 3 + p;
+    // 칠판을 보는 중 짧게 키를 놓아도 읽던 속도를 보존한다. 책을 덮은 동안은 무득점.
+    const mark = STATE[10] + 10 + p;
+    s[mark] = max(0, s[mark] - 1);
+    if (s[TMODE] !== 0) { s[mark] = 0; }
+    // 두 쪽 이상 뒤졌다면 선생님이 칠판으로 돌아간 직후 다시 펴서 빠르게 읽을 수 있다.
+    const restart = STATE[10] + 14 + p;
+    s[restart] = max(0, s[restart] - 1);
+    if (before === 2 && s[TMODE] === 0 && (p === 0 ? -lead : lead) >= 2 * PAGES) { s[restart] = 18; }
+    if (s[restart] > 0 && pressed(p, SPACE) && s[CAUGHT + p] === 0) {
+      s[RUN + p] = 72;
+      s[restart] = 0;
+    }
+    if (s[TMODE] === 0 && released(p, SPACE) && s[RUN + p] > 0 && (p === 0 ? -lead : lead) >= 2 * PAGES) {
+      s[mark] = 12;
+      s[mark + 2] = s[RUN + p];
+    }
+    if (s[mark] > 0 && pressed(p, SPACE)) { s[RUN + p] = min(72, s[mark + 2]); s[mark] = 0; }
+    if (s[TMODE] === 1 && released(p, SPACE)) { s[saved] = min(72, s[RUN + p]); }
+    if (before === 1 && s[TMODE] === 0) { s[saved + 2] = 12; }
+    if (s[TMODE] === 2) { s[saved] = 0; s[saved + 2] = 0; }
+    if (s[saved + 2] > 0) {
+      s[saved + 2] -= 1;
+      if (pressed(p, SPACE)) { s[RUN + p] = max(s[RUN + p], div(s[saved], 2)); s[saved + 2] = 0; }
+      if (s[saved + 2] === 0) { s[saved] = 0; }
+    }
+    // 선생님이 고개를 돌리는 첫 네 틱 동안은 손을 뗄 수 있다. 그동안 읽은 쪽은 늘지 않는다.
+    if (before === 1 && s[TMODE] === 2 && s[RUN + p] > 0 && held(p, SPACE)) { s[saved + 4] = 4; }
+    if (!held(p, SPACE) || s[TMODE] !== 2) { s[saved + 4] = 0; }
+    if (s[saved + 4] > 0) { s[saved + 4] -= 1; s[RUN + p] = 0; continue; }
     if (held(p, SPACE) && s[CAUGHT + p] === 0) {
       if (s[TMODE] === 2) {
-        s[p] = max(0, s[p] - LOST);
+        s[p] = max(0, s[p] - ((p === 0 ? -lead : lead) > LOST ? div(LOST, 2) : LOST));
         s[CAUGHT + p] = 50;
         s[RUN + p] = 0;
       } else {
+        if (s[RUN + p] === 0) { s[STATE[10] + 1 + p] = tick + 1; }
         s[p] += comicSpeed(p);
         s[RUN + p] += 1;
       }
@@ -1348,10 +1782,15 @@ function cleanDust(turn: int): void {
   // 비긴 곳의 먼지는 세 곳에 고루 날려 다음 차례에 얹힙니다.
   let left = 0;
   for (let i = 0; i < 3; i++) { left += s[TOOK + i] === 3 ? s[DUST + i] : 0; }
-  const least = 3 + rnd(3) + div(turn, 2) + div(left + 2, 3);
+  const least = 4 + rnd(3) + div(turn, 2) + div(left, 3);
   const first = rnd(3);
   const way = rnd(2) + 1;
-  for (let i = 0; i < 3; i++) { s[DUST + (first + i * way) % 3] = least + div(i * 3, 2); }
+  const middle = 1 + rnd(2);
+  const extra = turn < 2 ? 1 : 1 + rnd(2);
+  for (let i = 0; i < 3; i++) {
+    const offset = i === 0 ? 0 : i === 1 ? middle : middle + extra;
+    s[DUST + (first + i * way) % 3] = least + offset + on(i >= 3 - left % 3);
+  }
 }
 function cleanStart(): void { cleanDust(0); }
 function cleanStep(): void {
@@ -1387,17 +1826,17 @@ const HANDED: int = 18; // 제출한 틱 + 1, 아직이면 0
 const DUE: int = 20; // 답을 여는 틱
 const THINGS: int = 8;
 const SPOTS: int = 12;
-const VIEW: int = 240;
+const VIEW: int = 270;
 const PLACE: int = 1200;
-const SHOWN: int = 110;
+const SHOWN: int = 85;
 
 function memoryStart(): void {
-  const used = zeros(SPOTS);
+  const pool = zeros(SPOTS);
+  for (let i = 0; i < SPOTS; i++) { pool[i] = i; }
   for (let i = 0; i < THINGS; i++) {
-    let k = rnd(SPOTS);
-    while (used[k] !== 0) { k = (k + 1) % SPOTS; }
-    used[k] = 1;
-    s[SPOT + i] = k;
+    const k = rnd(SPOTS - i);
+    s[SPOT + i] = pool[k];
+    pool[k] = pool[SPOTS - i - 1];
   }
   s[DUE] = VIEW + PLACE;
 }
@@ -1445,8 +1884,8 @@ const THROW: int = 270;
 const JUDGE: int = 382;
 const FLIGHTS: int = 408;
 const THROWS: int = 5;
-const BULL: int = 500; // 이 안이면 명중
-const SWAY: int[] = [0, 12, 22, 30, 36];
+const BULL: int = 700; // 이 안이면 명중
+const SWAY: int[] = [0, 8, 16, 26, 36];
 
 function planeStart(): void {
   for (let i = 0; i < THROWS; i++) {
@@ -1460,7 +1899,7 @@ function planeTarget(at: int): int {
   const turn = min(THROWS - 1, div(at, FLIGHTS));
   const phase = at % FLIGHTS % 120;
   const swing = phase < 60 ? phase - 30 : 90 - phase;
-  return s[AIM + turn] * 100 + div(swing * SWAY[turn] * 100, 30);
+  return s[AIM + turn] * 100 + div(swing * (2700 - swing * swing) * SWAY[turn], 540);
 }
 function planeRight(aim: int): int { return div(div(aim, 128) * 7 * lean(COS, 220 + div(aim % 128 * 10, 3)), 1000); }
 function planeUp(aim: int): int { return div(div(aim, 128) * -7 * lean(SIN, 220 + div(aim % 128 * 10, 3)), 1000); }
@@ -1486,6 +1925,8 @@ function planeStep(): void {
       s[AX + p] += s[ADX + p];
       s[AY + p] += s[ADY + p];
       if (s[AY + p] >= SILL) {
+        s[STATE[13] + p] = tick + 1;
+        s[STATE[13] + 2 + p] = planeTarget(tick);
         s[AY + p] = SILL;
         s[FLY + p] = 2;
         s[OFF + p] = abs(s[AX + p] - planeTarget(tick));
@@ -1494,6 +1935,7 @@ function planeStep(): void {
   }
   if (at === JUDGE) {
     // 가까운 쪽이 1점, 한가운데에 꽂으면 누구든 1점 더.
+    for (let p = 0; p < 2; p++) { s[STATE[13] + 18 + p] += div(s[OFF + p] + 50, 100); }
     if (s[OFF] < s[OFF + 1]) { s[0] += 1; }
     if (s[OFF + 1] < s[OFF]) { s[1] += 1; }
     for (let p = 0; p < 2; p++) { s[p] += on(s[OFF + p] <= BULL); }
@@ -1585,21 +2027,50 @@ function posterStep(): void {
   for (let p = 0; p < 2; p++) {
     const stick = held(p, SPACE) && s[TAPE + p] > 0;
     // 붙일 때는 천천히, 들고 옮길 때는 빨리. 방향을 바꾸면 조금 미끄러집니다.
+    const starting = stick && s[STUCK + p] === 999;
     let speed = stick ? 72 : 170;
+    if (starting) {
+      s[TVX + p] = div(s[TVX + p], 3);
+      s[TVY + p] = div(s[TVY + p], 3);
+    }
     const dx = on(held(p, RIGHT)) - on(held(p, LEFT));
     const dy = on(held(p, DOWN)) - on(held(p, UP));
     if (dx !== 0 && dy !== 0) { speed = div(speed * 7, 10); }
-    s[TVX + p] += div((dx * speed - s[TVX + p]) * 3, 10);
-    s[TVY + p] += div((dy * speed - s[TVY + p]) * 3, 10);
+    const beforeX = s[TX + p];
+    const beforeY = s[TY + p];
+    // 정밀 작업 중 두 축을 모두 놓으면 그 자리에서 멈춰 잉크 위로 밀리지 않는다.
+    const brake = stick ? (dx === 0 && dy === 0 ? 10 : 5) : 3;
+    // 테이프를 붙이면서 모서리를 돌 때 놓은 축의 관성만 줄인다.
+    // 방금 붙인 선을 따라 반대로 돌아올 때 관성 때문에 글자를 덮지 않도록 제동한다.
+    if (stick && dx * s[TVX + p] < 0) { s[TVX + p] = 0; }
+    if (stick && dy * s[TVY + p] < 0) { s[TVY + p] = 0; }
+    if (stick && dx === 0) { s[TVX + p] = div(s[TVX + p], 2); }
+    if (stick && dy === 0) { s[TVY + p] = div(s[TVY + p], 2); }
+    s[TVX + p] += div((dx * speed - s[TVX + p]) * (dx * s[TVX + p] < 0 ? 6 : brake), 10);
+    s[TVY + p] += div((dy * speed - s[TVY + p]) * (dy * s[TVY + p] < 0 ? 6 : brake), 10);
     if (dx === 0 && abs(s[TVX + p]) < 4) { s[TVX + p] = 0; }
     if (dy === 0 && abs(s[TVY + p]) < 4) { s[TVY + p] = 0; }
     s[TX + p] = clamp(s[TX + p] + s[TVX + p], 300, 19700);
     s[TY + p] = clamp(s[TY + p] + s[TVY + p], 300, 13700);
+    if (s[TX + p] === beforeX) { s[TVX + p] = 0; }
+    if (s[TY + p] === beforeY) { s[TVY + p] = 0; }
     if (stick) {
-      const gone = isqrt(s[TVX + p] * s[TVX + p] + s[TVY + p] * s[TVY + p]);
-      s[TAPE + p] = max(0, s[TAPE + p] - gone);
+      const mx = s[TX + p] - beforeX;
+      const my = s[TY + p] - beforeY;
+      const gone = isqrt(mx * mx + my * my);
+      s[TAPE + p] = max(0, s[TAPE + p] - max(gone, s[STUCK + p] === 999 ? 120 : 0));
       s[STUCK + p] += gone;
-      if (s[STUCK + p] >= 150) { posterStick(p); }
+      if (s[STUCK + p] >= 150) {
+        const old = s[MENDED + p];
+        posterStick(p);
+        if (old < s[MENDED + p]) {
+          // 새로 덮은 길이에만 테이프를 되돌려 주고 덧붙이기는 그대로 소모한다.
+          s[TAPE + p] = min(TAPES, s[TAPE + p] + (s[MENDED + p] - old) * 30);
+          s[STATE[14] + p] = tick + 1;
+          s[STATE[14] + 2 + p] = s[TX + p];
+          s[STATE[14] + 4 + p] = s[TY + p];
+        }
+      }
     } else {
       s[STUCK + p] = 999;
     }
@@ -1629,15 +2100,30 @@ function rollStart(): void {
   }
   rollGather(0);
 }
-/** 이번 차례의 펫들을 흩어 놓습니다. 앞의 몇 마리가 찾을 목도리를 했습니다. */
+/** 이번 차례의 펫들을 흩어 놓습니다. 배치 후 목도리를 섞어 펫 종류와 정답을 분리합니다. */
 function rollGather(turn: int): void {
   for (let i = 0; i < rollCrowd(turn); i++) {
     const o = CROWD + i * 5;
-    s[o] = 2200 + rnd(277) * 100;
-    s[o + 1] = 9100 + rnd(82) * 100;
+    for (let trial = 0; trial < 24; trial++) {
+      s[o] = 2200 + rnd(277) * 100;
+      s[o + 1] = 9100 + rnd(82) * 100;
+      let free = true;
+      for (let j = 0; j < i; j++) {
+        if (near(s[o] - s[CROWD + j * 5], s[o + 1] - s[CROWD + j * 5 + 1], 2000)) { free = false; }
+      }
+      if (free) { break; }
+    }
     s[o + 2] = (rnd(2) === 0 ? 1 : -1) * (50 + turn * 22 + rnd(50));
     s[o + 3] = (rnd(2) === 0 ? 1 : -1) * (15 + turn * 6 + rnd(35));
     s[o + 4] = i < s[RIGHTS + turn] ? s[CLASS + turn] : (s[CLASS + turn] + 1 + rnd(2)) % 3;
+  }
+  for (let j = 1; j < rollCrowd(turn); j++) {
+    const i = rollCrowd(turn) - j;
+    const a = CROWD + i * 5 + 4;
+    const b = CROWD + rnd(i + 1) * 5 + 4;
+    const tmp = s[a];
+    s[a] = s[b];
+    s[b] = tmp;
   }
 }
 function rollStep(): void {
@@ -1650,8 +2136,23 @@ function rollStep(): void {
       const o = CROWD + i * 5;
       // 가끔 마음을 바꿔 되돌아갑니다.
       if ((tick + i * 7) % 60 === 0 && rnd(3) === 0) { s[o + 2] = -s[o + 2]; }
-      s[o] += s[o + 2];
-      s[o + 1] += s[o + 3];
+      for (let j = 0; j < i; j++) {
+        const other = CROWD + j * 5;
+        if (abs(s[o] - s[other]) < 1600 && abs(s[o + 1] - s[other + 1]) < 900) {
+          const offset = s[o + 1] < s[other + 1] ? -48 : 48;
+          // 가장자리에 나란히 몰릴 때는 가로로도 비켜 목도리를 가리지 않는다.
+          if (abs(s[o] - s[other]) < 1100) {
+            const gap = s[o] < s[other] ? -55 : 55;
+            s[o] = clamp(s[o] + gap, 2000, 30000);
+            s[other] = clamp(s[other] - gap, 2000, 30000);
+          }
+          s[o + 1] = clamp(s[o + 1] + offset, 9000, 17400);
+          s[other + 1] = clamp(s[other + 1] - offset, 9000, 17400);
+        }
+      }
+      const pace = at < 45 ? 6 : at >= CALL - 60 ? 5 : turn >= 2 ? 9 : 10;
+      s[o] += div(s[o + 2] * pace, 10);
+      s[o + 1] += div(s[o + 3] * pace, 10);
       if (s[o] < 2000) { s[o + 2] = abs(s[o + 2]); }
       if (s[o] > 30000) { s[o + 2] = -abs(s[o + 2]); }
       if (s[o + 1] < 9000) { s[o + 3] = abs(s[o + 3]); }
@@ -1699,6 +2200,10 @@ const SNAP: int = 6; // 힘 1마다 더하는 빠르기
 const MUGX: int[] = [160, 0, 160, 160, 56, 264, 0, 0]; // 책상 넷 × 컵 둘
 const MUGY: int[] = [104, 0, 58, 150, 104, 104, 0, 0];
 
+// 연속 무득점 때 오래 갇힌 지우개도 강하게 밀 수 있다. 약한 샷에는 작은 보정만 준다.
+const DUELPOWER: int = 52;
+const DRY: int = 53;
+const BEFORE: int = 54;
 function rubberStart(): void {
   s[ETURN] = rnd(2);
   s[ECLOCK] = FLICK;
@@ -1706,13 +2211,14 @@ function rubberStart(): void {
   s[EPICK + 1] = 1;
   s[EAIM + 1] = 180;
   s[ELAY] = rnd(4);
+  const stagger = rnd(2) === 0 ? -1800 : 1800;
   // 두 사람의 지우개를 번갈아 둥글게 섞어 놓습니다. 편을 갈라 놓으면 먼저 튕긴 쪽이 되받아칠 자리를 내주어 불리합니다.
   for (let i = 0; i < RUBS; i++) {
-    const x = (i === 1 ? 9000 : 19500) + rnd(13) * 100 - 600;
+    const x = (i === 1 ? 9000 : 20000) + rnd(13) * 100 - 600;
     const y = 6600 + i * 3800 + rnd(13) * 100 - 600;
     for (let p = 0; p < 2; p++) {
       s[EX + p * RUBS + i] = p === 0 ? x : W * 100 - x;
-      s[EY + p * RUBS + i] = y;
+      s[EY + p * RUBS + i] = y + (p === 0 ? -stagger : stagger);
     }
   }
 }
@@ -1736,9 +2242,13 @@ function rubberStep(): void {
   const now = s[ETURN];
   s[ECLOCK] -= 1;
   if (s[ECHARGE] > 0) {
+    // 힘을 모으는 중 위/아래를 새로 누르면 발사만 취소한다. 차례 시간은 계속 흐른다.
+    if (held(now, SPACE) && s[ECLOCK] > 0 && (pressed(now, UP) || pressed(now, DOWN))) { s[ECHARGE] = 0; return; }
     if (held(now, SPACE) && s[ECLOCK] > 0) { s[ECHARGE] += 1; } else {
       const k = now * RUBS + s[EPICK + now];
-      const v = 250 + gauge(s[ECHARGE]) * SNAP;
+      const power = gauge(s[ECHARGE]);
+      s[BEFORE] = s[0] + s[1];
+      const v = 250 + power * SNAP + div(power * s[DUELPOWER], 100);
       s[EDX + k] = div(v * sideways(s[EAIM + now]), 1000);
       s[EDY + k] = div(v * downward(s[EAIM + now]), 1000);
       s[ECHARGE] = 0;
@@ -1746,7 +2256,7 @@ function rubberStep(): void {
     }
   } else if (pressed(now, SPACE)) { s[ECHARGE] = 1; } else if (s[ECLOCK] <= 0) { rubberNext(); }
 }
-/** 고르고 겨누기는 상대 차례에도 됩니다. 힘을 모으는 동안에는 그대로 멈춥니다. */
+/** 고르고 겨누기는 상대 차례에도 됩니다. 힘을 모으는 동안에는 한 번씩만 돌아갑니다. */
 function rubberAim(p: int): void {
   const mine = p * RUBS;
   if (s[EOUT + mine + s[EPICK + p]] > 0) {
@@ -1754,13 +2264,22 @@ function rubberAim(p: int): void {
       if (s[EOUT + mine + s[EPICK + p]] > 0) { s[EPICK + p] = i; }
     }
   }
-  if (s[ETURN] === p && s[ECHARGE] > 0) { return; }
-  if (pressed(p, UP)) { rubberPick(p, -1); }
-  if (pressed(p, DOWN)) { rubberPick(p, 1); }
+  if (s[ETURN] === p && s[ECHARGE] > 0) {
+    // 충전 중에는 새로 누른 횟수만큼 1도씩 미세 조준한다.
+    const fine = on(pressed(p, RIGHT)) - on(pressed(p, LEFT));
+    if (held(p, SPACE)) { s[EAIM + p] = (s[EAIM + p] + fine + 360) % 360; }
+    return;
+  }
+  if (pressed(p, UP) !== pressed(p, DOWN)) {
+    rubberPick(p, pressed(p, UP) ? -1 : 1);
+    s[EHOLD + p] = 0;
+  }
   const way = on(held(p, RIGHT)) - on(held(p, LEFT));
   s[EHOLD + p] = way === 0 ? 0 : s[EHOLD + p] + 1;
+  if (way !== s[STATE[16] + 8 + p] && way !== 0) { s[EHOLD + p] = 1; }
+  s[STATE[16] + 8 + p] = way;
   const h = s[EHOLD + p];
-  s[EAIM + p] = (s[EAIM + p] + way * (h === 1 ? 1 : h < 8 ? 0 : h < 18 ? 2 : 4) + 360) % 360;
+  s[EAIM + p] = (s[EAIM + p] + way * (h === 1 ? 1 : h < 6 ? 0 : h < 12 ? 1 : h < 20 ? 2 : 4) + 360) % 360;
 }
 /** 화면에서 바로 위(-1)나 아래(1)에 있는 내 지우개. 끝이면 반대쪽 끝으로 갑니다. */
 function rubberPick(p: int, way: int): void {
@@ -1769,8 +2288,8 @@ function rubberPick(p: int, way: int): void {
   let best = s[EPICK + p];
   let far = 99999;
   for (let i = 0; i < RUBS; i++) {
-    let gap = (s[mine + i] - now) * way;
-    if (gap <= 0) { gap += 40000; }
+    let gap = ((s[mine + i] - now) * 4 + i - s[EPICK + p]) * way;
+    if (gap <= 0) { gap += 80000; }
     if (s[EOUT + p * RUBS + i] === 0 && i !== s[EPICK + p] && gap < far) { best = i; far = gap; }
   }
   s[EPICK + p] = best;
@@ -1802,6 +2321,8 @@ function rubberSlide(): void {
   let moving = false;
   for (let k = 0; k < RUBS * 2; k++) {
     const v = isqrt(s[EDX + k] * s[EDX + k] + s[EDY + k] * s[EDY + k]);
+    const spin = STATE[16] + 10 + k;
+    s[spin] = (s[spin] + 360 + div(v, 54) * (s[EDX + k] >= 0 ? 1 : -1)) % 360;
     if (v <= GRIP) { s[EDX + k] = 0; s[EDY + k] = 0; } else {
       s[EDX + k] -= div(s[EDX + k] * GRIP, v);
       s[EDY + k] -= div(s[EDY + k] * GRIP, v);
@@ -1813,7 +2334,11 @@ function rubberSlide(): void {
       moving = true;
     }
   }
-  if (s[0] === RUBS || s[1] === RUBS) { finish(s[0], s[1], false); } else if (!moving) { rubberNext(); }
+  if (s[0] === RUBS || s[1] === RUBS) { finish(s[0], s[1], false); } else if (!moving) {
+    s[DRY] = s[0] + s[1] === s[BEFORE] ? s[DRY] + 1 : 0;
+    s[DUELPOWER] = s[0] === 2 && s[1] === 2 ? min(280, (s[DRY] + 1) * 28) : min(80, max(0, s[DRY] - 4) * 14);
+    rubberNext();
+  }
 }
 /** 두 지우개가 부딪히면 마주 보는 방향의 빠르기를 거의 다 주고받습니다. */
 function rubberBump(a: int, b: int): void {
@@ -1831,6 +2356,8 @@ function rubberBump(a: int, b: int): void {
     s[EDX + b] += jx;
     s[EDY + b] += jy;
     rubberHit(s[EX + a] + div(dx, 2), s[EY + a] + div(dy, 2));
+    s[STATE[16] + a] = tick + 1;
+    s[STATE[16] + b] = tick + 1;
   }
   const over = div(RUBBER * 2 - far + 1, 2);
   s[EX + a] -= div(dx * over, far);
@@ -1851,6 +2378,8 @@ function rubberMug(k: int): void {
           s[EDX + k] -= div(div(push * 18, 10) * dx, far);
           s[EDY + k] -= div(div(push * 18, 10) * dy, far);
           rubberHit(s[EX + k] - div(dx * RUBBER, far), s[EY + k] - div(dy * RUBBER, far));
+          s[STATE[16] + 6 + i] = tick + 1;
+          s[STATE[16] + k] = tick + 1;
         }
         s[EX + k] += div(dx * (RUBBER + MUG - far), far);
         s[EY + k] += div(dy * (RUBBER + MUG - far), far);
